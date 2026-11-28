@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v6.1
+MaintenanceWorld VPN — Autonomous Cloud Hunter v6.2
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -29,18 +29,12 @@ SEED_FEEDS = [
     ("NEAR", "Forge-AE",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ae/all.txt", 160),
     ("NEAR", "Forge-TR",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tr/all.txt", 160),
     ("NEAR", "Forge-CY",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cy/all.txt", 120),
-    ("NEAR", "Forge-GR",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/gr/all.txt", 120),
     ("NEAR", "Forge-BG",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/bg/all.txt", 120),
     ("NEAR", "Forge-RO",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ro/all.txt", 120),
-    ("NEAR", "Forge-SA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/sa/all.txt", 100),
-    ("NEAR", "Forge-EG",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/eg/all.txt", 100),
     ("NEAR", "OpenRay-AE",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AE.txt", 140),
     ("NEAR", "OpenRay-TR",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TR.txt", 140),
-    ("NEAR", "OpenRay-BG",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/BG.txt", 100),
     ("NEAR", "OpenRay-RO",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/RO.txt", 100),
-    ("NEAR", "OpenRay-GR",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/GR.txt", 100),
     ("NEAR", "Soli-AE",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/United_Arab_Emirates.txt", 140),
-    ("NEAR", "Soli-TR",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Turkey.txt", 140),
     ("NEAR", "Soli-BG",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Bulgaria.txt", 100),
     ("NEAR", "Soli-RO",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Romania.txt", 100),
     ("NEAR", "Soli-AM",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Armenia.txt", 100),
@@ -56,22 +50,18 @@ SEED_FEEDS = [
     ("EU",   "Forge-GB",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/gb/all.txt", 100),
     ("EU",   "Forge-PL",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/pl/all.txt", 100),
     ("EU",   "v2go-DE",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/DE.txt", 100),
-    ("EU",   "v2go-IT",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/IT.txt", 100),
     ("EU",   "v2go-FR",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/FR.txt", 100),
     ("EU",   "v2go-NL",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/NL.txt", 100),
     ("EU",   "v2go-GB",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/GB.txt", 100),
     ("EU",   "v2go-SE",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/SE.txt", 90),
-    ("EU",   "v2go-FI",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/FI.txt", 90),
     ("EU",   "Soli-DE",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Germany.txt", 120),
     ("EU",   "Soli-IT",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Italy.txt", 100),
     ("EU",   "Soli-FR",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/France.txt", 100),
-    ("EU",   "Soli-NL",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Netherlands.txt", 100),
     # --- Tier 2: Global Multi-Continent & Verified Pools ---
     ("GLOBAL", "v2go-US",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/US.txt", 140),
     ("GLOBAL", "v2go-CA",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CA.txt", 100),
     ("GLOBAL", "v2go-SG",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/SG.txt", 100),
     ("GLOBAL", "v2go-JP",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/JP.txt", 100),
-    ("GLOBAL", "v2go-AU",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/AU.txt", 90),
     ("GLOBAL", "v2go-BR",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/BR.txt", 90),
     ("GLOBAL", "v2go-KR",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/KR.txt", 90),
     ("GLOBAL", "v2go-IN",     "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/IN.txt", 90),
@@ -94,19 +84,10 @@ SEED_FEEDS = [
     ("GLOBAL", "Radar-SS",    "https://radarhub.top/by-protocol/shadowsocks.txt", 150),
     ("GLOBAL", "Radar-Troj",  "https://radarhub.top/by-protocol/trojan.txt", 120),
     ("GLOBAL", "Radar-VMess", "https://radarhub.top/by-protocol/vmess.txt", 120),
-    ("NEAR", "Forge-QA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/qa/all.txt", 90),
-    ("NEAR", "Forge-KW",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kw/all.txt", 90),
-    ("NEAR", "Forge-JO",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/jo/all.txt", 90),
-    ("NEAR", "Forge-OM",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/om/all.txt", 90),
-    ("NEAR", "Forge-BH",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/bh/all.txt", 90),
     ("EU",   "Forge-ES",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/es/all.txt", 100),
     ("EU",   "Forge-PT",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/pt/all.txt", 90),
     ("EU",   "Forge-CZ",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cz/all.txt", 100),
     ("EU",   "Forge-HU",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/hu/all.txt", 90),
-    ("EU",   "Forge-BE",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/be/all.txt", 90),
-    ("EU",   "Forge-DK",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/dk/all.txt", 90),
-    ("EU",   "Forge-NO",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/no/all.txt", 90),
-    ("EU",   "Forge-IE",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ie/all.txt", 90),
     ("EU",   "Forge-UA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ua/all.txt", 90),
     ("EU",   "Forge-MD",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/md/all.txt", 90),
     ("EU",   "Forge-RS",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/rs/all.txt", 90),
@@ -116,15 +97,51 @@ SEED_FEEDS = [
     ("GLOBAL", "Forge-BR",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/br/all.txt", 100),
     ("GLOBAL", "Forge-IN",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/in/all.txt", 100),
     ("GLOBAL", "Forge-KR",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kr/all.txt", 100),
-    ("GLOBAL", "Forge-TW",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tw/all.txt", 90),
-    ("GLOBAL", "Forge-TH",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/th/all.txt", 90),
-    ("GLOBAL", "Forge-MY",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/my/all.txt", 90),
     ("GLOBAL", "Forge-ID",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/id/all.txt", 90),
-    ("GLOBAL", "Forge-ZA",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/za/all.txt", 90),
-    ("GLOBAL", "Forge-MX",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/mx/all.txt", 90),
-    ("GLOBAL", "Forge-AR",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ar/all.txt", 90),
-    ("GLOBAL", "Forge-CL",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cl/all.txt", 90),
-    ("GLOBAL", "Radar-VLESS", "https://radarhub.top/by-protocol/vless.txt", 120),
+    ("NEAR",   "OpenRay-TR2",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TR.txt", 140),
+    ("NEAR",   "Soli-SA",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Saudi_Arabia.txt", 90),
+    ("NEAR",   "Soli-EG",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Egypt.txt", 90),
+    ("NEAR",   "Soli-GR",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Greece.txt", 90),
+    ("EU",     "OpenRay-DE",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/DE.txt", 120),
+    ("EU",     "OpenRay-NL",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/NL.txt", 120),
+    ("EU",     "OpenRay-FR",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/FR.txt", 120),
+    ("EU",     "OpenRay-GB",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/GB.txt", 110),
+    ("EU",     "OpenRay-IT",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/IT.txt", 100),
+    ("EU",     "OpenRay-SE",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SE.txt", 100),
+    ("EU",     "OpenRay-FI",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/FI.txt", 100),
+    ("EU",     "OpenRay-PL",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/PL.txt", 100),
+    ("EU",     "OpenRay-CH",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CH.txt", 100),
+    ("EU",     "OpenRay-AT",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AT.txt", 90),
+    ("EU",     "OpenRay-ES",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ES.txt", 90),
+    ("EU",     "OpenRay-CZ",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CZ.txt", 90),
+    ("EU",     "OpenRay-UA",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/UA.txt", 90),
+    ("EU",     "Soli-GB",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/United_Kingdom.txt", 110),
+    ("EU",     "Soli-SE",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Sweden.txt", 90),
+    ("EU",     "Soli-FI",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Finland.txt", 90),
+    ("EU",     "Soli-CH",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Switzerland.txt", 90),
+    ("EU",     "Soli-PL",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Poland.txt", 90),
+    ("EU",     "Soli-ES",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Spain.txt", 90),
+    ("EU",     "Soli-AT",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Austria.txt", 90),
+    ("EU",     "Soli-NO",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Norway.txt", 80),
+    ("EU",     "Soli-IE",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Ireland.txt", 80),
+    ("GLOBAL", "OpenRay-SG",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SG.txt", 110),
+    ("GLOBAL", "OpenRay-JP",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/JP.txt", 110),
+    ("GLOBAL", "OpenRay-CA",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CA.txt", 100),
+    ("GLOBAL", "OpenRay-AU",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AU.txt", 90),
+    ("GLOBAL", "OpenRay-KR",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/KR.txt", 90),
+    ("GLOBAL", "OpenRay-BR",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/BR.txt", 90),
+    ("GLOBAL", "OpenRay-IN",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/IN.txt", 90),
+    ("GLOBAL", "OpenRay-TW",   "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TW.txt", 90),
+    ("GLOBAL", "Soli-SG",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Singapore.txt", 100),
+    ("GLOBAL", "Soli-JP",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Japan.txt", 100),
+    ("GLOBAL", "Soli-CA",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Canada.txt", 100),
+    ("GLOBAL", "Soli-AU",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Australia.txt", 90),
+    ("GLOBAL", "Soli-BR",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Brazil.txt", 90),
+    ("GLOBAL", "Soli-IN",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/India.txt", 90),
+    ("GLOBAL", "Soli-KR",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/South_Korea.txt", 90),
+    ("GLOBAL", "Soli-ZA",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/South_Africa.txt", 80),
+    ("GLOBAL", "Soli-TW",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Taiwan.txt", 80),
+    ("GLOBAL", "Radar-VLESS",  "https://radarhub.top/by-protocol/vless.txt", 120),
 ]
 
 NEAR_LOW_PING_COUNTRIES = {
@@ -178,23 +195,23 @@ PREV_FEED_FILE = "prev_vip_clean.txt"
 PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
-MAX_PREV_CANDIDATES = 540
-MAX_NEAR_CANDIDATES = 620
+MAX_PREV_CANDIDATES = 650
+MAX_NEAR_CANDIDATES = 700
 MAX_EU_CANDIDATES = 520
-MAX_GLOBAL_CANDIDATES = 900
+MAX_GLOBAL_CANDIDATES = 1100
 
 MAX_FINAL_NODES = 480
-MIN_ACCEPTABLE_KBPS = 80
+MIN_ACCEPTABLE_KBPS = 50
 NEAR_RESERVED_SLOTS = 140
 AI_BRIDGE_RESERVED_SLOTS = 36
 EU_RESERVED_SLOTS = 180
 EU_COUNTRY_CAP = 20
 US_COUNTRY_CAP = 42
 OTHER_COUNTRY_CAP = 16
-MAX_PER_SUBNET_NEAR = 3
-MAX_PER_SUBNET_GLOBAL = 2
-MAX_PER_HOST_NEAR = 2
-MAX_PER_HOST_GLOBAL = 1
+MAX_PER_SUBNET_NEAR = 6
+MAX_PER_SUBNET_GLOBAL = 4
+MAX_PER_HOST_NEAR = 3
+MAX_PER_HOST_GLOBAL = 2
 
 MAX_AUTO_DISCOVERED_SOURCES = 42
 DISCOVERY_INTERVAL_SEC = 6 * 3600
@@ -1407,7 +1424,7 @@ public final class RealExitVerifier {
                         if (cc != null && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
                             int kbps = 0;
                             int cfOk = 0;
-                            if (System.nanoTime() < deepDeadlineNs && bwProbes.incrementAndGet() <= 720) {
+                            if (System.nanoTime() < deepDeadlineNs && bwProbes.incrementAndGet() <= 950) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f);
                                 kbps = bwCf[0];
                                 cfOk = bwCf[1];
@@ -1746,7 +1763,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
         return 0
     last_disc = int(sources_state.get("last_discovery_ts", 0))
     auto_map = sources_state.setdefault("auto_sources", {})
-    if len(auto_map) >= 12 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
+    if len(auto_map) >= 24 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
         return 0
 
     existing_urls = {f[2] for f in SEED_FEEDS} | set(auto_map.keys())
@@ -1782,6 +1799,9 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
                 if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
                     break
                 full_name = str(repo.get("full_name", "")).strip()
+                repo_existing = sum(1 for u in auto_map.keys() if f"/gh/{full_name}@" in u)
+                if repo_existing >= 2:
+                    continue
                 if not full_name or full_name.lower() == own_repo or repo.get("archived") or repo.get("disabled"):
                     continue
                 branch = str(repo.get("default_branch", "main")).strip() or "main"
@@ -2029,7 +2049,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v6.1 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v6.2 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -2050,6 +2070,14 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
+    _repo_cnt = {}
+    for _u in list(auto_sources.keys()):
+        _m = re.search(r"/gh/([^/@]+/[^/@]+)@", _u)
+        if _m:
+            _rk = _m.group(1).lower()
+            _repo_cnt[_rk] = _repo_cnt.get(_rk, 0) + 1
+            if _repo_cnt[_rk] > 2:
+                del auto_sources[_u]
 
     # 1) Autonomous GitHub source discovery (every 6 hours)
     newly_discovered_sources = discover_github_feeds(sources_state, now_ts)
@@ -2153,7 +2181,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.1 verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v6.2 verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2179,7 +2207,7 @@ def main() -> int:
             if cc in BLOCKED_COUNTRIES:
                 blocked_dropped += 1
                 continue
-            if kbps > 0 and kbps < 20:
+            if kbps > 0 and kbps < 15:
                 slow_dropped += 1
                 continue
             if node.get("hint_bucket") == "NEAR" and cc not in NEAR_LOW_PING_COUNTRIES:
@@ -2198,7 +2226,7 @@ def main() -> int:
             raw_by_cc.setdefault(cc, []).append(node)
 
         for cc, cc_nodes in raw_by_cc.items():
-            min_speed = 45 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
+            min_speed = 25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
             fast_list = [n for n in cc_nodes if n["kbps"] == 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
                 [n for n in cc_nodes if 0 < n["kbps"] < min_speed],
@@ -2206,8 +2234,8 @@ def main() -> int:
             )
             kept_list = list(fast_list)
             # Protect rare countries: rescue up to 2 best nodes (>= 20 KB/s) so countries never vanish
-            if len(kept_list) < 2 and slow_list:
-                need = 2 - len(kept_list)
+            if len(kept_list) < 4 and slow_list:
+                need = 4 - len(kept_list)
                 kept_list.extend(slow_list[:need])
                 slow_dropped += max(0, len(slow_list) - need)
             else:
@@ -2432,7 +2460,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.1 {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.2 {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
