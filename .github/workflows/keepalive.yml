@@ -1,4 +1,4 @@
-name: Monthly Repo Keepalive
+name: Monthly Repo Keepalive & Hygiene
 
 on:
   schedule:
@@ -8,17 +8,44 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: mw-vpn-keepalive
+  cancel-in-progress: false
+
 jobs:
   keepalive:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: Refresh Keepalive Timestamp
+      - name: Refresh Keepalive & Prune Old Releases
         run: |
           date -u '+%Y-%m-%d %H:%M UTC' > .github/.keepalive
+          python3 - << 'PY_HYGIENE'
+          import json, os, re, subprocess
+          active_apk = ""
+          if os.path.isfile("update.json"):
+              try:
+                  man = json.load(open("update.json", encoding="utf-8"))
+                  active_apk = os.path.basename(str(man.get("apk_url", "")).split("?")[0])
+              except Exception:
+                  pass
+          if os.path.isdir("releases"):
+              apks = [f for f in os.listdir("releases") if f.endswith(".apk")]
+              def ver_key(name):
+                  m = re.search(r"v(\d+)\.(\d+)(?:\.(\d+))?", name)
+                  return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
+              apks.sort(key=ver_key, reverse=True)
+              keep = set(apks[:3])
+              if active_apk:
+                  keep.add(active_apk)
+              for fn in apks:
+                  if fn not in keep:
+                      subprocess.run(["git", "rm", "-f", os.path.join("releases", fn)], check=False)
+                      print(f"[HYGIENE] Pruned old release: {fn}")
+          PY_HYGIENE
           git config user.name "mw-vpn-keepalive"
           git config user.email "actions@users.noreply.github.com"
           git add .github/.keepalive
-          git diff --cached --quiet || git commit -m "Keepalive: prevent 60-day Actions auto-disable"
+          git diff --cached --quiet || git commit -m "Keepalive & Release Hygiene ($(date -u '+%Y-%m-%d'))"
           git push
