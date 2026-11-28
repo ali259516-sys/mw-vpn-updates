@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v6.2
+MaintenanceWorld VPN — Autonomous Cloud Hunter v6.3
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -98,7 +98,6 @@ SEED_FEEDS = [
     ("GLOBAL", "Forge-IN",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/in/all.txt", 100),
     ("GLOBAL", "Forge-KR",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kr/all.txt", 100),
     ("GLOBAL", "Forge-ID",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/id/all.txt", 90),
-    ("NEAR",   "OpenRay-TR2",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TR.txt", 140),
     ("NEAR",   "Soli-SA",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Saudi_Arabia.txt", 90),
     ("NEAR",   "Soli-EG",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Egypt.txt", 90),
     ("NEAR",   "Soli-GR",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Greece.txt", 90),
@@ -1055,10 +1054,10 @@ public final class RealExitVerifier {
         SSLSocket ssl = null;
         try {
             String ip = resolvePublicIpv4(f[2]);
-            if (ip == null) return null;
+            if (ip == null) return "DEAD";
             boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isNear);
-            if (proxy == null) return null;
+            if (proxy == null) return "DEAD";
             ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 4400 : 3400);
             OutputStream out = ssl.getOutputStream();
             out.write(("GET " + path + " HTTP/1.1\r\nHost: " + geoHost + "\r\nUser-Agent: Mozilla/5.0\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
@@ -1392,7 +1391,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(88, Math.max(8, rows.size()));
+        int workers = Math.min(120, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -1415,13 +1414,16 @@ public final class RealExitVerifier {
                         if (System.nanoTime() > deadlineNs) return;
                         int[] rtt = {0};
                         String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", false, rtt);
+                        if ("DEAD".equals(cc)) return;
                         if (cc == null && System.nanoTime() < deadlineNs) {
                             cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt);
+                            if ("DEAD".equals(cc)) return;
                         }
                         if (cc == null && System.nanoTime() < deadlineNs) {
                             cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt);
+                            if ("DEAD".equals(cc)) return;
                         }
-                        if (cc != null && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
+                        if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
                             int kbps = 0;
                             int cfOk = 0;
                             if (System.nanoTime() < deepDeadlineNs && bwProbes.incrementAndGet() <= 950) {
@@ -1436,7 +1438,7 @@ public final class RealExitVerifier {
                                     || "AU".equals(cc) || "AE".equals(cc) || "SA".equals(cc);
                             if ((isUs || isOtherAiCc)
                                     && rtt[0] <= 420
-                                    && (kbps == 0 || kbps >= 80)
+                                    && (kbps == 0 || kbps >= 50)
                                     && System.nanoTime() < deepDeadlineNs) {
                                 boolean quotaOk = isUs
                                         ? (aiUsProbes.incrementAndGet() <= 90)
@@ -1767,6 +1769,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
         return 0
 
     existing_urls = {f[2] for f in SEED_FEEDS} | set(auto_map.keys())
+    seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"/gh/([^/@]+/[^/@]+)@", u)] if m}
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
@@ -1799,7 +1802,9 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
                 if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
                     break
                 full_name = str(repo.get("full_name", "")).strip()
-                repo_existing = sum(1 for u in auto_map.keys() if f"/gh/{full_name}@" in u)
+                if full_name.lower() in seed_repos:
+                    continue
+                repo_existing = sum(1 for u in auto_map.keys() if f"/gh/{full_name.lower()}@" in u.lower())
                 if repo_existing >= 2:
                     continue
                 if not full_name or full_name.lower() == own_repo or repo.get("archived") or repo.get("disabled"):
@@ -2049,7 +2054,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v6.2 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v6.3 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -2070,11 +2075,15 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
+    _seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"/gh/([^/@]+/[^/@]+)@", u)] if m}
     _repo_cnt = {}
     for _u in list(auto_sources.keys()):
         _m = re.search(r"/gh/([^/@]+/[^/@]+)@", _u)
         if _m:
             _rk = _m.group(1).lower()
+            if _rk in _seed_repos:
+                del auto_sources[_u]
+                continue
             _repo_cnt[_rk] = _repo_cnt.get(_rk, 0) + 1
             if _repo_cnt[_rk] > 2:
                 del auto_sources[_u]
@@ -2181,7 +2190,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.2 verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v6.3 verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2460,7 +2469,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.2 {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.3 {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
