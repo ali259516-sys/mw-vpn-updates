@@ -84,6 +84,37 @@ def get_oauth2_token(sa: dict) -> str:
     return json.loads(raw_tok)["access_token"]
 
 
+def validate_manifest_or_die(raw_bytes: bytes) -> dict:
+    man = json.loads(raw_bytes.decode("utf-8"))
+    if not isinstance(man, dict):
+        raise ValueError("update.json root is not a JSON object")
+    if int(man.get("seq", 0)) <= 0:
+        raise ValueError("update.json seq must be > 0")
+    if not str(man.get("sig_v2", "")).strip():
+        raise ValueError("update.json missing sig_v2 ECDSA signature")
+    ext_b64 = str(man.get("ext_b64", "")).strip()
+    if ext_b64:
+        pad = "=" * ((4 - len(ext_b64) % 4) % 4)
+        ext_obj = json.loads(base64.urlsafe_b64decode(ext_b64 + pad).decode("utf-8"))
+        if not isinstance(ext_obj, dict):
+            raise ValueError("ext_b64 did not decode to JSON object")
+    return man
+
+
+def purge_cdn_update_json() -> None:
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo:
+        return
+    try:
+        url = f"https://purge.jsdelivr.net/gh/{repo}@main/update.json"
+        req = urllib.request.Request(url, headers={"User-Agent": "MW-FCM-Guard/2.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read(256)
+        print(f"[OK] jsDelivr CDN purged for {repo}@main/update.json")
+    except Exception as ex:
+        print(f"[WARN] jsDelivr purge skipped: {ex}")
+
+
 def main() -> int:
     sa_raw = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()
     if not sa_raw:
@@ -94,24 +125,29 @@ def main() -> int:
     project_id = sa["project_id"]
     commit_sha = os.environ.get("GITHUB_SHA", "").strip().lower()
 
-    seq = "0"
-    gz_b64 = ""
-    raw_gz_len = 0
-    if os.path.isfile("update.json"):
-        try:
-            raw_bytes = open("update.json", "rb").read()
-            man = json.loads(raw_bytes.decode("utf-8"))
-            seq = str(man.get("seq", 0))
-            compressed = base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)).decode("ascii")
-            raw_gz_len = len(compressed)
-            if raw_gz_len <= 3200:
-                gz_b64 = compressed
-            else:
-                print(f"[WARN] Compressed update.json is {raw_gz_len}B (>3200B); sending SHA wakeup only.")
-        except Exception as ex:
-            print(f"[WARN] Failed to inspect update.json: {ex}")
+    if not os.path.isfile("update.json"):
+        print("[ERROR] update.json not found — aborting FCM push!")
+        return 1
 
+    try:
+        raw_bytes = open("update.json", "rb").read()
+        man = validate_manifest_or_die(raw_bytes)
+    except Exception as ex:
+        print(f"[ERROR] Pre-FCM Manifest Guard rejected update.json: {ex}")
+        return 1
+
+    seq = str(man.get("seq", 0))
+    gz_b64 = ""
+    compressed = base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)).decode("ascii")
+    raw_gz_len = len(compressed)
+    if raw_gz_len <= 3200:
+        gz_b64 = compressed
+    else:
+        print(f"[WARN] Compressed update.json is {raw_gz_len}B (>3200B); sending SHA wakeup only.")
+
+    purge_cdn_update_json()
     access_token = get_oauth2_token(sa)
+
     data_payload = {
         "mw_wake": "1",
         "mw_sha": commit_sha,
@@ -126,6 +162,7 @@ def main() -> int:
             "topic": "mw_all",
             "android": {
                 "priority": "HIGH",
+                "collapse_key": "mw_policy_sync",
                 "ttl": "86400s",
             },
             "data": data_payload,
