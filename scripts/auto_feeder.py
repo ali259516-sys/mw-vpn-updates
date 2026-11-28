@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v6.3
+MaintenanceWorld VPN — Autonomous Cloud Hunter v6.5
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -10,6 +10,7 @@ MaintenanceWorld VPN — Autonomous Cloud Hunter v6.3
 import base64
 import concurrent.futures
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -969,8 +970,8 @@ public final class RealExitVerifier {
                                            String destHost, int destPort, int[] rttOut, boolean isNear) throws Exception {
         Socket raw = new Socket();
         try {
-            int cTo = isNear ? 3600 : 2400;
-            int rTo = isNear ? 4400 : 3400;
+            int cTo = isNear ? 4500 : 2400;
+            int rTo = isNear ? 5500 : 3400;
             raw.setTcpNoDelay(true);
             long t0 = System.nanoTime();
             raw.connect(new InetSocketAddress(ip, port), cTo);
@@ -1058,7 +1059,7 @@ public final class RealExitVerifier {
             boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isNear);
             if (proxy == null) return "DEAD";
-            ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 4400 : 3400);
+            ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 5500 : 3400);
             OutputStream out = ssl.getOutputStream();
             out.write(("GET " + path + " HTTP/1.1\r\nHost: " + geoHost + "\r\nUser-Agent: Mozilla/5.0\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
@@ -1341,9 +1342,9 @@ public final class RealExitVerifier {
                     int r = in.read(buf);
                     if (r <= 0) break;
                     baos.write(buf, 0, r);
-                    if (baos.size() >= 1024) {
+                    if (baos.size() >= 4096) {
                         String cur = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                        if (cur.contains("\r\n\r\n")) break;
+                        if (cur.contains("\r\n\r\n") && !cur.startsWith("HTTP/1.1 200")) break;
                     }
                 }
             } catch (Throwable ignored) {}
@@ -1400,6 +1401,15 @@ public final class RealExitVerifier {
             }
         });
         final Object outLock = new Object();
+        final Set<String> routedCcSet = new HashSet<>();
+        String envRouted = System.getenv("MW_ROUTED_CC");
+        if (envRouted != null && !envRouted.trim().isEmpty()) {
+            for (String rc : envRouted.split(",")) {
+                String cleanRc = rc.trim().toUpperCase(Locale.ROOT);
+                if (cleanRc.length() == 2) routedCcSet.add(cleanRc);
+            }
+        }
+        final AtomicInteger nearRoutedBwProbes = new AtomicInteger(0);
         final AtomicInteger bwProbes = new AtomicInteger(0);
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
@@ -1424,9 +1434,14 @@ public final class RealExitVerifier {
                             if ("DEAD".equals(cc)) return;
                         }
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
-                            int kbps = 0;
+                            int kbps = -1;
                             int cfOk = 0;
-                            if (System.nanoTime() < deepDeadlineNs && bwProbes.incrementAndGet() <= 950) {
+                            boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
+                            boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
+                            boolean bwAllowed = isPriorityBw
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 400 || bwProbes.incrementAndGet() <= 950)
+                                    : (bwProbes.incrementAndGet() <= 950);
+                            if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f);
                                 kbps = bwCf[0];
                                 cfOk = bwCf[1];
@@ -1438,7 +1453,7 @@ public final class RealExitVerifier {
                                     || "AU".equals(cc) || "AE".equals(cc) || "SA".equals(cc);
                             if ((isUs || isOtherAiCc)
                                     && rtt[0] <= 420
-                                    && (kbps == 0 || kbps >= 50)
+                                    && (kbps < 0 || kbps >= 50)
                                     && System.nanoTime() < deepDeadlineNs) {
                                 boolean quotaOk = isUs
                                         ? (aiUsProbes.incrementAndGet() <= 90)
@@ -1486,7 +1501,7 @@ def is_public_host(host: str) -> bool:
     if not host or len(host) > 253 or " " in host or "[" in host or ":" in host:
         return False
     h = host.lower().strip()
-    if h in ("localhost", "0.0.0.0") or h.endswith(
+    if "." not in h or h in ("localhost", "0.0.0.0") or h.endswith(
         (".localhost", ".local", ".lan", ".home", ".internal", ".nip.io", ".sslip.io", ".xip.io")
     ):
         return False
@@ -1518,7 +1533,8 @@ def sanitize_token(val: str) -> str:
 
 
 def node_fingerprint(n: dict) -> str:
-    return f"{n['j_proto']}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n['ws_path']}"
+    ah = hashlib.sha256(n.get("auth", "").encode("utf-8", errors="ignore")).hexdigest()[:8]
+    return f"{n['j_proto']}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n.get('ws_host', '').lower()}|{n['ws_path']}|{ah}"
 
 
 def subnet24_key(host: str) -> str:
@@ -1632,7 +1648,7 @@ def parse_compatible_node(line: str):
             return {
                 "proto": "TROJAN-TLS", "j_proto": "TROJAN-TLS", "host": host, "port": port,
                 "auth": pwd, "outer_tls": True, "transport": typ,
-                "sni": sni, "ws_host": ws_host, "ws_path": ws_path or "/", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if typ in ("ws", "httpupgrade") else "", "uri": line,
                 "direct": (typ == "tcp"),
             }
 
@@ -1671,7 +1687,7 @@ def parse_compatible_node(line: str):
             return {
                 "proto": "VLESS-TLS", "j_proto": "VLESS-TLS", "host": host, "port": port,
                 "auth": uuid, "outer_tls": True, "transport": typ,
-                "sni": sni, "ws_host": ws_host, "ws_path": ws_path or "/", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if typ in ("ws", "httpupgrade") else "", "uri": line,
                 "direct": (typ == "tcp"),
             }
 
@@ -1717,7 +1733,7 @@ def parse_compatible_node(line: str):
             return {
                 "proto": p_name, "j_proto": p_name, "host": host, "port": port,
                 "auth": uuid, "outer_tls": use_tls, "transport": net,
-                "sni": sni, "ws_host": ws_host, "ws_path": ws_path or "/", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if net in ("ws", "httpupgrade") else "", "uri": line,
                 "direct": (net == "tcp"),
             }
     except Exception:
@@ -1758,6 +1774,32 @@ def load_admin_feeds_from_update_json() -> list:
         pass
     return out
 
+def load_admin_routed_countries_from_update_json() -> set:
+    out = set()
+    if not os.path.isfile("update.json"):
+        return out
+    try:
+        man = load_json_safe("update.json", {})
+        ext_b64 = str(man.get("ext_b64", "")).strip()
+        if not ext_b64:
+            return out
+        dec = b64_decode_flex(ext_b64)
+        if not dec:
+            return out
+        ext = json.loads(dec)
+        rt = ext.get("routing", {})
+        if isinstance(rt, dict):
+            for key in ("domain_routes", "app_routes"):
+                mp = rt.get(key, {})
+                if isinstance(mp, dict):
+                    for raw_rule in mp.values():
+                        cc = str(raw_rule or "").strip().upper().lstrip("!").strip()
+                        if len(cc) == 2 and cc.isalpha() and cc != "AI" and cc not in BLOCKED_COUNTRIES:
+                            out.add(cc)
+    except Exception:
+        pass
+    return out
+
 
 def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -1765,11 +1807,11 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
         return 0
     last_disc = int(sources_state.get("last_discovery_ts", 0))
     auto_map = sources_state.setdefault("auto_sources", {})
-    if len(auto_map) >= 24 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
+    if len(auto_map) > 0 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
         return 0
 
     existing_urls = {f[2] for f in SEED_FEEDS} | set(auto_map.keys())
-    seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"/gh/([^/@]+/[^/@]+)@", u)] if m}
+    seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)] if m}
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
@@ -1824,7 +1866,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
                         fsize = int(item.get("size", 0))
                         if fsize < 1500 or fsize > 1_600_000 or not good_file_re.search(fpath):
                             continue
-                        cdn_url = f"https://cdn.jsdelivr.net/gh/{full_name}@{branch}/{fpath}"
+                        cdn_url = f"https://cdn.jsdelivr.net/gh/{full_name}@{branch}/{urllib.parse.quote(fpath, safe='/')}"
                         if cdn_url in existing_urls:
                             continue
                         existing_urls.add(cdn_url)
@@ -1937,7 +1979,7 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
     return prev_nodes
 
 
-def verify_candidates_java_real_exit(candidates):
+def verify_candidates_java_real_exit(candidates, routed_ccs=None):
     javac = shutil.which("javac")
     java = shutil.which("java")
     if not javac or not java:
@@ -1958,15 +2000,23 @@ def verify_candidates_java_real_exit(candidates):
             tsv_lines.append(row)
         stdin_data = ("\n".join(tsv_lines) + "\n").encode("utf-8")
 
-        proc = subprocess.run(
-            [java, "-Xmx384m", "-cp", tmp_dir, "RealExitVerifier"],
-            input=stdin_data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=290,
-        )
+        env_java = dict(os.environ)
+        if routed_ccs:
+            env_java["MW_ROUTED_CC"] = ",".join(sorted(routed_ccs))
+        try:
+            proc = subprocess.run(
+                [java, "-Xmx384m", "-cp", tmp_dir, "RealExitVerifier"],
+                input=stdin_data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env_java,
+                timeout=290,
+            )
+            out_bytes = proc.stdout or b""
+        except subprocess.TimeoutExpired as te:
+            out_bytes = te.stdout or b""
         results = {}
-        for line in proc.stdout.decode("utf-8", errors="ignore").splitlines():
+        for line in out_bytes.decode("utf-8", errors="ignore").splitlines():
             parts = line.split("\t")
             if len(parts) >= 4 and parts[0] == "OK":
                 try:
@@ -2054,7 +2104,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v6.3 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v6.5 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -2075,7 +2125,11 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
-    _seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"/gh/([^/@]+/[^/@]+)@", u)] if m}
+    _active_seed_urls = {u for _, _, u, _ in SEED_FEEDS}
+    for _su in list(seed_health.keys()):
+        if _su not in _active_seed_urls:
+            del seed_health[_su]
+    _seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)] if m}
     _repo_cnt = {}
     for _u in list(auto_sources.keys()):
         _m = re.search(r"/gh/([^/@]+/[^/@]+)@", _u)
@@ -2190,7 +2244,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.3 verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v6.5 verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2206,7 +2260,8 @@ def main() -> int:
     newly_verified = 0
     mode_label = "Autonomous Hunter + 64KB Speed + CF/AI (Java Engine)"
 
-    java_res = verify_candidates_java_real_exit(candidates)
+    routed_ccs = load_admin_routed_countries_from_update_json()
+    java_res = verify_candidates_java_real_exit(candidates, routed_ccs)
     verified_fps = set()
 
     if java_res is not None:
@@ -2216,7 +2271,7 @@ def main() -> int:
             if cc in BLOCKED_COUNTRIES:
                 blocked_dropped += 1
                 continue
-            if kbps > 0 and kbps < 15:
+            if kbps == 0 or (0 < kbps < 15):
                 slow_dropped += 1
                 continue
             if node.get("hint_bucket") == "NEAR" and cc not in NEAR_LOW_PING_COUNTRIES:
@@ -2236,7 +2291,7 @@ def main() -> int:
 
         for cc, cc_nodes in raw_by_cc.items():
             min_speed = 25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
-            fast_list = [n for n in cc_nodes if n["kbps"] == 0 or n["kbps"] >= min_speed]
+            fast_list = [n for n in cc_nodes if n["kbps"] < 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
                 [n for n in cc_nodes if 0 < n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
@@ -2345,6 +2400,15 @@ def main() -> int:
                        MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL):
                 seated += 1
 
+    # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
+    for rcc in sorted(routed_ccs):
+        for n in by_cc.get(rcc, []):
+            if cc_counts.get(rcc, 0) >= 14:
+                break
+            is_near = rcc in NEAR_LOW_PING_COUNTRIES
+            try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
+                    MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
+
     # Seat Block 1: Tier 0 (MENA + Near Balkans — lowest real ping to Syria)
     near_added = sum(v for k, v in cc_counts.items() if k in NEAR_LOW_PING_COUNTRIES)
     for n in near_verified:
@@ -2399,8 +2463,9 @@ def main() -> int:
         try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
 
-    if not final_nodes:
-        print("[WARN] Zero nodes passed strict Real-Exit verification.")
+    prev_line_cnt = sum(1 for _ in open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore")) if os.path.isfile(PREV_FEED_FILE) else 0
+    if not final_nodes or (prev_line_cnt >= 30 and len(final_nodes) < 15):
+        print(f"[WARN] Safety Floor triggered (found={len(final_nodes)}, prev={prev_line_cnt}) — preserving previous feed.")
         return 0
 
     # Re-order final vip_clean.txt cleanly: NEAR -> Top AI -> EU -> Global (each sorted by quality)
@@ -2469,7 +2534,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.3 {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.5 {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -2478,6 +2543,7 @@ def main() -> int:
         f"Tier-1 Europe Published: {eu_added} | Filtered: Blocked-CC={blocked_dropped} | Slow-Drop={slow_dropped} | Fake-Near={fake_near_dropped}",
         f"Performance: RTT min={min(rtts)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
         "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())),
+        "Smart-Route Priority: " + (", ".join(f"{c}={cc_counts.get(c, 0)}" for c in sorted(routed_ccs)) or "None"),
         "Top Exit Countries: " + top_cc_str,
         "==========================================================",
         "Source Breakdown (parsed / unique):",
@@ -2489,6 +2555,24 @@ def main() -> int:
     stats_text = "\n".join(lines) + "\n"
     with open("stats.txt", "w", encoding="utf-8") as f:
         f.write(stats_text)
+
+    meta_obj = {
+        "version": "6.5",
+        "updated_utc": now_utc,
+        "scan_duration_s": elapsed,
+        "candidates": len(candidates),
+        "verified": len(verified),
+        "published": len(ordered_final),
+        "countries": len(cc_counts),
+        "ai_clean": ai_published,
+        "cf_clean": cf_published,
+        "avg_rtt_ms": avg_rtt,
+        "avg_kbps": avg_kbps,
+        "routed_countries": sorted(routed_ccs),
+        "by_cc": dict(sorted(cc_counts.items(), key=lambda kv: -kv[1])),
+    }
+    with open("feeds_meta.json", "w", encoding="utf-8") as mf:
+        json.dump(meta_obj, mf, ensure_ascii=False, separators=(",", ":"))
 
     print(stats_text)
     return 0
