@@ -1,0 +1,59 @@
+name: MW Ghost Route Pool Hunter (Isolated)
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mw-ghost-route-pool
+  cancel-in-progress: true
+
+jobs:
+  hunt_route_pool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download sing-box v1.10.7 (Multi-Protocol Core)
+        run: |
+          curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v1.10.7/sing-box-1.10.7-linux-amd64.tar.gz" -o /tmp/sb.tar.gz
+          tar -xzf /tmp/sb.tar.gz -C /tmp
+          chmod +x /tmp/sing-box-1.10.7-linux-amd64/sing-box
+          mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
+          sing-box version
+
+      - name: Run Ghost Route Hunter (PL, IN, CA, JP, KR, BR, CL, AR, CO)
+        env:
+          SINGBOX_BIN: /usr/local/bin/sing-box
+          ROUTE_OUT_DIR: /tmp/route_out
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          PINNED_ROUTE_NODES: ${{ secrets.PINNED_ROUTE_NODES }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: python3 scripts/ghost_route_hunter.py
+
+      - name: Publish ONLY to isolated branch (route-pool)
+        run: |
+          if [ ! -s /tmp/route_out/route_pool.json ]; then
+            echo "No output generated; aborting push."
+            exit 1
+          fi
+          git config user.name "MW Ghost Route Hunter"
+          git config user.email "ghost-route@mw-vpn.local"
+          git checkout --orphan route-pool-stage
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/route_out/route_pool.json /tmp/route_out/route_pool.txt /tmp/route_out/route_stats.txt .
+          git add route_pool.json route_pool.txt route_stats.txt
+          git commit -m "Ghost Route Pool $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push -f origin route-pool-stage:route-pool
+
+      - name: Purge jsDelivr CDN cache for route-pool
+        run: |
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@route-pool/route_pool.json" || true
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@route-pool/route_stats.txt" || true
