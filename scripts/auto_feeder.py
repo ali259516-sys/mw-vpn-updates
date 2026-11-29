@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v6.5
+MaintenanceWorld VPN — Autonomous Cloud Hunter v6.6
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -142,6 +142,47 @@ SEED_FEEDS = [
     ("GLOBAL", "Soli-ZA",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/South_Africa.txt", 80),
     ("GLOBAL", "Soli-TW",      "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Taiwan.txt", 80),
     ("GLOBAL", "Radar-VLESS",  "https://radarhub.top/by-protocol/vless.txt", 120),
+    # --- Tier 3: Elite Verified & High-Volume Global Aggregators (v6.6) ---
+    ("GLOBAL", "LatinaSub", "https://raw.githubusercontent.com/LalatinaHub/LatinaSub/main/result/sub", 260),
+    ("GLOBAL", "WhiteDNS", "https://cdn.jsdelivr.net/gh/iampedii/whitedns-sub@main/base64.txt", 260),
+    ("GLOBAL", "Delta-All", "https://raw.githubusercontent.com/Delta-Kronecker/V2ray-Config/refs/heads/main/config/all_configs.txt", 320),
+    ("GLOBAL", "Rooster-Raw", "https://raw.githubusercontent.com/roosterkid/openproxylist/refs/heads/main/V2RAY_RAW.txt", 280),
+    ("GLOBAL", "F0rc3-Best", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/Best-Results/proxies.txt", 240),
+    ("GLOBAL", "F0rc3-SS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/shadowsocks.txt", 220),
+    ("GLOBAL", "F0rc3-Troj", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/trojan.txt", 200),
+    ("GLOBAL", "F0rc3-VMess", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vmess.txt", 200),
+    ("GLOBAL", "F0rc3-VLESS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vless.txt", 200),
+    ("GLOBAL", "Epo-All", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/All_Configs_Sub.txt", 240),
+    ("GLOBAL", "Epo-SS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/ss.txt", 200),
+    ("GLOBAL", "Epo-Troj", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/trojan.txt", 180),
+    ("GLOBAL", "Epo-VMess", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vmess.txt", 180),
+    ("GLOBAL", "Epo-VLESS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vless.txt", 180),
+    ("GLOBAL", "Barry-All", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt", 220),
+    ("GLOBAL", "Barry-VMess", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vmess.txt", 180),
+    ("GLOBAL", "Barry-VLESS", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vless.txt", 180),
+    ("GLOBAL", "EbraSha-All", "https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/V2Ray-Config-By-EbraSha.txt", 240),
+    ("GLOBAL", "ALIILAPRO", "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt", 220),
+    ("GLOBAL", "4n0nymou3", "https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/refs/heads/main/configs/proxy_configs.txt", 240),
+    ("GLOBAL", "ShadowEx", "https://raw.githubusercontent.com/ShadowException/VPN/refs/heads/main/configs/VPN-cat", 200),
+    ("GLOBAL", "v2forge", "https://raw.githubusercontent.com/NakuTenshi/v2forge/main/configs/configs.txt", 220),
+    ("GLOBAL", "v2go-All", "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/AllConfigsSub.txt", 220),
+    ("GLOBAL", "Morpheus-All", "https://cdn.jsdelivr.net/gh/morpheusadam/v2ray-config@main/subs/all.txt", 200),
+    ("GLOBAL", "Forge-SS", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/shadowsocks.txt", 200),
+    ("GLOBAL", "Forge-Troj", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/trojan.txt", 180),
+    ("GLOBAL", "Forge-VMess", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vmess.txt", 180),
+    ("GLOBAL", "Forge-VLESS", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vless.txt", 180),
+    ("GLOBAL", "Matin-VLESS", "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/vless.txt", 180),
+    ("GLOBAL", "Mahsa-Sub1", "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt", 160),
+    ("GLOBAL", "Goida-M1", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt", 180),
+    ("GLOBAL", "Goida-M2", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/2.txt", 180),
+    ("GLOBAL", "Goida-M4", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/4.txt", 180),
+    ("GLOBAL", "NoMoreWalls", "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt", 220),
+    ("GLOBAL", "MahdiBland", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt", 220),
+    ("GLOBAL", "Pawdroid", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", 200),
+    ("GLOBAL", "Soroush-SS", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/shadowsocks", 200),
+    ("GLOBAL", "Soroush-Troj", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan", 180),
+    ("GLOBAL", "Yebekhe-Mix", "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/mix", 200),
+    ("GLOBAL", "Soli-All", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/all_configs.txt", 220),
 ]
 
 NEAR_LOW_PING_COUNTRIES = {
@@ -196,9 +237,9 @@ PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
 MAX_PREV_CANDIDATES = 650
-MAX_NEAR_CANDIDATES = 700
-MAX_EU_CANDIDATES = 520
-MAX_GLOBAL_CANDIDATES = 1100
+MAX_NEAR_CANDIDATES = 950
+MAX_EU_CANDIDATES = 800
+MAX_GLOBAL_CANDIDATES = 1700
 
 MAX_FINAL_NODES = 480
 MIN_ACCEPTABLE_KBPS = 50
@@ -213,7 +254,7 @@ MAX_PER_SUBNET_GLOBAL = 4
 MAX_PER_HOST_NEAR = 3
 MAX_PER_HOST_GLOBAL = 2
 
-MAX_AUTO_DISCOVERED_SOURCES = 42
+MAX_AUTO_DISCOVERED_SOURCES = 60
 DISCOVERY_INTERVAL_SEC = 6 * 3600
 SOURCE_QUARANTINE_SEC = 24 * 3600
 
@@ -1439,8 +1480,8 @@ public final class RealExitVerifier {
                             boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 400 || bwProbes.incrementAndGet() <= 950)
-                                    : (bwProbes.incrementAndGet() <= 950);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
+                                    : (bwProbes.incrementAndGet() <= 1400);
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f);
                                 kbps = bwCf[0];
@@ -2104,7 +2145,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v6.5 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v6.6 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -2181,7 +2222,7 @@ def main() -> int:
     # 4) Fetch all active feeds in parallel and update source health
     feed_stats = []
     near_buckets, eu_buckets, global_buckets = [], [], []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
             u_near, u_eu, u_glob = [], [], []
             for item in items:
@@ -2244,7 +2285,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.5 verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v6.6 verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2534,7 +2575,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.5 {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.6 {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -2557,7 +2598,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "6.5",
+        "version": "6.6",
         "updated_utc": now_utc,
         "scan_duration_s": elapsed,
         "candidates": len(candidates),
