@@ -26,6 +26,12 @@ import urllib.parse
 import urllib.request
 
 SEED_FEEDS = [
+    # --- Dedicated Turkey & Arab NEAR Boost (v6.6.1) ---
+    ("NEAR", "Soli-TR", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Turkey.txt", 180),
+    ("NEAR", "Epo-TR", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/TR.txt", 180),
+    ("NEAR", "Barry-TR", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Country/TR.txt", 180),
+    ("NEAR", "Matin-TR", "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/countries/TR.txt", 180),
+    ("NEAR", "Soli-JO", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Jordan.txt", 100),
     # --- Tier 0: Middle East & Near-Mediterranean Low-Ping Feeds ---
     ("NEAR", "Forge-AE",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ae/all.txt", 160),
     ("NEAR", "Forge-TR",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tr/all.txt", 160),
@@ -237,7 +243,7 @@ PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
 MAX_PREV_CANDIDATES = 650
-MAX_NEAR_CANDIDATES = 950
+MAX_NEAR_CANDIDATES = 1200
 MAX_EU_CANDIDATES = 800
 MAX_GLOBAL_CANDIDATES = 1700
 
@@ -246,13 +252,13 @@ MIN_ACCEPTABLE_KBPS = 50
 NEAR_RESERVED_SLOTS = 140
 AI_BRIDGE_RESERVED_SLOTS = 36
 EU_RESERVED_SLOTS = 180
-EU_COUNTRY_CAP = 20
-US_COUNTRY_CAP = 42
-OTHER_COUNTRY_CAP = 16
-MAX_PER_SUBNET_NEAR = 6
-MAX_PER_SUBNET_GLOBAL = 4
-MAX_PER_HOST_NEAR = 3
-MAX_PER_HOST_GLOBAL = 2
+EU_COUNTRY_CAP = 36
+US_COUNTRY_CAP = 34
+OTHER_COUNTRY_CAP = 28
+MAX_PER_SUBNET_NEAR = 10
+MAX_PER_SUBNET_GLOBAL = 8
+MAX_PER_HOST_NEAR = 5
+MAX_PER_HOST_GLOBAL = 3
 
 MAX_AUTO_DISCOVERED_SOURCES = 60
 DISCOVERY_INTERVAL_SEC = 6 * 3600
@@ -2497,7 +2503,7 @@ def main() -> int:
         if len(final_nodes) >= MAX_FINAL_NODES:
             break
         cc = n.get("real_cc", "UN")
-        hard_cap = 60 if cc == "US" else (42 if cc in ("JP", "NL") else (45 if cc in NEAR_LOW_PING_COUNTRIES else 24))
+        hard_cap = 45 if cc == "US" else (48 if cc in ("DE", "FR", "NL", "GB", "CH", "IT", "ES", "AT", "SE", "FI", "PL", "JP", "SG", "KR", "IN") else (50 if cc in NEAR_LOW_PING_COUNTRIES else 30))
         if cc_counts.get(cc, 0) >= hard_cap:
             continue
         is_near = cc in NEAR_LOW_PING_COUNTRIES
