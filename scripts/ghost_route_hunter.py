@@ -13,12 +13,13 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-TARGETS = ["PL", "IN", "CA", "JP", "KR", "BR", "CL", "AR", "CO"]
+TARGETS = ["PL", "IN", "CA", "JP", "KR", "BR", "CL", "AR", "CO", "ZA", "EG", "MA", "KE", "NG"]
 TARGET_SET = set(TARGETS)
 COUNTRY_NAMES = {
     "PL": "Poland", "IN": "India", "CA": "Canada",
     "JP": "Japan", "KR": "South Korea",
     "BR": "Brazil", "CL": "Chile", "AR": "Argentina", "CO": "Colombia",
+    "ZA": "South Africa", "EG": "Egypt", "MA": "Morocco", "KE": "Kenya", "NG": "Nigeria",
 }
 COUNTRY_HINTS = {
     "PL": ("poland", "warsaw", "🇵🇱", "_pl", "-pl", "[pl]", " pl "),
@@ -30,6 +31,11 @@ COUNTRY_HINTS = {
     "CL": ("chile", "santiago", "🇨🇱", "_cl", "-cl", "[cl]"),
     "AR": ("argentina", "buenos", "🇦🇷", "_ar", "-ar", "[ar]"),
     "CO": ("colombia", "bogota", "🇨🇴", "_co", "-co", "[co]"),
+    "ZA": ("south africa", "johannesburg", "cape town", "🇿🇦", "_za", "-za", "[za]"),
+    "EG": ("egypt", "cairo", "🇪🇬", "_eg", "-eg", "[eg]"),
+    "MA": ("morocco", "casablanca", "🇲🇦", "_ma", "-ma", "[ma]"),
+    "KE": ("kenya", "nairobi", "🇰🇪", "_ke", "-ke", "[ke]"),
+    "NG": ("nigeria", "lagos", "🇳🇬", "_ng", "-ng", "[ng]"),
 }
 
 SOURCES = [
@@ -42,6 +48,11 @@ SOURCES = [
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Chile.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Argentina.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Colombia.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/South_Africa.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Egypt.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Morocco.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Kenya.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Nigeria.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/vless.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/trojan.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/hy2.txt",
@@ -641,7 +652,7 @@ def main():
     print("\n" + stats_text)
 
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
-    missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR") if not by_cc[cc]]
+    missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "ZA") if not by_cc[cc]]
     if event_name == "workflow_dispatch" or missing or total_nodes < 10:
         tg_msg = "🚀 تقرير راصد التوجيه المعزول (Ghost Route Pool)\n\n" + stats_text
         if missing:
