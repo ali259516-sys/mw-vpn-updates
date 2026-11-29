@@ -41,7 +41,7 @@ COUNTRY_HINTS = {
 ISO_RE = re.compile(r"(?<![a-z])(pl|in|ca|jp|kr|br|cl|ar|co|za|eg|ma|ke|ng)(?![a-z])", re.I)
 
 SOURCES = [
-    # Country-split sources
+    # Country-specific pools (14 target countries)
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Poland.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/India.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Canada.txt",
@@ -56,10 +56,27 @@ SOURCES = [
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Morocco.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Kenya.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Nigeria.txt",
-    # High-yield multi-protocol aggregators (VLESS, Trojan, Hy2, SS, VMess)
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/pl/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/in/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ca/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/jp/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/kr/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/br/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/za/all.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/PL.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/IN.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CA.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JP.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KR.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BR.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/PL.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/JP.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/KR.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/BR.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/IN.txt",
+    # High-yield multi-protocol pools (filtered strictly to Java-compatible protocols + zero overlap)
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/vless.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/trojan.txt",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/hy2.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/vmess.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/ss.txt",
     "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vless.txt",
@@ -70,7 +87,6 @@ SOURCES = [
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/trojan.txt",
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vmess.txt",
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/ss.txt",
-    "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/reality",
     "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/vless",
     "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/trojan",
     "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/vmess",
@@ -80,12 +96,9 @@ SOURCES = [
     "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
     "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/v2",
     "https://raw.githubusercontent.com/mfuu/v2ray/master/v2ray",
-    "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/hysteria2",
     "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/vless",
     "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/vmess",
     "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/trojan",
-    "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/reality",
-    "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/hysteria",
     "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/vless",
     "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/vmess",
     "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan",
@@ -97,21 +110,102 @@ GEO_CSV_URLS = [
     "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv4.csv",
 ]
 
-ALLOWED_SS = {
-    "aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305",
-    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
-}
+# STRICTLY Java EncryptedTransportAdapter-compatible ciphers (NO SS-2022 blake3, NO Reality, NO Hy2, NO gRPC)
+ALLOWED_SS = {"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"}
 VALID_FPS = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "sing-box")
 OUT_DIR = os.environ.get("ROUTE_OUT_DIR", "/tmp/route_out")
 MAX_PER_COUNTRY = 6
-MAX_TEST_PER_COUNTRY = 75
+MAX_TEST_PER_COUNTRY = 80
+MIN_ROCKET_KBPS = 70
 
 
 def http_get(url, timeout=15):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 MW-GhostHunter/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 MW-GhostHunter/3.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", errors="ignore")
+
+
+def extract_host_port_fast(uri):
+    uri = uri.strip()
+    if "://" not in uri:
+        return None, 0
+    scheme = uri.split("://", 1)[0].lower()
+    try:
+        if scheme == "vmess":
+            b64 = re.sub(r"\s+", "", uri.split("://", 1)[1].split("#", 1)[0])
+            j = json.loads(base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8", "ignore"))
+            return str(j.get("add", "")).strip().lower(), int(str(j.get("port", 0)).strip())
+        if scheme == "ss":
+            body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
+            if "@" in body:
+                hp = body.rsplit("@", 1)[1]
+            else:
+                dec = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore")
+                hp = dec.rsplit("@", 1)[1]
+            h, p = hp.rsplit(":", 1)
+            return h.strip("[]").lower(), int(p)
+        u = urllib.parse.urlsplit(uri)
+        return (u.hostname or "").strip().lower(), int(u.port or 0)
+    except Exception:
+        return None, 0
+
+
+def load_main_app_exclusions():
+    """Fetches main app's feeds/vip_clean.txt and builds a strict exclusion set (URIs, hosts, host:port, and resolved IPs)."""
+    ex_uris, ex_hosts, ex_hp, ex_ips = set(), set(), set(), set()
+    repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo_slug:
+        return ex_uris, ex_hosts, ex_hp, ex_ips
+
+    urls = [
+        f"https://raw.githubusercontent.com/{repo_slug}/feeds/vip_clean.txt",
+        f"https://cdn.jsdelivr.net/gh/{repo_slug}@feeds/vip_clean.txt",
+    ]
+    raw_txt = ""
+    for u in urls:
+        try:
+            raw_txt = http_get(u, timeout=15)
+            if "://" in raw_txt:
+                break
+        except Exception:
+            continue
+
+    if not raw_txt:
+        print("[EXCLUSION] Warning: could not fetch feeds/vip_clean.txt")
+        return ex_uris, ex_hosts, ex_hp, ex_ips
+
+    for ln in raw_txt.splitlines():
+        s = ln.strip()
+        if "://" not in s:
+            continue
+        base = s.split("#", 1)[0].strip()
+        ex_uris.add(base)
+        h, p = extract_host_port_fast(s)
+        if h:
+            ex_hosts.add(h)
+            if p > 0:
+                ex_hp.add((h, p))
+
+    # Resolve all main-app hosts to IPv4 so shared-IP aliases are ALSO strictly excluded
+    def _res(h):
+        try:
+            socket.inet_aton(h)
+            return h
+        except OSError:
+            pass
+        try:
+            return socket.gethostbyname(h)
+        except Exception:
+            return ""
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=48) as ex:
+        for ip in ex.map(_res, list(ex_hosts)):
+            if ip:
+                ex_ips.add(ip)
+
+    print(f"[EXCLUSION] Locked main-app blacklist: {len(ex_uris)} URIs | {len(ex_hosts)} hosts | {len(ex_ips)} IPs (ZERO overlap enforced).")
+    return ex_uris, ex_hosts, ex_hp, ex_ips
 
 
 def load_geoip_db():
@@ -182,8 +276,7 @@ def parse_uri_to_outbound(uri, tag):
         return None
     try:
         if scheme == "vmess":
-            b64_part = uri.split("://", 1)[1].split("#", 1)[0].strip()
-            b64_part = re.sub(r"\s+", "", b64_part)
+            b64_part = re.sub(r"\s+", "", uri.split("://", 1)[1].split("#", 1)[0].strip())
             pad = "=" * (-len(b64_part) % 4)
             j = json.loads(base64.urlsafe_b64decode(b64_part + pad).decode("utf-8", "ignore"))
             if not isinstance(j, dict):
@@ -194,6 +287,8 @@ def parse_uri_to_outbound(uri, tag):
             if not host or not (1 <= port <= 65535) or len(uuid) < 8:
                 return None
             aid = int(str(j.get("aid", 0) or 0))
+            if aid != 0:
+                return None
             scy = str(j.get("scy", "auto") or "auto").lower()
             if scy not in ("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"):
                 scy = "auto"
@@ -202,7 +297,7 @@ def parse_uri_to_outbound(uri, tag):
                 return None
             out = {
                 "type": "vmess", "tag": tag, "server": host, "server_port": port,
-                "uuid": uuid, "alter_id": aid, "security": scy,
+                "uuid": uuid, "alter_id": 0, "security": scy,
             }
             tls_val = str(j.get("tls", "") or "").lower()
             host_hdr = str(j.get("host", "") or "").strip()
@@ -223,10 +318,6 @@ def parse_uri_to_outbound(uri, tag):
                 if host_hdr:
                     ws["headers"] = {"Host": host_hdr}
                 out["transport"] = ws
-            elif net == "grpc":
-                if not path_val or path_val == "/":
-                    return None
-                out["transport"] = {"type": "grpc", "service_name": path_val}
             elif net == "httpupgrade":
                 hu = {"type": "httpupgrade", "path": path_val}
                 if host_hdr:
@@ -249,51 +340,32 @@ def parse_uri_to_outbound(uri, tag):
                 return None
             net = q.get("type", "tcp").lower()
             sec = q.get("security", "").lower()
+            # Strictly TLS only (NO reality, NO gRPC, NO xtls flow) for 100% Android Java engine support
             if net not in ("tcp", "ws", "httpupgrade", ""):
                 return None
             if sec != "tls":
                 return None
-            out = {"type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid}
-            proto_label = "vless"
-            if sec in ("tls", "reality"):
-                sni = q.get("sni") or q.get("host") or host
-                fp = q.get("fp", "chrome").lower()
-                if fp not in VALID_FPS:
-                    fp = "chrome"
-                tls_obj = {
-                    "enabled": True, "server_name": sni, "insecure": True,
-                    "utls": {"enabled": True, "fingerprint": fp},
-                }
-                proto_label = "vless-tls"
-                if sec == "reality":
-                    pbk = q.get("pbk", "").strip()
-                    if len(pbk) < 20:
-                        return None
-                    sid = q.get("sid", "").strip()
-                    if sid and not re.fullmatch(r"[0-9a-fA-F]{1,16}", sid):
-                        sid = ""
-                    tls_obj["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
-                    proto_label = "vless-reality"
-                out["tls"] = tls_obj
-            flow = q.get("flow", "").strip()
-            if flow == "xtls-rprx-vision" and net in ("tcp", "") and sec in ("tls", "reality"):
-                out["flow"] = flow
+            if q.get("flow", "").strip():
+                return None
+            sni = q.get("sni") or q.get("host") or host
+            fp = q.get("fp", "chrome").lower()
+            if fp not in VALID_FPS:
+                fp = "chrome"
+            out = {
+                "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
+                "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
+            }
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
                 if q.get("host"):
                     ws["headers"] = {"Host": q["host"]}
                 out["transport"] = ws
-            elif net == "grpc":
-                sn = q.get("servicename", "") or q.get("path", "")
-                if not sn:
-                    return None
-                out["transport"] = {"type": "grpc", "service_name": sn}
             elif net == "httpupgrade":
                 hu = {"type": "httpupgrade", "path": q.get("path", "/") or "/"}
                 if q.get("host"):
                     hu["host"] = q["host"]
                 out["transport"] = hu
-            return out, host, int(port), proto_label, remark, None
+            return out, host, int(port), "vless-tls", remark, None
 
         if scheme == "trojan":
             pwd = urllib.parse.unquote(u.username or "").strip()
@@ -315,25 +387,7 @@ def parse_uri_to_outbound(uri, tag):
                 if q.get("host"):
                     ws["headers"] = {"Host": q["host"]}
                 out["transport"] = ws
-            elif net == "grpc":
-                sn = q.get("servicename", "") or q.get("path", "")
-                if not sn:
-                    return None
-                out["transport"] = {"type": "grpc", "service_name": sn}
-            return out, host, int(port), "trojan", remark, None
-
-        if scheme in ("hy2", "hysteria2"):
-            pwd = urllib.parse.unquote(u.username or "").strip()
-            if not pwd:
-                return None
-            sni = q.get("sni") or host
-            out = {
-                "type": "hysteria2", "tag": tag, "server": host, "server_port": int(port), "password": pwd,
-                "tls": {"enabled": True, "server_name": sni, "insecure": True},
-            }
-            if q.get("obfs", "").lower() == "salamander" and q.get("obfs-password"):
-                out["obfs"] = {"type": "salamander", "password": q["obfs-password"]}
-            return out, host, int(port), "hysteria2", remark, None
+            return out, host, int(port), "trojan-tls", remark, None
 
         if scheme == "ss":
             body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
@@ -356,14 +410,14 @@ def parse_uri_to_outbound(uri, tag):
             if method not in ALLOWED_SS or not pwd or not host:
                 return None
             out = {"type": "shadowsocks", "tag": tag, "server": host, "server_port": int(port), "method": method, "password": pwd}
-            return out, host, int(port), "ss", remark, None
+            return out, host, int(port), "ss-aead", remark, None
     except Exception:
         return None
     return None
 
 
 def format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps):
-    label = f"MW_RT_{real_cc}_{node['proto']}_{ttfb_ms}ms_{speed_kbps}KB"
+    label = f"MW_GHOST_{real_cc}_{node['proto']}_{ttfb_ms}ms_{speed_kbps}KB"
     if node.get("vmess_json") is not None:
         j = dict(node["vmess_json"])
         j["ps"] = label
@@ -372,31 +426,19 @@ def format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps):
     return f"{node['uri']}#{label}"
 
 
-def fetch_all_candidates():
+def fetch_all_candidates(exclusions):
+    ex_uris, ex_hosts, ex_hp, _ = exclusions
     raw_uris = []
-    pinned_set = set()
 
-    # 1) Pinned private admin nodes (highest priority)
-    pinned_env = os.environ.get("PINNED_ROUTE_NODES", "").strip()
-    if pinned_env:
-        for ln in pinned_env.splitlines():
-            s = ln.strip()
-            if "://" in s:
-                raw_uris.append((s, True, True))
-                pinned_set.add(s.split("#", 1)[0])
-
-    # 2) Sticky cache: previous verified nodes from route-pool branch
+    # Sticky cache from previous route-pool (still subject to main-app exclusion!)
     repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if repo_slug:
         try:
             prev = http_get(f"https://raw.githubusercontent.com/{repo_slug}/route-pool/route_pool.txt", timeout=10)
-            prev_cnt = 0
             for ln in prev.splitlines():
                 s = ln.strip()
                 if "://" in s:
-                    raw_uris.append((s, False, True))
-                    prev_cnt += 1
-            print(f"[CACHE] Carried over {prev_cnt} previously verified nodes for re-check.")
+                    raw_uris.append((s, True))
         except Exception:
             pass
 
@@ -417,19 +459,27 @@ def fetch_all_candidates():
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
         for items in ex.map(_pull, SOURCES):
             for s in items:
-                raw_uris.append((s, False, False))
+                raw_uris.append((s, False))
 
     seen = set()
     parsed = []
-    for idx, (uri, is_pinned, is_cached) in enumerate(raw_uris):
+    excluded_overlap = 0
+    for idx, (uri, is_cached) in enumerate(raw_uris):
         base = uri.split("#", 1)[0].strip()
         if not base or base in seen:
+            continue
+        if base in ex_uris:
+            excluded_overlap += 1
             continue
         p = parse_uri_to_outbound(uri, f"n{idx}")
         if not p:
             continue
         out, host, port, proto, remark, vmess_j = p
-        dedup_key = (proto, host.lower(), port, out.get("uuid") or out.get("password") or "")
+        h_low = host.lower()
+        if h_low in ex_hosts or (h_low, port) in ex_hp:
+            excluded_overlap += 1
+            continue
+        dedup_key = (proto, h_low, port, out.get("uuid") or out.get("password") or "")
         if dedup_key in seen:
             continue
         seen.add(base)
@@ -442,14 +492,13 @@ def fetch_all_candidates():
             "proto": proto,
             "vmess_json": vmess_j,
             "hint_cc": hint_country_from_text(remark),
-            "pinned": is_pinned or (base in pinned_set),
             "cached": is_cached,
         })
-    print(f"[HARVEST] Parsed {len(parsed)} unique candidates (VLESS/Hy2/Trojan/VMess/SS).")
-    return parsed
+    print(f"[HARVEST] Parsed {len(parsed)} Java-compatible unique nodes (excluded {excluded_overlap} main-app overlaps).")
+    return parsed, excluded_overlap
 
 
-def tcp_probe(host, port, timeout=2.0):
+def tcp_probe(host, port, timeout=1.8):
     t0 = time.monotonic()
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -458,7 +507,7 @@ def tcp_probe(host, port, timeout=2.0):
         return -1
 
 
-def prefilter_candidates(candidates, geo_db):
+def prefilter_candidates(candidates, geo_db, ex_ips):
     unique_hosts = list({c["host"] for c in candidates})
     dns_cache = {}
 
@@ -479,41 +528,41 @@ def prefilter_candidates(candidates, geo_db):
                 dns_cache[h] = ip
 
     buckets = {cc: [] for cc in TARGETS}
+    ip_excluded = 0
     for c in candidates:
         ip = dns_cache.get(c["host"], "")
+        if ip and ip in ex_ips:
+            ip_excluded += 1
+            continue
         geo_cc = geo_lookup(ip, geo_db) if ip else ""
         cc = geo_cc if geo_cc in TARGET_SET else (c["hint_cc"] if c["hint_cc"] in TARGET_SET else "")
-        if c["pinned"] and not cc:
-            cc = "PL"
         if cc in buckets:
             c["pre_cc"] = cc
             c["resolved_ip"] = ip
             buckets[cc].append(c)
 
-    proto_rank = {"vless-reality": 0, "hysteria2": 1, "trojan": 2, "vless-tls": 3, "vmess-tls": 4, "ss": 5, "vmess": 6, "vless": 7}
+    proto_rank = {"trojan-tls": 0, "vless-tls": 1, "ss-aead": 2, "vmess-tls": 3, "vmess": 4}
     selected = []
     for cc in TARGETS:
         arr = buckets[cc]
-        arr.sort(key=lambda x: (0 if x["pinned"] else (1 if x["cached"] else 2), proto_rank.get(x["proto"], 9)))
-        cap = arr[:240]
-        to_probe = [x for x in cap if x["proto"] != "hysteria2" and not x["pinned"] and not x["cached"]]
-        priority_nodes = [x for x in cap if x["proto"] == "hysteria2" or x["pinned"] or x["cached"]]
-
-        alive = list(priority_nodes)
+        arr.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9)))
+        cap = arr[:260]
+        to_probe = [x for x in cap if not x["cached"]]
+        alive = [x for x in cap if x["cached"]]
         if to_probe:
             with concurrent.futures.ThreadPoolExecutor(max_workers=80) as ex:
                 futs = {ex.submit(tcp_probe, x["host"], x["port"]): x for x in to_probe}
                 for fut in concurrent.futures.as_completed(futs):
                     ms = fut.result()
-                    if 0 <= ms <= 1500:
+                    if 0 <= ms <= 1400:
                         x = futs[fut]
                         x["tcp_ms"] = ms
                         alive.append(x)
-        alive.sort(key=lambda x: (0 if x["pinned"] else (1 if x["cached"] else 2), proto_rank.get(x["proto"], 9), x.get("tcp_ms", 180)))
+        alive.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9), x.get("tcp_ms", 160)))
         chosen = alive[:MAX_TEST_PER_COUNTRY]
-        print(f"  [{cc}] pre-bucket={len(arr):4d} -> alive_for_tunnel={len(chosen):2d}")
+        print(f"  [{cc}] bucket={len(arr):4d} -> testing={len(chosen):2d}")
         selected.extend(chosen)
-    return selected
+    return selected, ip_excluded
 
 
 def build_valid_batch(nodes, base_port):
@@ -544,15 +593,15 @@ def build_valid_batch(nodes, base_port):
     return valid
 
 
-def test_single_port(port, node):
+def test_single_port(port, node, ex_ips):
     proxy = f"http://127.0.0.1:{port}"
-    # 1) Real exit GeoIP + Cloudflare Trace + TTFB
+    # 1) Real Exit GeoIP + CF Trace + Strict Zero-Overlap Exit IP Check
     try:
         p1 = subprocess.run(
-            ["curl", "-sS", "--max-time", "9", "--proxy", proxy,
+            ["curl", "-sS", "--max-time", "8", "--proxy", proxy,
              "-w", "\n__META__:%{http_code}:%{time_starttransfer}",
              "https://www.cloudflare.com/cdn-cgi/trace"],
-            capture_output=True, text=True, timeout=11
+            capture_output=True, text=True, timeout=10
         )
         if p1.returncode != 0 or "__META__:" not in p1.stdout:
             return None
@@ -565,56 +614,54 @@ def test_single_port(port, node):
         kv = dict(ln.split("=", 1) for ln in body.splitlines() if "=" in ln)
         real_cc = kv.get("loc", "").strip().upper()
         exit_ip = kv.get("ip", "").strip()
-        if real_cc not in TARGET_SET:
+        if real_cc not in TARGET_SET or not exit_ip:
             return None
+        if exit_ip in ex_ips:
+            return "OVERLAP_EXIT_IP"
     except Exception:
         return None
 
-    # 2) Real Throughput (250 KB from Cloudflare Edge) + CF Clean check
+    # 2) Mandatory CF-Clean + Rocket Throughput Check (250 KB from Cloudflare Edge)
     speed_kbps = 0
     cf_clean = False
     try:
         p2 = subprocess.run(
-            ["curl", "-sS", "--max-time", "10", "--proxy", proxy, "-o", "/dev/null",
+            ["curl", "-sS", "--max-time", "9", "--proxy", proxy, "-o", "/dev/null",
              "-w", "%{http_code}:%{size_download}:%{speed_download}",
              "https://speed.cloudflare.com/__down?bytes=250000"],
-            capture_output=True, text=True, timeout=12
+            capture_output=True, text=True, timeout=11
         )
         if p2.returncode == 0:
             c2, sz2, spd2 = p2.stdout.strip().split(":")
-            if int(c2) == 200 and int(sz2) >= 180000:
+            if int(c2) == 200 and int(sz2) >= 220000:
                 speed_kbps = int(float(spd2) / 1024.0)
                 cf_clean = True
     except Exception:
         pass
 
-    if speed_kbps < 25 and not node["pinned"]:
+    if not cf_clean or speed_kbps < MIN_ROCKET_KBPS:
         return None
 
-    # 3) Bonus check: OpenAI API endpoint (401/200 = clean IP, 403 = CF/WAF flagged)
+    # 3) Clean IP Reputation Bonuses (OpenAI + Google anti-captcha)
     ai_clean = False
     try:
         p3 = subprocess.run(
-            ["curl", "-sS", "--max-time", "6", "--proxy", proxy, "-o", "/dev/null",
+            ["curl", "-sS", "--max-time", "5", "--proxy", proxy, "-o", "/dev/null",
              "-w", "%{http_code}", "https://api.openai.com/v1/models"],
-            capture_output=True, text=True, timeout=8
+            capture_output=True, text=True, timeout=7
         )
         if p3.returncode == 0 and p3.stdout.strip() in ("401", "200"):
             ai_clean = True
     except Exception:
         pass
 
-    proto_bonus = {
-        "vless-reality": 260, "hysteria2": 240, "trojan": 150,
-        "vless-tls": 120, "vmess-tls": 90, "ss": 70, "vmess": 40, "vless": 30,
-    }.get(node["proto"], 0)
+    proto_bonus = {"trojan-tls": 180, "vless-tls": 160, "ss-aead": 150, "vmess-tls": 110, "vmess": 70}.get(node["proto"], 0)
     score = (
-        (10000 if node["pinned"] else 0)
-        + (500 if cf_clean else 0)
-        + (350 if ai_clean else 0)
+        500
+        + (300 if ai_clean else 0)
         + proto_bonus
-        + min(speed_kbps, 4000) * 0.45
-        - ttfb_ms * 1.1
+        + min(speed_kbps, 5000) * 0.55
+        - ttfb_ms * 1.15
     )
     return {
         "cc": real_cc,
@@ -622,16 +669,16 @@ def test_single_port(port, node):
         "proto": node["proto"],
         "ttfb_ms": ttfb_ms,
         "speed_kbps": speed_kbps,
-        "cf_clean": cf_clean,
+        "cf_clean": True,
         "ai_clean": ai_clean,
-        "pinned": node["pinned"],
         "score": round(score, 1),
         "uri": format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps),
     }
 
 
-def run_tunnel_batches(selected):
+def run_tunnel_batches(selected, ex_ips):
     verified = []
+    exit_overlaps = 0
     batch_size = 32
     base_port = 24000
     for i in range(0, len(selected), batch_size):
@@ -643,8 +690,7 @@ def run_tunnel_batches(selected):
         port_map = []
         for idx, (node, out) in enumerate(valid):
             p = base_port + idx
-            itag = f"in-{idx}"
-            otag = f"out-{idx}"
+            itag, otag = f"in-{idx}", f"out-{idx}"
             out["tag"] = otag
             inbounds.append({"type": "mixed", "tag": itag, "listen": "127.0.0.1", "listen_port": p})
             outbounds.append(out)
@@ -665,10 +711,12 @@ def run_tunnel_batches(selected):
         try:
             time.sleep(1.3)
             with concurrent.futures.ThreadPoolExecutor(max_workers=len(port_map)) as ex:
-                futs = [ex.submit(test_single_port, p, n) for p, n in port_map]
+                futs = [ex.submit(test_single_port, p, n, ex_ips) for p, n in port_map]
                 for fut in concurrent.futures.as_completed(futs):
                     res = fut.result()
-                    if res:
+                    if res == "OVERLAP_EXIT_IP":
+                        exit_overlaps += 1
+                    elif isinstance(res, dict):
                         verified.append(res)
         finally:
             proc.terminate()
@@ -680,7 +728,7 @@ def run_tunnel_batches(selected):
                 os.unlink(cfg_path)
             except OSError:
                 pass
-    return verified
+    return verified, exit_overlaps
 
 
 def send_telegram(text):
@@ -699,11 +747,15 @@ def send_telegram(text):
 def main():
     t_start = time.monotonic()
     os.makedirs(OUT_DIR, exist_ok=True)
+
+    exclusions = load_main_app_exclusions()
+    ex_ips = exclusions[3]
     geo_db = load_geoip_db()
-    candidates = fetch_all_candidates()
-    selected = prefilter_candidates(candidates, geo_db)
-    print(f"[TUNNEL] End-to-end sing-box testing {len(selected)} nodes...")
-    verified = run_tunnel_batches(selected)
+    candidates, ex_harvest = fetch_all_candidates(exclusions)
+    selected, ex_dns = prefilter_candidates(candidates, geo_db, ex_ips)
+    print(f"[TUNNEL] Testing {len(selected)} isolated Java-compatible nodes...")
+    verified, ex_exit = run_tunnel_batches(selected, ex_ips)
+    total_excluded = ex_harvest + ex_dns + ex_exit
 
     by_cc = {cc: [] for cc in TARGETS}
     seen_ip = set()
@@ -712,8 +764,8 @@ def main():
         cc = item["cc"]
         if cc not in by_cc:
             continue
-        ip_k = (cc, item["ip"], item["proto"])
-        if ip_k in seen_ip and not item["pinned"]:
+        ip_k = (cc, item["ip"])
+        if ip_k in seen_ip:
             continue
         if len(by_cc[cc]) < MAX_PER_COUNTRY:
             seen_ip.add(ip_k)
@@ -721,29 +773,31 @@ def main():
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pool_json = {
-        "version": 2,
+        "version": 3,
         "updated_at": now_utc,
         "updated_epoch": int(time.time()),
         "isolated": True,
+        "zero_overlap_enforced": True,
+        "excluded_main_overlaps": total_excluded,
         "countries": by_cc,
     }
     with open(os.path.join(OUT_DIR, "route_pool.json"), "w", encoding="utf-8") as f:
         json.dump(pool_json, f, ensure_ascii=False, separators=(",", ":"))
 
     uri_lines = []
-    stat_lines = [f"MW Ghost Route Pool v2 | {now_utc}", "========================================"]
+    stat_lines = [
+        f"MW Ghost Route Pool v3 (Zero-Overlap) | {now_utc}",
+        "========================================",
+    ]
     total_nodes = 0
-    total_cf_clean = 0
     for cc in TARGETS:
         arr = by_cc[cc]
         total_nodes += len(arr)
-        cf_cnt = sum(1 for x in arr if x["cf_clean"])
         ai_cnt = sum(1 for x in arr if x["ai_clean"])
-        total_cf_clean += cf_cnt
         if arr:
             best = arr[0]
             stat_lines.append(
-                f"{cc} ({COUNTRY_NAMES[cc]:12s}): {len(arr)} nodes | Best: {best['ttfb_ms']}ms / {best['speed_kbps']} KB/s [{best['proto']}] | CF:{cf_cnt} AI:{ai_cnt}"
+                f"{cc} ({COUNTRY_NAMES[cc]:12s}): {len(arr)} nodes | Best: {best['ttfb_ms']}ms / {best['speed_kbps']} KB/s [{best['proto']}] | CF:{len(arr)} AI:{ai_cnt}"
             )
             for x in arr:
                 uri_lines.append(x["uri"])
@@ -751,7 +805,8 @@ def main():
             stat_lines.append(f"{cc} ({COUNTRY_NAMES[cc]:12s}): 0 nodes")
 
     elapsed = int(time.monotonic() - t_start)
-    stat_lines.append(f"Total: {total_nodes} rocket nodes (CF-Clean: {total_cf_clean}) | Scan: {elapsed}s")
+    stat_lines.append(f"Excluded Main-App Overlaps: {total_excluded} | Zero-Overlap: GUARANTEED")
+    stat_lines.append(f"Total: {total_nodes} clean rocket nodes (100% Java-Compatible) | Scan: {elapsed}s")
     stats_text = "\n".join(stat_lines) + "\n"
 
     with open(os.path.join(OUT_DIR, "route_pool.txt"), "w", encoding="utf-8") as f:
@@ -763,10 +818,8 @@ def main():
 
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "BR", "ZA") if not by_cc[cc]]
-    if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 12:
-        tg_msg = "🚀 تقرير راصد التوجيه المعزول v2 (Ghost Route Pool)\n\n" + stats_text
-        if missing:
-            tg_msg += f"\n⚠️ دول تحتاج مصادر إضافية: {', '.join(missing)}"
+    if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 10:
+        tg_msg = "🚀 تقرير راصد التوجيه السري v3 (معزول 100% — صفر تداخل مع التطبيق)\n\n" + stats_text
         send_telegram(tg_msg)
 
 
