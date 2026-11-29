@@ -1,0 +1,26 @@
+name: CI Policy Guard (ECDSA & FCM Check)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'update.json'
+      - 'scripts/verify_policy.py'
+      - '.github/workflows/policy_guard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Verify ECDSA P-256 Signatures & FCM Budget
+        run: python3 scripts/verify_policy.py update.json
