@@ -178,7 +178,7 @@ def parse_uri_to_outbound(uri, tag):
     if not uri or "://" not in uri:
         return None
     scheme = uri.split("://", 1)[0].lower()
-    if scheme not in ("vless", "vmess", "trojan", "hy2", "hysteria2", "ss"):
+    if scheme not in ("vless", "vmess", "trojan", "ss"):
         return None
     try:
         if scheme == "vmess":
@@ -198,7 +198,7 @@ def parse_uri_to_outbound(uri, tag):
             if scy not in ("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"):
                 scy = "auto"
             net = str(j.get("net", "tcp") or "tcp").lower()
-            if net not in ("tcp", "ws", "grpc", "httpupgrade", ""):
+            if net not in ("tcp", "ws", "httpupgrade", ""):
                 return None
             out = {
                 "type": "vmess", "tag": tag, "server": host, "server_port": port,
@@ -249,9 +249,9 @@ def parse_uri_to_outbound(uri, tag):
                 return None
             net = q.get("type", "tcp").lower()
             sec = q.get("security", "").lower()
-            if net not in ("tcp", "ws", "grpc", "httpupgrade", ""):
+            if net not in ("tcp", "ws", "httpupgrade", ""):
                 return None
-            if sec not in ("tls", "reality", "none", ""):
+            if sec != "tls":
                 return None
             out = {"type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid}
             proto_label = "vless"
@@ -300,7 +300,7 @@ def parse_uri_to_outbound(uri, tag):
             if not pwd:
                 return None
             net = q.get("type", "tcp").lower()
-            if net not in ("tcp", "ws", "grpc", ""):
+            if net not in ("tcp", "ws", ""):
                 return None
             sni = q.get("sni") or q.get("host") or host
             fp = q.get("fp", "chrome").lower()
