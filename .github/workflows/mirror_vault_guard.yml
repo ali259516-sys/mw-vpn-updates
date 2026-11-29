@@ -1,0 +1,45 @@
+name: Cloud Mirror (GitLab) & Telegram Alerts
+
+on:
+  push:
+    branches:
+      - main
+      - admin-vault
+    paths:
+      - 'update.json'
+      - 'admin_vault.enc'
+      - 'scripts/mirror_and_alert.py'
+      - '.github/workflows/mirror_vault_guard.yml'
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: 'Branch to mirror (main or admin-vault)'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  mirror-and-notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EVENT_BRANCH: ${{ github.event.inputs.target_branch || github.ref_name }}
+      GITLAB_PROJECT: ${{ secrets.GITLAB_PROJECT }}
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EVENT_BRANCH }}
+          fetch-depth: 1
+
+      - name: Verify ECDSA Signatures (if main)
+        if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
+        run: python3 scripts/verify_policy.py update.json
+
+      - name: Mirror to GitLab & Send Telegram Notification
+        run: python3 scripts/mirror_and_alert.py
