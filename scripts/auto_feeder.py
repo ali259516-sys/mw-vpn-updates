@@ -1154,7 +1154,7 @@ public final class RealExitVerifier {
 
     // Combined Real 64KB Speed Micro-Probe + Cloudflare WAF Cleanliness Check (1 TLS round-trip!)
     // Returns int[2]: [0] = speedKBps (0 if failed), [1] = cfClean (1 or 0)
-    private static int[] querySpeedAndCfViaProxy(String[] f) {
+    private static int[] querySpeedAndCfViaProxy(String[] f, String[] exitIpOut) {
         int[] out = {0, 0};
         boolean cfExplicitBlocked = false;
         Socket proxy = null;
@@ -1181,6 +1181,18 @@ public final class RealExitVerifier {
                 if (hdr != null && !hdr.isEmpty()) {
                     String lowerH = hdr.toLowerCase(Locale.ROOT);
                     String first = lowerH.split("\r?\n", 2)[0];
+                    if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
+                        for (String hln : hdr.split("\r?\n")) {
+                            int col = hln.indexOf(':');
+                            if (col > 0 && hln.substring(0, col).trim().equalsIgnoreCase("cf-meta-ip")) {
+                                String mip = hln.substring(col + 1).trim();
+                                if (mip.length() >= 7 && mip.length() <= 15 && mip.indexOf('.') > 0 && mip.indexOf(':') < 0) {
+                                    exitIpOut[0] = mip;
+                                }
+                                break;
+                            }
+                        }
+                    }
                     if (lowerH.contains("cf-mitigated:")
                             || first.contains(" 403")
                             || first.contains(" 503")
@@ -1488,8 +1500,9 @@ public final class RealExitVerifier {
                             boolean bwAllowed = isPriorityBw
                                     ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
                                     : (bwProbes.incrementAndGet() <= 1400);
+                            String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
-                                int[] bwCf = querySpeedAndCfViaProxy(f);
+                                int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
                                 cfOk = bwCf[1];
                             }
@@ -1510,7 +1523,7 @@ public final class RealExitVerifier {
                                 }
                             }
                             synchronized (outLock) {
-                                System.out.println("OK\t" + f[0] + "\t" + cc + "\t" + rtt[0] + "\t" + aiOk + "\t" + cfOk + "\t" + kbps);
+                                System.out.println("OK\t" + f[0] + "\t" + cc + "\t" + rtt[0] + "\t" + aiOk + "\t" + cfOk + "\t" + kbps + "\t" + exitIpOut[0]);
                                 System.out.flush();
                             }
                         }
@@ -2073,8 +2086,9 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                     ai_ok = (len(parts) >= 5 and parts[4].strip() == "1")
                     cf_ok = (len(parts) >= 6 and parts[5].strip() == "1")
                     kbps = int(parts[6]) if len(parts) >= 7 else 0
+                    exit_ip = parts[7].strip() if len(parts) >= 8 else ""
                     if len(cc) == 2 and rtt > 0:
-                        results[idx] = (cc, rtt, ai_ok, cf_ok, kbps)
+                        results[idx] = (cc, rtt, ai_ok, cf_ok, kbps, exit_ip)
                 except Exception:
                     pass
         return results
@@ -2228,11 +2242,13 @@ def main() -> int:
     # 4) Fetch all active feeds in parallel and update source health
     feed_stats = []
     near_buckets, eu_buckets, global_buckets = [], [], []
+    fp_source_count = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
             u_near, u_eu, u_glob = [], [], []
             for item in items:
                 fp = node_fingerprint(item)
+                fp_source_count[fp] = fp_source_count.get(fp, 0) + 1
                 if fp not in seen_keys:
                     seen_keys.add(fp)
                     hb = item["hint_bucket"]
@@ -2291,7 +2307,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.6 verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v6.7 Anti-Turnstile verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2313,7 +2329,7 @@ def main() -> int:
 
     if java_res is not None:
         raw_by_cc = {}
-        for idx, (cc, rtt_ms, ai_ok, cf_ok, kbps) in java_res.items():
+        for idx, (cc, rtt_ms, ai_ok, cf_ok, kbps, exit_ip) in java_res.items():
             node = candidates[idx]
             if cc in BLOCKED_COUNTRIES:
                 blocked_dropped += 1
@@ -2333,6 +2349,8 @@ def main() -> int:
             node["cf_ok"] = cf_ok
             node["kbps"] = kbps
             node["streak"] = streak
+            node["exit_ip"] = exit_ip
+            node["src_count"] = fp_source_count.get(fp, 1)
             node["uri"] = rewrite_clean_uri_tag(node["uri"], cc, rtt_ms, ai_ok, cf_ok)
             raw_by_cc.setdefault(cc, []).append(node)
 
@@ -2367,22 +2385,102 @@ def main() -> int:
                     res["streak"] = 1
                     verified.append(res)
 
+    # Anti-Turnstile v6.7: Batch ISP/ASN classification + Real Exit-IP deduplication
+    _HIGH_ABUSE_DC_RE = re.compile(
+        r"(hetzner|ovh|digitalocean|contabo|m247|vultr|choopa|linode|akamai connected|"
+        r"stark industries|amazon|aws|oracle|google cloud|microsoft corporation|scaleway|"
+        r"hostinger|frantech|buyvm|leaseweb|datacamp|cdn77|melbicom|aeza|vdsina|selectel|"
+        r"quadranet|colocrossing|psychz|tzulo|g-core|claw|alibaba|tencent|huawei|servers\.com)",
+        re.I,
+    )
+    _unique_exit_ips = []
+    _seen_lookup_ips = set()
+    for _n in verified:
+        _eip = (_n.get("exit_ip") or "").strip()
+        if _eip and _eip not in _seen_lookup_ips and _eip.count(".") == 3:
+            _seen_lookup_ips.add(_eip)
+            _unique_exit_ips.append(_eip)
+
+    _ip_rep_map = {}
+    if _unique_exit_ips:
+        import json as _json, urllib.request as _ureq
+        for _off in range(0, min(len(_unique_exit_ips), 600), 100):
+            _chunk = _unique_exit_ips[_off:_off + 100]
+            try:
+                _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
+                _req = _ureq.Request(
+                    "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
+                    data=_payload,
+                    headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
+                    method="POST",
+                )
+                with _ureq.urlopen(_req, timeout=6) as _resp:
+                    _rows = _json.loads(_resp.read().decode("utf-8", errors="replace"))
+                if isinstance(_rows, list):
+                    for _row in _rows:
+                        if isinstance(_row, dict) and _row.get("status") == "success":
+                            _q = _row.get("query", "")
+                            _meta_str = f"{_row.get('as', '')} {_row.get('isp', '')} {_row.get('org', '')}"
+                            if _row.get("proxy") or _HIGH_ABUSE_DC_RE.search(_meta_str):
+                                _ip_rep_map[_q] = 2  # High-Abuse Datacenter / Proxy
+                            elif not _row.get("hosting"):
+                                _ip_rep_map[_q] = 0  # Clean ISP / Residential
+                            else:
+                                _ip_rep_map[_q] = 1  # Standard / Niche Cloud
+            except Exception:
+                break
+
+    _cnt_isp = _cnt_cloud = _cnt_dc = 0
+    for _n in verified:
+        _eip = (_n.get("exit_ip") or "").strip()
+        _tier = _ip_rep_map.get(_eip, 1)
+        _n["cf_rep_tier"] = _tier
+        if _tier == 0:
+            _cnt_isp += 1
+        elif _tier == 2:
+            _cnt_dc += 1
+        else:
+            _cnt_cloud += 1
+
     proto_priority = {"SS-AEAD": 0, "TROJAN-TLS": 1, "VMESS-AEAD": 2, "VLESS-TLS": 3, "VMESS-TLS": 3}
 
     def quality_sort_key(n):
-        # Composite score: Cloudflare clean -> Direct VPS -> Real Speed (KB/s) -> Stability streak -> RTT
+        # Composite score: CF-Clean -> ISP/Non-Abuse ASN -> Source Rarity -> Direct VPS -> Speed -> Streak -> RTT
+        cf_rep = int(n.get("cf_rep_tier", 1))
+        src_cnt = int(n.get("src_count", 1))
+        rarity_tier = 0 if src_cnt <= 1 else (1 if src_cnt <= 2 else 2)
         speed_tier = 0 if n.get("kbps", 0) >= 500 else (1 if n.get("kbps", 0) >= 200 else (2 if n.get("kbps", 0) >= 80 else 3))
         direct_pen = 0 if n.get("direct") else 45
         streak_bonus = min(60, int(n.get("streak", 1)) * 6)
         return (
             0 if n.get("cf_ok") else 1,
+            cf_rep,
+            rarity_tier,
             0 if n.get("direct") else 1,
             speed_tier,
             proto_priority.get(n["proto"], 4),
             max(1, n["rtt"] + direct_pen - streak_bonus),
         )
 
-    all_sorted = sorted(verified, key=quality_sort_key)
+    _raw_sorted = sorted(verified, key=quality_sort_key)
+    all_sorted = []
+    _exit_ip_counts = {}
+    _exit_ip_dups = 0
+    for _n in _raw_sorted:
+        _eip = (_n.get("exit_ip") or "").strip()
+        if _eip:
+            _cap = 2 if _n.get("real_cc") in NEAR_LOW_PING_COUNTRIES else 1
+            _cur = _exit_ip_counts.get(_eip, 0)
+            if _cur >= _cap:
+                _exit_ip_dups += 1
+                continue
+            _exit_ip_counts[_eip] = _cur + 1
+        all_sorted.append(_n)
+
+    print(
+        f"[INFO] Anti-Turnstile v6.7: ISP-Clean={_cnt_isp} | Niche-Cloud={_cnt_cloud} "
+        f"| HighAbuse-DC={_cnt_dc} | ExitIP-DupDropped={_exit_ip_dups} (LookedUp={len(_ip_rep_map)}/{len(_unique_exit_ips)})"
+    )
     near_verified = [n for n in all_sorted if n.get("real_cc") in NEAR_LOW_PING_COUNTRIES]
     eu_verified = [n for n in all_sorted if n.get("real_cc") in EU_LOW_PING_COUNTRIES]
     global_verified = [
