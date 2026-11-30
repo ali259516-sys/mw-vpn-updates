@@ -11,9 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Push signed update.json to Cloudflare Worker KV
-        if: ${{ secrets.CTRL_MIRROR_SYNC_URL != '' && secrets.MIRROR_SYNC_TOKEN != '' }}
+        env:
+          CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
-          curl -fsS -X POST "${{ secrets.CTRL_MIRROR_SYNC_URL }}" \
+          if [ -z "$CTRL_MIRROR_SYNC_URL" ] || [ -z "$MIRROR_SYNC_TOKEN" ]; then
+            echo "Mirror sync secrets not configured — skipping KV push."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
             -H "Content-Type: application/json" \
-            -H "X-Mirror-Token: ${{ secrets.MIRROR_SYNC_TOKEN }}" \
+            -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
             --data-binary @update.json
+          echo "Mirror KV synced successfully."
