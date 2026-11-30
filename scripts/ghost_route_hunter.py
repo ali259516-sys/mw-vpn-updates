@@ -234,7 +234,7 @@ SEED_SOURCES = [
 RAW_URL_RE = re.compile(r"https://(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net/gh)/[A-Za-z0-9_.\-/@%+]+")
 SKIP_URL_KW = (
     ".yaml", ".yml", ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz", ".exe",
-    "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic", "reality",
+    "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic",
     "/ssr", "ssr.txt", "everything", "archive", "broken", "dead", "readme", "license", "vip_clean.txt", "route_pool",
 )
 
@@ -657,12 +657,34 @@ def parse_uri_to_outbound(uri, tag):
                 return None
             net = q.get("type", "tcp").lower()
             sec = q.get("security", "").lower()
-            if net not in ("tcp", "ws", "httpupgrade", "") or sec != "tls" or q.get("flow", "").strip():
-                return None
-            sni = q.get("sni") or q.get("host") or host
+            flow = q.get("flow", "").strip()
             fp = q.get("fp", "chrome").lower()
             if fp not in VALID_FPS:
                 fp = "chrome"
+
+            if sec == "reality":
+                if net not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
+                    return None
+                pbk = q.get("pbk", "").strip()
+                sid = q.get("sid", "").strip()
+                sni = (q.get("sni") or "").strip()
+                if not pbk or not sni:
+                    return None
+                out = {
+                    "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
+                    "tls": {
+                        "enabled": True, "server_name": sni,
+                        "utls": {"enabled": True, "fingerprint": fp},
+                        "reality": {"enabled": True, "public_key": pbk, "short_id": sid},
+                    },
+                }
+                if flow:
+                    out["flow"] = flow
+                return out, host, int(port), "vless-reality", remark, None, ("vless", host.lower(), int(port), uuid.lower(), sni.lower())
+
+            if net not in ("tcp", "ws", "httpupgrade", "") or sec != "tls" or flow:
+                return None
+            sni = q.get("sni") or q.get("host") or host
             out = {
                 "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
                 "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
@@ -880,8 +902,8 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
             c["resolved_ip"] = ip
             buckets[cc].append(c)
 
-    proto_order = ("ss-aead", "vless-tls", "vmess-tls", "vmess", "trojan-tls")
-    proto_rank = {"ss-aead": 0, "vless-tls": 1, "trojan-tls": 2, "vmess-tls": 3, "vmess": 4}
+    proto_order = ("vless-reality", "ss-aead", "vless-tls", "vmess-tls", "vmess", "trojan-tls")
+    proto_rank = {"vless-reality": 0, "ss-aead": 1, "vless-tls": 2, "trojan-tls": 3, "vmess-tls": 4, "vmess": 5}
     selected = []
     for cc in TARGETS:
         arr = buckets[cc]
@@ -1011,7 +1033,7 @@ def test_single_port(port, node, ex_direct_ips):
     except Exception:
         pass
 
-    proto_bonus = {"trojan-tls": 180, "vless-tls": 160, "ss-aead": 150, "vmess-tls": 110, "vmess": 70}.get(node["proto"], 0)
+    proto_bonus = {"vless-reality": 220, "trojan-tls": 180, "vless-tls": 160, "ss-aead": 150, "vmess-tls": 110, "vmess": 70}.get(node["proto"], 0)
     score = (
         500
         + (300 if ai_clean else 0)
@@ -1152,7 +1174,7 @@ def main():
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pool_json = {
-        "version": 41,
+        "version": 42,
         "updated_at": now_utc,
         "updated_epoch": int(time.time()),
         "isolated": True,
@@ -1169,7 +1191,7 @@ def main():
 
     uri_lines = []
     stat_lines = [
-        f"MW Ghost Route Pool v4.1 (Global Meta-Crawler) | {now_utc}",
+        f"MW Ghost Route Pool v4.2 (Reality+Vision) (Global Meta-Crawler) | {now_utc}",
         f"Sources: {total_disc} discovered (Meta:{meta_cnt} GH:{gh_cnt}) | {ok_sources} Active OK",
         "========================================",
     ]
