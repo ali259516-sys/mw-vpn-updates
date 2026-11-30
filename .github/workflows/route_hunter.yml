@@ -15,7 +15,7 @@ concurrency:
 jobs:
   hunt_route_pool:
     runs-on: ubuntu-latest
-    timeout-minutes: 24
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
           mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
           sing-box version
 
-      - name: Run Ghost Route Hunter v4.1 (Balanced Global Meta-Crawler + Zero-Overlap)
+      - name: Run Ghost Route Hunter v5.0 (Global Clean: Asia, Africa, LATAM, Canada + World)
         env:
           SINGBOX_BIN: /usr/local/bin/sing-box
           ROUTE_OUT_DIR: /tmp/route_out
@@ -60,7 +60,7 @@ jobs:
             fi
           fi
           echo "Ghost nodes: new=${NEW_CNT}, prev=${PREV_CNT}"
-          if [ "$NEW_CNT" -lt 4 ] && [ "$PREV_CNT" -ge 8 ]; then
+          if [ "$NEW_CNT" -lt 6 ] && [ "$PREV_CNT" -ge 12 ]; then
             echo "[SAFETY FLOOR] Too few new nodes (${NEW_CNT} vs prev ${PREV_CNT}); preserving healthy route-pool!"
             exit 0
           fi
@@ -73,7 +73,7 @@ jobs:
           git config user.name "MW Ghost Route Hunter"
           git config user.email "ghost-route@mw-vpn.local"
           git add .
-          git commit -m "Ghost Route Pool v4.1 ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
+          git commit -m "Ghost Route Pool v5.0 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
           AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" route-pool:route-pool
