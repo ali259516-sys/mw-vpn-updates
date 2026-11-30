@@ -15,7 +15,7 @@ concurrency:
 jobs:
   hunt_route_pool:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,13 +28,13 @@ jobs:
           mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
           sing-box version
 
-      - name: Run Ghost Route Hunter (PL, IN, CA, JP, KR, BR, CL, AR, CO)
+      - name: Run Ghost Route Hunter v4.0 (Global Meta-Crawler + Zero-Overlap)
         env:
           SINGBOX_BIN: /usr/local/bin/sing-box
           ROUTE_OUT_DIR: /tmp/route_out
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          PINNED_ROUTE_NODES: ${{ secrets.PINNED_ROUTE_NODES }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: python3 scripts/ghost_route_hunter.py
 
@@ -49,8 +49,10 @@ jobs:
           git checkout --orphan route-pool-stage
           git rm -rf . >/dev/null 2>&1 || true
           cp /tmp/route_out/route_pool.json /tmp/route_out/route_pool.txt /tmp/route_out/route_stats.txt .
+          [ -s /tmp/route_out/ghost_sources_state.json ] && cp /tmp/route_out/ghost_sources_state.json .
           git add route_pool.json route_pool.txt route_stats.txt
-          git commit -m "Ghost Route Pool $(date -u +'%Y-%m-%d %H:%M UTC')"
+          [ -s ghost_sources_state.json ] && git add ghost_sources_state.json
+          git commit -m "Ghost Route Pool v4.0 $(date -u +'%Y-%m-%d %H:%M UTC')"
           git push -f origin route-pool-stage:route-pool
 
       - name: Purge jsDelivr CDN cache for route-pool
