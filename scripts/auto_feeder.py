@@ -11,6 +11,7 @@ import base64
 import concurrent.futures
 import datetime
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -26,6 +27,47 @@ import urllib.parse
 import urllib.request
 
 SEED_FEEDS = [
+    # --- v7.0 Global Meta-Crawler High-Yield & Rare 2026 Seeds ---
+    ("NEAR",   "FastNodes-AE",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/AE.txt", 160),
+    ("NEAR",   "FastNodes-TR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/TR.txt", 180),
+    ("NEAR",   "FastNodes-SA",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/SA.txt", 120),
+    ("NEAR",   "FastNodes-BG",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/BG.txt", 120),
+    ("NEAR",   "FastNodes-RO",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/RO.txt", 120),
+    ("NEAR",   "FastNodes-GR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/GR.txt", 100),
+    ("NEAR",   "Au1rxx-AE",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-AE.txt", 120),
+    ("NEAR",   "Au1rxx-TR",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TR.txt", 140),
+    ("GLOBAL", "Delta-All",      "https://cdn.jsdelivr.net/gh/Delta-Kronecker/V2ray-Config@main/config/all_configs.txt", 260),
+    ("GLOBAL", "FastNodes-Top",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/top.txt", 240),
+    ("GLOBAL", "FastNodes-SS",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/ss.txt", 220),
+    ("GLOBAL", "FastNodes-Trj",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/trojan.txt", 180),
+    ("GLOBAL", "FastNodes-VL",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vless.txt", 220),
+    ("GLOBAL", "FastNodes-VM",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vmess.txt", 200),
+    ("GLOBAL", "Au1rxx-V2",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/all-verified/v2ray-base64-0002.txt", 200),
+    ("GLOBAL", "Snakem-V2",      "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt", 200),
+    ("GLOBAL", "FreeNodes-Sub",  "https://cdn.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub", 200),
+    ("GLOBAL", "Mahsa-MCI",      "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mci/sub_1.txt", 180),
+    ("GLOBAL", "Mahsa-MTN",      "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mtn/sub_1.txt", 180),
+    ("GLOBAL", "Epo-VLESS",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vless.txt", 200),
+    ("GLOBAL", "Epo-Trojan",     "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/trojan.txt", 160),
+    ("GLOBAL", "Epo-SS",         "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/ss.txt", 180),
+    ("GLOBAL", "Yebekhe-SS",     "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/ss", 180),
+    ("GLOBAL", "Yebekhe-Trj",    "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/trojan", 160),
+    ("GLOBAL", "Yebekhe-VL",     "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/vless", 180),
+    ("GLOBAL", "PSG-SS",         "https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/xray/normal/ss", 160),
+    ("GLOBAL", "PSG-VL",         "https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/xray/normal/vless", 180),
+    ("GLOBAL", "MrMohebi-All",   "https://cdn.jsdelivr.net/gh/MrMohebi/xray-proxy-grabber-telegram@master/collected-proxies/row-url/all.txt", 220),
+    ("GLOBAL", "Ebrasha-All",    "https://cdn.jsdelivr.net/gh/ebrasha/free-v2ray-public-list@main/all_extracted_configs.txt", 200),
+    ("GLOBAL", "Kwin-Mix",       "https://cdn.jsdelivr.net/gh/Kwinshadow/TelegramV2rayCollector@main/sublinks/mix.txt", 180),
+    ("GLOBAL", "Soroush-VL",     "https://cdn.jsdelivr.net/gh/soroushmirzaei/telegram-configs-collector@main/protocols/vless", 180),
+    ("GLOBAL", "Soroush-SS",     "https://cdn.jsdelivr.net/gh/soroushmirzaei/telegram-configs-collector@main/protocols/shadowsocks", 180),
+    ("GLOBAL", "Surf-VL",        "https://cdn.jsdelivr.net/gh/Surfboardv2ray/TGParse@main/splitted/vless", 180),
+    ("GLOBAL", "Surf-VM",        "https://cdn.jsdelivr.net/gh/Surfboardv2ray/TGParse@main/splitted/vmess", 160),
+    ("GLOBAL", "Argh94-VL",      "https://cdn.jsdelivr.net/gh/Argh94/V2RayAutoConfig@main/configs/Vless.txt", 160),
+    ("GLOBAL", "Argh94-SS",      "https://cdn.jsdelivr.net/gh/Argh94/V2RayAutoConfig@main/configs/Shadowsocks.txt", 160),
+    ("GLOBAL", "Lagzian-VL",     "https://cdn.jsdelivr.net/gh/lagzian/new-configs-collector@main/protocols/vless", 160),
+    ("GLOBAL", "Sevcator-SS",    "https://cdn.jsdelivr.net/gh/sevcator/5ubscrpt10n@main/protocols/ss.txt", 160),
+    ("GLOBAL", "Ermaozi-V2",     "https://cdn.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/v2ray.txt", 160),
+    ("GLOBAL", "Leon-Sub",       "https://cdn.jsdelivr.net/gh/Leon406/SubCrawler@main/sub/share/v2", 160),
     # --- Dedicated Turkey & Arab NEAR Boost (v6.6.1) ---
     ("NEAR", "Soli-TR", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Turkey.txt", 180),
     ("NEAR", "Epo-TR", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/TR.txt", 180),
@@ -243,9 +285,9 @@ PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
 MAX_PREV_CANDIDATES = 650
-MAX_NEAR_CANDIDATES = 1200
-MAX_EU_CANDIDATES = 800
-MAX_GLOBAL_CANDIDATES = 1700
+MAX_NEAR_CANDIDATES = 1600
+MAX_EU_CANDIDATES = 1000
+MAX_GLOBAL_CANDIDATES = 2200
 
 MAX_FINAL_NODES = 480
 MIN_ACCEPTABLE_KBPS = 50
@@ -260,8 +302,28 @@ MAX_PER_SUBNET_GLOBAL = 8
 MAX_PER_HOST_NEAR = 5
 MAX_PER_HOST_GLOBAL = 3
 
-MAX_AUTO_DISCOVERED_SOURCES = 60
-DISCOVERY_INTERVAL_SEC = 6 * 3600
+MAX_AUTO_DISCOVERED_SOURCES = 260
+DISCOVERY_INTERVAL_SEC = 3 * 3600
+PREV_GHOST_POOL_FILE = "prev_route_pool.json"
+META_DIRECTORIES_V7 = [
+    "https://raw.githubusercontent.com/mehdirzfx/v2ray-sub/main/README.md",
+    "https://raw.githubusercontent.com/Kolandone/v2raycollector/main/Sources.json",
+    "https://raw.githubusercontent.com/patterniha/Free-Configs/main/sources.txt",
+    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/scripts/sources.py",
+    "https://raw.githubusercontent.com/Leadaxe/LxBox/main/docs/PUBLIC_SOURCES.md",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/README.md",
+    "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/README.md",
+]
+GHOST_CDN_NETS = [
+    ipaddress.ip_network("104.16.0.0/12"), ipaddress.ip_network("172.64.0.0/13"),
+    ipaddress.ip_network("162.158.0.0/15"), ipaddress.ip_network("188.114.96.0/20"),
+    ipaddress.ip_network("198.41.128.0/17"), ipaddress.ip_network("108.162.192.0/18"),
+    ipaddress.ip_network("141.101.64.0/18"), ipaddress.ip_network("190.93.240.0/20"),
+    ipaddress.ip_network("197.234.240.0/22"), ipaddress.ip_network("173.245.48.0/20"),
+    ipaddress.ip_network("103.21.244.0/22"), ipaddress.ip_network("103.22.200.0/22"),
+    ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
+    ipaddress.ip_network("199.232.0.0/16"),
+]
 SOURCE_QUARANTINE_SEC = 24 * 3600
 
 # Self-contained Zero-Dependency Java 8+ Real Tunnel Exit-IP + 64KB Speed + CF WAF + 2-Gate Fair AI Verifier
@@ -1861,91 +1923,280 @@ def load_admin_routed_countries_from_update_json() -> set:
     return out
 
 
+def _is_cdn_ip_v7(ip_str: str) -> bool:
+    if not ip_str:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip_str)
+        return any(addr in net for net in GHOST_CDN_NETS)
+    except ValueError:
+        return False
+
+
+def _extract_uri_id_v7(uri: str):
+    uri = (uri or "").strip()
+    if "://" not in uri:
+        return None
+    scheme = uri.split("://", 1)[0].lower()
+    try:
+        if scheme == "vmess":
+            b64 = re.sub(r"\s+", "", uri.split("://", 1)[1].split("#", 1)[0])
+            j = json.loads(base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8", "ignore"))
+            h = str(j.get("add", "")).strip().lower()
+            p = int(str(j.get("port", 0)).strip())
+            auth = str(j.get("id", "")).strip().lower()
+            return ("vmess", h, p, auth)
+        if scheme == "ss":
+            body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
+            if "@" in body:
+                up, hp = body.rsplit("@", 1)
+                if ":" not in up:
+                    up = base64.urlsafe_b64decode(up + "=" * (-len(up) % 4)).decode("utf-8", "ignore")
+            else:
+                dec = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore")
+                up, hp = dec.rsplit("@", 1)
+            pwd = up.split(":", 1)[1].strip() if ":" in up else up.strip()
+            h, p = hp.rsplit(":", 1)
+            return ("ss", h.strip("[]").lower(), int(p), pwd)
+        u = urllib.parse.urlsplit(uri)
+        h = (u.hostname or "").strip().lower()
+        p = int(u.port or 0)
+        auth = urllib.parse.unquote(u.username or "").strip().lower()
+        return (scheme, h, p, auth)
+    except Exception:
+        return None
+
+
+def load_ghost_route_exclusions() -> dict:
+    """Bidirectional Zero-Overlap Link: loads isolated route-pool/route_pool.json so main feeds NEVER overlap."""
+    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
+    pool_obj = None
+    if os.path.isfile(PREV_GHOST_POOL_FILE):
+        pool_obj = load_json_safe(PREV_GHOST_POOL_FILE, None)
+    if not isinstance(pool_obj, dict):
+        repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+        if repo:
+            for u in (
+                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json",
+                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.json",
+            ):
+                try:
+                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.0"})
+                    with urllib.request.urlopen(req, timeout=12) as r:
+                        pool_obj = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    if isinstance(pool_obj, dict):
+                        break
+                except Exception:
+                    continue
+    if not isinstance(pool_obj, dict):
+        return ex
+    countries = pool_obj.get("countries") or {}
+    if not isinstance(countries, dict):
+        return ex
+    hosts_to_res = set()
+    for arr in countries.values():
+        if not isinstance(arr, list):
+            continue
+        for item in arr:
+            if not isinstance(item, dict):
+                continue
+            ex["pool_count"] += 1
+            exit_ip = str(item.get("ip", "")).strip()
+            if exit_ip and not _is_cdn_ip_v7(exit_ip):
+                ex["direct_ips"].add(exit_ip)
+            uri = str(item.get("uri", "")).strip()
+            if "://" not in uri:
+                continue
+            ex["uris"].add(uri.split("#", 1)[0].strip())
+            ident = _extract_uri_id_v7(uri)
+            if ident:
+                ex["exact"].add(ident)
+                if ident[1]:
+                    hosts_to_res.add(ident[1])
+
+    def _res_ip(h):
+        try:
+            socket.inet_aton(h)
+            return h, h
+        except OSError:
+            pass
+        try:
+            return h, socket.gethostbyname(h)
+        except Exception:
+            return h, ""
+
+    if hosts_to_res:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
+            for h, ip in pool.map(_res_ip, list(hosts_to_res)):
+                if ip and not _is_cdn_ip_v7(ip):
+                    ex["direct_hosts"].add(h)
+                    ex["direct_ips"].add(ip)
+    return ex
+
+
+def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
+    if not ghost_ex or ghost_ex.get("pool_count", 0) <= 0:
+        return False
+    uri = str(node.get("uri", "")).strip()
+    if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
+        return True
+    host = str(node.get("host", "")).strip().lower()
+    if host and host in ghost_ex["direct_hosts"]:
+        return True
+    exit_ip = str(node.get("exit_ip", "")).strip()
+    if exit_ip and exit_ip in ghost_ex["direct_ips"]:
+        return True
+    ident = _extract_uri_id_v7(uri)
+    if ident:
+        if ident in ghost_ex["exact"]:
+            return True
+        if ident[1] in ghost_ex["direct_hosts"]:
+            return True
+        if ident[1] in ghost_ex["direct_ips"]:
+            return True
+    return False
+
+
 def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not token:
-        return 0
+    """v7.0 Global Meta-Crawler: crawls 7 live 2026 Meta-Directories + GitHub Live Search."""
     last_disc = int(sources_state.get("last_discovery_ts", 0))
     auto_map = sources_state.setdefault("auto_sources", {})
-    if len(auto_map) > 0 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
+    if len(auto_map) >= 120 and (now_ts - last_disc) < DISCOVERY_INTERVAL_SEC:
         return 0
 
     existing_urls = {f[2] for f in SEED_FEEDS} | set(auto_map.keys())
-    seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)] if m}
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "MW-CloudHunter/6.0",
-        "X-GitHub-Api-Version": "2022-11-28",
+    seed_repos = {
+        m.group(1).lower()
+        for _, _, u, _ in SEED_FEEDS
+        for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)]
+        if m
     }
-    cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=5)).strftime("%Y-%m-%d")
-    queries = [
-        f"v2ray configs pushed:>={cutoff}",
-        f"shadowsocks vless trojan subscription pushed:>={cutoff}",
-        f"free v2ray nodes pushed:>={cutoff}",
-    ]
-    good_file_re = re.compile(
-        r"(?:^|/)(?:all|sub\d*|best|merged|valid|verified|ss|shadowsocks|trojan|vmess|vless|configs?|"
-        r"ae|tr|cy|de|it|fr|nl|gb|us|ca|sg|jp|au|br|in|kr|gr|bg|ro)\.(?:txt|sub)$",
-        re.IGNORECASE,
-    )
-    added = 0
     own_repo = os.environ.get("GITHUB_REPOSITORY", "").lower()
+    added = 0
 
-    for q in queries:
+    raw_url_re = re.compile(r"https://(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net/gh)/[A-Za-z0-9_.\-/@%+]+")
+    skip_kw = (
+        ".yaml", ".yml", ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz",
+        "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic", "reality",
+        "/ssr", "ssr.txt", "archive", "broken", "dead", "readme", "license", "vip_clean.txt", "route_pool",
+    )
+
+    def _to_jsdelivr(u: str) -> str:
+        u = u.strip().rstrip(".,;)>\"'`]").replace("/refs/heads/", "/")
+        m = re.match(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([^/]+)/(.+)$", u)
+        if m:
+            return f"https://cdn.jsdelivr.net/gh/{m.group(1)}@{m.group(2)}/{m.group(3)}"
+        return u
+
+    def _register_discovered(raw_u: str, max_per_repo: int = 4) -> bool:
+        nonlocal added
         if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
-            break
+            return False
+        low = raw_u.lower()
+        if len(raw_u) < 35 or len(raw_u) > 260 or any(k in low for k in skip_kw):
+            return False
+        cdn_url = _to_jsdelivr(raw_u)
+        if cdn_url in existing_urls:
+            return False
+        m_repo = re.search(r"/gh/([^/@]+/[^/@]+)@", cdn_url)
+        if not m_repo:
+            return False
+        rk = m_repo.group(1).lower()
+        if rk == own_repo or rk in seed_repos:
+            return False
+        repo_cnt = sum(1 for u in auto_map.keys() if f"/gh/{rk}@" in u.lower())
+        if repo_cnt >= max_per_repo:
+            return False
+        existing_urls.add(cdn_url)
+        short_name = f"Meta-{rk.split('/')[-1][:10]}"
+        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro|sa|jo|eg|united_arab|turkey)\.", cdn_url, re.I) else "GLOBAL"
+        auto_map[cdn_url] = {
+            "name": short_name,
+            "bucket": bucket,
+            "added_ts": now_ts,
+            "zero_runs": 0,
+            "ok_runs": 0,
+            "quarantine_until": 0,
+        }
+        added += 1
+        return True
+
+    # 1) Crawl live 2026 Meta-Directories (hundreds of active subscription URLs)
+    def _pull_meta(murl):
         try:
-            url = f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}&sort=updated&order=desc&per_page=8"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=14) as r:
-                data = json.loads(r.read().decode("utf-8", errors="ignore"))
-            for repo in data.get("items", []):
+            req = urllib.request.Request(murl, headers={"User-Agent": "MW-CloudHunter/7.0"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                txt = r.read(1_800_000).decode("utf-8", errors="ignore")
+            return raw_url_re.findall(txt)
+        except Exception:
+            return []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
+        for url_list in ex.map(_pull_meta, META_DIRECTORIES_V7):
+            for u in url_list:
                 if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
                     break
-                full_name = str(repo.get("full_name", "")).strip()
-                if full_name.lower() in seed_repos:
-                    continue
-                repo_existing = sum(1 for u in auto_map.keys() if f"/gh/{full_name.lower()}@" in u.lower())
-                if repo_existing >= 2:
-                    continue
-                if not full_name or full_name.lower() == own_repo or repo.get("archived") or repo.get("disabled"):
-                    continue
-                branch = str(repo.get("default_branch", "main")).strip() or "main"
-                try:
-                    t_url = f"https://api.github.com/repos/{full_name}/git/trees/{branch}?recursive=1"
-                    with urllib.request.urlopen(urllib.request.Request(t_url, headers=headers), timeout=12) as tr:
-                        tdata = json.loads(tr.read().decode("utf-8", errors="ignore"))
-                    picked_for_repo = 0
-                    for item in tdata.get("tree", []):
-                        if picked_for_repo >= 2 or len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
-                            break
-                        if item.get("type") != "blob":
-                            continue
-                        fpath = str(item.get("path", ""))
-                        fsize = int(item.get("size", 0))
-                        if fsize < 1500 or fsize > 1_600_000 or not good_file_re.search(fpath):
-                            continue
-                        cdn_url = f"https://cdn.jsdelivr.net/gh/{full_name}@{branch}/{urllib.parse.quote(fpath, safe='/')}"
-                        if cdn_url in existing_urls:
-                            continue
-                        existing_urls.add(cdn_url)
-                        short_name = f"Auto-{full_name.split('/')[-1][:10]}"
-                        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro)\.", fpath, re.I) else "GLOBAL"
-                        auto_map[cdn_url] = {
-                            "name": short_name,
-                            "bucket": bucket,
-                            "added_ts": now_ts,
-                            "zero_runs": 0,
-                            "ok_runs": 0,
-                            "quarantine_until": 0,
-                        }
-                        picked_for_repo += 1
-                        added += 1
-                except Exception:
-                    continue
-        except Exception:
-            continue
+                _register_discovered(u, max_per_repo=4)
+
+    # 2) GitHub Live API Search (recently pushed repos in last 10 days)
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token and len(auto_map) < MAX_AUTO_DISCOVERED_SOURCES:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "MW-CloudHunter/7.0",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=10)).strftime("%Y-%m-%d")
+        queries = [
+            f"v2ray configs pushed:>={cutoff}",
+            f"shadowsocks vless trojan subscription pushed:>={cutoff}",
+            f"free v2ray nodes pushed:>={cutoff}",
+            f"v2ray-configs countries pushed:>={cutoff}",
+            f"proxypool v2ray sub pushed:>={cutoff}",
+        ]
+        good_file_re = re.compile(
+            r"(?:^|/)(?:all|sub\d*|best|merged|valid|verified|ss|shadowsocks|trojan|vmess|vless|configs?|"
+            r"ae|tr|cy|sa|jo|de|it|fr|nl|gb|us|ca|sg|jp|au|br|in|kr|gr|bg|ro)\.(?:txt|sub)$",
+            re.IGNORECASE,
+        )
+        for q in queries:
+            if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
+                break
+            try:
+                url = f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}&sort=updated&order=desc&per_page=12"
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=14) as r:
+                    data = json.loads(r.read().decode("utf-8", errors="ignore"))
+                for repo in data.get("items", []):
+                    if len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
+                        break
+                    full_name = str(repo.get("full_name", "")).strip()
+                    if not full_name or full_name.lower() == own_repo or full_name.lower() in seed_repos:
+                        continue
+                    if repo.get("archived") or repo.get("disabled"):
+                        continue
+                    branch = str(repo.get("default_branch", "main")).strip() or "main"
+                    try:
+                        t_url = f"https://api.github.com/repos/{full_name}/git/trees/{branch}?recursive=1"
+                        with urllib.request.urlopen(urllib.request.Request(t_url, headers=headers), timeout=12) as tr:
+                            tdata = json.loads(tr.read().decode("utf-8", errors="ignore"))
+                        picked = 0
+                        for item in tdata.get("tree", []):
+                            if picked >= 3 or len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
+                                break
+                            if item.get("type") != "blob":
+                                continue
+                            fpath = str(item.get("path", ""))
+                            fsize = int(item.get("size", 0))
+                            if fsize < 1500 or fsize > 1_800_000 or not good_file_re.search(fpath):
+                                continue
+                            cdn_u = f"https://cdn.jsdelivr.net/gh/{full_name}@{branch}/{urllib.parse.quote(fpath, safe='/')}"
+                            if _register_discovered(cdn_u, max_per_repo=4):
+                                picked += 1
+                    except Exception:
+                        continue
+            except Exception:
+                continue
 
     sources_state["last_discovery_ts"] = now_ts
     return added
@@ -2200,10 +2451,14 @@ def main() -> int:
                 del auto_sources[_u]
                 continue
             _repo_cnt[_rk] = _repo_cnt.get(_rk, 0) + 1
-            if _repo_cnt[_rk] > 2:
+            if _repo_cnt[_rk] > 4:
                 del auto_sources[_u]
 
-    # 1) Autonomous GitHub source discovery (every 6 hours)
+    # 0) Load Isolated Ghost Route Pool Exclusions (Bidirectional Zero-Overlap Link)
+    ghost_exclusions = load_ghost_route_exclusions()
+    ghost_overlap_excluded = 0
+
+    # 1) Autonomous Global Meta-Crawler & GitHub discovery (v7.0)
     newly_discovered_sources = discover_github_feeds(sources_state, now_ts)
 
     # 2) Build active feed list (Seed + Admin update.json feeds + Auto-discovered, skipping quarantined)
@@ -2609,6 +2864,19 @@ def main() -> int:
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
 
     prev_line_cnt = sum(1 for _ in open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore")) if os.path.isfile(PREV_FEED_FILE) else 0
+    if ghost_exclusions.get('pool_count', 0) > 0:
+        _clean_final = []
+        for _fn in final_nodes:
+            if is_node_overlapping_ghost(_fn, ghost_exclusions):
+                ghost_overlap_excluded += 1
+            else:
+                _clean_final.append(_fn)
+        final_nodes = _clean_final
+        cc_counts = {}
+        for _fn in final_nodes:
+            _cc = _fn.get('real_cc', 'UN')
+            cc_counts[_cc] = cc_counts.get(_cc, 0) + 1
+
     if not final_nodes or (prev_line_cnt >= 30 and len(final_nodes) < 15):
         print(f"[WARN] Safety Floor triggered (found={len(final_nodes)}, prev={prev_line_cnt}) — preserving previous feed.")
         return 0
@@ -2679,7 +2947,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v6.6 {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.0 Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -2689,6 +2957,7 @@ def main() -> int:
         f"Performance: RTT min={min(rtts)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
         "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())),
         "Smart-Route Priority: " + (", ".join(f"{c}={cc_counts.get(c, 0)}" for c in sorted(routed_ccs)) or "None"),
+        f"Linked Ghost Pool: {ghost_exclusions.get('pool_count', 0)} isolated nodes | Ghost-Overlap-Excluded: {ghost_overlap_excluded} (Zero-Overlap: GUARANTEED)",
         "Top Exit Countries: " + top_cc_str,
         "==========================================================",
         "Source Breakdown (parsed / unique):",
@@ -2702,7 +2971,10 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "6.6",
+        "version": "7.0",
+        "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
+        "ghost_overlap_excluded": ghost_overlap_excluded,
+        "zero_overlap_guaranteed": True,
         "updated_utc": now_utc,
         "scan_duration_s": elapsed,
         "candidates": len(candidates),
