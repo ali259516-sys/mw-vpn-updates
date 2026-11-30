@@ -2471,9 +2471,12 @@ def main() -> int:
             seen_feed_urls.add(item[2])
             active_feeds.append(item)
 
+    seen_norm_seeds = set()
     for bucket, name, url, limit in SEED_FEEDS:
-        if url in seen_feed_urls:
+        _norm_u = re.sub(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/", r"https://cdn.jsdelivr.net/gh/\1@\2/", url).lower()
+        if url in seen_feed_urls or _norm_u in seen_norm_seeds:
             continue
+        seen_norm_seeds.add(_norm_u)
         sh = seed_health.get(url, {})
         if int(sh.get("quarantine_until", 0)) > now_ts:
             quarantined_count += 1
@@ -2562,7 +2565,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v6.7 Anti-Turnstile verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v7.1 Global Meta-Crawler verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2873,9 +2876,23 @@ def main() -> int:
                 _clean_final.append(_fn)
         final_nodes = _clean_final
         cc_counts = {}
+        proto_counts = {}
+        ai_published = 0
+        cf_published = 0
+        near_added = 0
+        eu_added = 0
         for _fn in final_nodes:
             _cc = _fn.get('real_cc', 'UN')
             cc_counts[_cc] = cc_counts.get(_cc, 0) + 1
+            proto_counts[_fn['proto']] = proto_counts.get(_fn['proto'], 0) + 1
+            if _fn.get('ai_ok'):
+                ai_published += 1
+            if _fn.get('cf_ok'):
+                cf_published += 1
+            if _cc in NEAR_LOW_PING_COUNTRIES:
+                near_added += 1
+            elif _cc in EU_LOW_PING_COUNTRIES:
+                eu_added += 1
 
     if not final_nodes or (prev_line_cnt >= 30 and len(final_nodes) < 15):
         print(f"[WARN] Safety Floor triggered (found={len(final_nodes)}, prev={prev_line_cnt}) — preserving previous feed.")
@@ -2947,7 +2964,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.0 Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.1 Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -2971,7 +2988,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.0",
+        "version": "7.1",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
