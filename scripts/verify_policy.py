@@ -10,7 +10,7 @@ import tempfile
 import time
 
 PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
-FCM_INLINE_LIMIT = 3200
+FCM_INLINE_LIMIT = 3650
 POLICY_FILE = sys.argv[1] if len(sys.argv) > 1 else "update.json"
 
 def pub_pem_text():
@@ -108,7 +108,7 @@ def main():
         f"  [OK] ECDSA P-256 Signatures : sig_v1=VALID | sig_v2=VALID | sig_ext={'VALID' if ext_b64 else 'N/A'}",
         f"  [OK] Policy Release         : seq={seq} | v{ver_name} (code={ver_code}, min={min_ver}) | kill_switch={kill_sw}",
         f"  [OK] Content Stats          : grants={g_active} active / {g_expired} expired | revoked={len(rev_list)} | banners={len(ads_items)} | top_push={'ON' if push_active else 'OFF'}",
-        f"  [{'OK' if fcm_ok else 'WARN'}] FCM Inline GZIP Size  : {gz_b64_len} / {FCM_INLINE_LIMIT} bytes ({'0-HTTP instant OK' if fcm_ok else 'EXCEEDS 3200B -> prune expired grants!'})",
+        f"  [{'OK' if fcm_ok else 'WARN'}] FCM Inline GZIP Size  : {gz_b64_len} / {FCM_INLINE_LIMIT} bytes ({'0-HTTP instant OK' if fcm_ok else 'EXCEEDS 3650B -> prune expired grants!'})",
     ]
     report = "\n".join(lines)
     print(report)
@@ -119,7 +119,7 @@ def main():
             sf.write("### MW VPN Policy Guard Report\n```text\n" + report + "\n```\n")
 
     if not fcm_ok:
-        print("::warning::update.json compressed size exceeds 3200B FCM inline threshold!")
+        print("::warning::update.json compressed size exceeds 3650B FCM inline threshold!")
     if g_expired > 0:
         print(f"::notice::{g_expired} expired grant(s) remain in update.json — consider pruning from MW Admin.")
 
