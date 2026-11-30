@@ -5,6 +5,8 @@ on:
     branches: [ main ]
     paths:
       - 'update.json'
+      - 'push.json'
+      - 'ads.json'
   workflow_dispatch:
 
 permissions:
@@ -12,16 +14,18 @@ permissions:
 
 concurrency:
   group: mw-vpn-fcm-push
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   notify:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Checkout main
+      - name: Checkout main (depth 2 for changed-file detection)
         uses: actions/checkout@v4
-      - name: Validate Manifest, Purge CDN & Send High-Priority FCM Push
+        with:
+          fetch-depth: 2
+      - name: Validate Isolated Channels, Purge CDN & Send High-Priority FCM Push
         env:
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/send_fcm_push.py
