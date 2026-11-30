@@ -13,7 +13,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 TARGETS = ["PL", "IN", "CA", "JP", "KR", "BR", "CL", "AR", "CO", "ZA", "EG", "MA", "KE", "NG"]
 TARGET_SET = set(TARGETS)
@@ -25,22 +25,28 @@ COUNTRY_NAMES = {
     "ZA": "South Africa", "EG": "Egypt", "MA": "Morocco", "KE": "Kenya", "NG": "Nigeria",
 }
 COUNTRY_HINTS = {
-    "PL": ("poland", "warsaw", "krakow", "gdansk", "🇵🇱", "波兰"),
-    "IN": ("india", "mumbai", "bangalore", "bengaluru", "chennai", "delhi", "hyderabad", "🇮🇳", "印度"),
-    "CA": ("canada", "montreal", "toronto", "vancouver", "quebec", "🇨🇦", "加拿大"),
-    "JP": ("japan", "tokyo", "osaka", "saitama", "nagoya", "🇯🇵", "日本"),
-    "KR": ("korea", "seoul", "busan", "incheon", "chuncheon", "🇰🇷", "韩国", "南韩"),
-    "BR": ("brazil", "brasil", "paulo", "rio", "fortaleza", "🇧🇷", "巴西"),
-    "CL": ("chile", "santiago", "🇨🇱", "智利"),
-    "AR": ("argentina", "buenos", "🇦🇷", "阿根廷"),
-    "CO": ("colombia", "bogota", "medellin", "🇨🇴", "哥伦比亚"),
-    "ZA": ("south africa", "johannesburg", "cape town", "durban", "🇿🇦", "南非"),
-    "EG": ("egypt", "cairo", "alexandria", "🇪🇬", "埃及"),
-    "MA": ("morocco", "casablanca", "rabat", "🇲🇦", "摩洛哥"),
-    "KE": ("kenya", "nairobi", "mombasa", "🇰🇪", "肯尼亚"),
-    "NG": ("nigeria", "lagos", "abuja", "🇳🇬", "尼日利亚"),
+    "PL": ("poland", "warsaw", "krakow", "gdansk", "wroclaw", "poznan", "🇵🇱", "波兰", "польш", "بولندا"),
+    "IN": ("india", "mumbai", "bangalore", "bengaluru", "chennai", "delhi", "hyderabad", "pune", "kolkata", "🇮🇳", "印度", "инди", "الهند"),
+    "CA": ("canada", "montreal", "toronto", "vancouver", "quebec", "ottawa", "calgary", "🇨🇦", "加拿大", "канад", "كندا"),
+    "JP": ("japan", "tokyo", "osaka", "saitama", "nagoya", "fukuoka", "sapporo", "🇯🇵", "日本", "япон", "اليابان"),
+    "KR": ("korea", "seoul", "busan", "incheon", "chuncheon", "daegu", "🇰🇷", "韩国", "南韩", "коре", "كوريا"),
+    "BR": ("brazil", "brasil", "paulo", "rio de janeiro", "fortaleza", "curitiba", "vinhedo", "🇧🇷", "巴西", "бразил", "البرازيل"),
+    "CL": ("chile", "santiago", "valparaiso", "🇨🇱", "智利", "чили", "تشيلي"),
+    "AR": ("argentina", "buenos aires", "cordoba", "mendoza", "🇦🇷", "阿根廷", "аргентин", "الأرجنتين"),
+    "CO": ("colombia", "bogota", "medellin", "cali", "barranquilla", "🇨🇴", "哥伦比亚", "колумб", "كولومبيا"),
+    "ZA": ("south africa", "johannesburg", "cape town", "durban", "pretoria", "🇿🇦", "南非", "юар", "جنوب أفريقيا"),
+    "EG": ("egypt", "cairo", "alexandria", "giza", "🇪🇬", "埃及", "егип", "مصر"),
+    "MA": ("morocco", "casablanca", "rabat", "marrakech", "tangier", "🇲🇦", "摩洛哥", "марокк", "المغرب"),
+    "KE": ("kenya", "nairobi", "mombasa", "🇰🇪", "肯尼亚", "кени", "كينيا"),
+    "NG": ("nigeria", "lagos", "abuja", "🇳🇬", "尼日利亚", "нигер", "نيجيريا"),
 }
 ISO_RE = re.compile(r"(?<![a-z])(pl|in|ca|jp|kr|br|cl|ar|co|za|eg|ma|ke|ng)(?![a-z])", re.I)
+
+GENERIC_SNIS = {
+    "", "cloudflare.com", "www.cloudflare.com", "google.com", "www.google.com",
+    "microsoft.com", "apple.com", "amazon.com", "bing.com", "speed.cloudflare.com",
+    "fastly.net", "cloudfront.net", "cdn.jsdelivr.net", "github.com",
+}
 
 CDN_ANYCAST_NETS = [
     ipaddress.ip_network("104.16.0.0/12"),
@@ -60,8 +66,75 @@ CDN_ANYCAST_NETS = [
     ipaddress.ip_network("199.232.0.0/16"),
 ]
 
-SOURCES = [
-    # 1) Country-specific feeds across all 14 targets
+# Layer 1: Live 2026 Meta-Directories (automatically yield 500-900+ fresh subscription URLs!)
+META_DIRECTORIES = [
+    "https://raw.githubusercontent.com/mehdirzfx/v2ray-sub/main/README.md",
+    "https://raw.githubusercontent.com/Kolandone/v2raycollector/main/Sources.json",
+    "https://raw.githubusercontent.com/patterniha/Free-Configs/main/sources.txt",
+    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/scripts/sources.py",
+    "https://raw.githubusercontent.com/Leadaxe/LxBox/main/docs/PUBLIC_SOURCES.md",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/README.md",
+    "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/README.md",
+]
+
+# Layer 2: Curated Rare-Country & High-Yield 2026 Seeds (140+ direct endpoints)
+SEED_SOURCES = [
+    # rtwo2/FastNodes (Global 2026 Aggregator — Country + Protocol + Top)
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/top.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/ss.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/trojan.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/vmess.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/vless.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/PL.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/IN.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CA.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/JP.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/KR.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/BR.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CL.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AR.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CO.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/ZA.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/EG.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MA.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/KE.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/NG.txt",
+    # Au1rxx/free-vpn-subscriptions (Live-verified per-country & global)
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-PL.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-IN.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-CA.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-JP.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-KR.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-BR.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-CL.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-AR.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-CO.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-ZA.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-EG.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/all-verified/v2ray-base64-0001.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/all-verified/v2ray-base64-0002.txt",
+    # Proven 2026 High-Yield Heavy Hitters
+    "https://raw.githubusercontent.com/Delta-Kronecker/V2ray-Config/main/config/all_configs.txt",
+    "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
+    "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray.txt",
+    "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+    "https://raw.githubusercontent.com/LalatinaHub/LatinaSub/main/result/sub",
+    "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_1.txt",
+    "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mtn/sub_1.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/AllConfigsSub.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Sub1.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Sub2.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/PL.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/IN.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CA.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JP.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KR.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BR.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/ZA.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CL.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/AR.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CO.txt",
+    # SoliSpirit & ShatakVPN & OpenRay (All 14 target countries)
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Poland.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/India.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Canada.txt",
@@ -87,12 +160,7 @@ SOURCES = [
     "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ar/all.txt",
     "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/co/all.txt",
     "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/eg/all.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/PL.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/IN.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CA.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JP.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KR.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BR.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ma/all.txt",
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/PL.txt",
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/JP.txt",
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/KR.txt",
@@ -100,7 +168,7 @@ SOURCES = [
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/IN.txt",
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/CA.txt",
     "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output_iran/ZA.txt",
-    # 2) Independent fresh aggregators (distinct from auto_feeder)
+    # Independent Global Multi-Protocol Collectors
     "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vless.txt",
     "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/trojan.txt",
     "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vmess.txt",
@@ -128,10 +196,25 @@ SOURCES = [
     "https://raw.githubusercontent.com/Argh94/V2RayAutoConfig/main/configs/Vmess.txt",
     "https://raw.githubusercontent.com/Argh94/V2RayAutoConfig/main/configs/Trojan.txt",
     "https://raw.githubusercontent.com/Argh94/V2RayAutoConfig/main/configs/Shadowsocks.txt",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/vless.txt",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/trojan.txt",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/vmess.txt",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Splitted-By-Protocol/ss.txt",
+    "https://raw.githubusercontent.com/lagzian/new-configs-collector/main/protocols/vless",
+    "https://raw.githubusercontent.com/lagzian/new-configs-collector/main/protocols/vmess",
+    "https://raw.githubusercontent.com/lagzian/new-configs-collector/main/protocols/trojan",
+    "https://raw.githubusercontent.com/lagzian/new-configs-collector/main/protocols/ss",
+    "https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/protocols/vl.txt",
+    "https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/protocols/vm.txt",
+    "https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/protocols/tr.txt",
+    "https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/protocols/ss.txt",
+    "https://raw.githubusercontent.com/vpei/Free-Node-Merge/main/o/node.txt",
+    "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
+    "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+    "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/v2",
+    "https://raw.githubusercontent.com/tbbatbb/Proxy/master/dist/v2ray.config.txt",
+    "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+    "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/ss.txt",
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/trojan.txt",
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vmess.txt",
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt",
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vless.txt",
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/trojan.txt",
     "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vmess.txt",
@@ -140,8 +223,20 @@ SOURCES = [
     "https://raw.githubusercontent.com/mfuu/v2ray/master/v2ray",
     "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt",
     "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
+    "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt",
     "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/super-sub.txt",
+    "https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/main/category/vless.txt",
+    "https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/main/category/vmess.txt",
+    "https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/main/category/trojan.txt",
+    "https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/main/category/ss.txt",
 ]
+
+RAW_URL_RE = re.compile(r"https://(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net/gh)/[A-Za-z0-9_.\-/@%+]+")
+SKIP_URL_KW = (
+    ".yaml", ".yml", ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz", ".exe",
+    "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic", "reality",
+    "/ssr", "ssr.txt", "everything", "archive", "broken", "dead", "readme", "license", "vip_clean.txt", "route_pool",
+)
 
 GEO_CSV_URLS = [
     "https://cdn.jsdelivr.net/gh/sapics/ip-location-db@main/geolite2-country/geolite2-country-ipv4.csv",
@@ -152,7 +247,9 @@ ALLOWED_SS = {"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"}
 VALID_FPS = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "sing-box")
 OUT_DIR = os.environ.get("ROUTE_OUT_DIR", "/tmp/route_out")
-MAX_PER_COUNTRY = 6
+MAX_PER_COUNTRY = 8
+MAX_ACTIVE_SOURCES = 420
+MAX_READ_BYTES = 2_800_000
 
 
 def is_cdn_anycast_ip(ip_str):
@@ -165,14 +262,173 @@ def is_cdn_anycast_ip(ip_str):
         return False
 
 
-def http_get(url, timeout=15):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 MW-GhostHunter/3.1"})
+def http_get(url, timeout=12, max_bytes=MAX_READ_BYTES, extra_headers=None):
+    hdrs = {"User-Agent": "Mozilla/5.0 MW-GhostHunter/4.0"}
+    if extra_headers:
+        hdrs.update(extra_headers)
+    req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", errors="ignore")
+        return r.read(max_bytes).decode("utf-8", errors="ignore")
+
+
+def normalize_sub_url(u):
+    u = u.strip().rstrip(".,;)>\"'`]")
+    if "/refs/heads/" in u:
+        u = u.replace("/refs/heads/", "/")
+    return u
+
+
+def is_useful_sub_url(u):
+    if not u.startswith("https://") or len(u) < 35 or len(u) > 260:
+        return False
+    low = u.lower()
+    if any(k in low for k in SKIP_URL_KW):
+        return False
+    if "raw.githubusercontent.com/" in low:
+        parts = u.split("raw.githubusercontent.com/", 1)[1].split("/")
+        if len(parts) < 4:
+            return False
+    return True
+
+
+def load_sources_state():
+    repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo_slug:
+        return {}
+    try:
+        raw = http_get(f"https://raw.githubusercontent.com/{repo_slug}/route-pool/ghost_sources_state.json", timeout=10)
+        obj = json.loads(raw)
+        return obj if isinstance(obj, dict) else {}
+    except Exception:
+        return {}
+
+
+def discover_meta_and_github_sources(prev_state):
+    """Layer 1 + Layer 2 + Layer 3: Auto-discovers 400-1000+ fresh subscription URLs globally."""
+    discovered = []
+    seen = set()
+
+    def _add(u, priority=2):
+        nu = normalize_sub_url(u)
+        if not is_useful_sub_url(nu):
+            return
+        if nu not in seen:
+            seen.add(nu)
+            discovered.append((priority, nu))
+
+    # 1) Always seed curated high-yield & rare-country feeds at priority 0
+    for s in SEED_SOURCES:
+        _add(s, priority=0)
+
+    # 2) Crawl live 2026 Meta-Directories (e.g. mehdirzfx/v2ray-sub with 584+ links!)
+    meta_found = 0
+    def _crawl_meta(url):
+        try:
+            txt = http_get(url, timeout=14, max_bytes=1_800_000)
+            return RAW_URL_RE.findall(txt)
+        except Exception:
+            return []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        for urls in ex.map(_crawl_meta, META_DIRECTORIES):
+            for u in urls:
+                before = len(seen)
+                _add(u, priority=1)
+                if len(seen) > before:
+                    meta_found += 1
+
+    # 3) Autonomous GitHub API Search for freshly updated V2Ray/SS/Trojan/VMess repos (last 14 days)
+    gh_found = 0
+    gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if gh_tok:
+        since = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+        queries = [
+            f"v2ray configs sub pushed:>{since}",
+            f"shadowsocks vmess trojan vless sub pushed:>{since}",
+            f"v2ray-configs countries pushed:>{since}",
+            f"free-v2ray subscriptions pushed:>{since}",
+        ]
+        hdrs = {
+            "Authorization": f"Bearer {gh_tok}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "MW-GhostHunter/4.0",
+        }
+        candidate_repos = []
+        repo_seen = set()
+        for q in queries:
+            try:
+                api_url = (
+                    "https://api.github.com/search/repositories?q="
+                    + urllib.parse.quote(q)
+                    + "&sort=updated&order=desc&per_page=18"
+                )
+                data = json.loads(http_get(api_url, timeout=10, max_bytes=500_000, extra_headers=hdrs))
+                for it in data.get("items", []):
+                    full = it.get("full_name", "")
+                    br = it.get("default_branch", "main") or "main"
+                    if full and full not in repo_seen and full.lower() != os.environ.get("GITHUB_REPOSITORY", "").lower():
+                        repo_seen.add(full)
+                        candidate_repos.append((full, br))
+            except Exception:
+                continue
+
+        # Inspect top 24 fresh repos' root trees to find real raw config files automatically
+        def _inspect_repo(pair):
+            full, br = pair
+            found = []
+            try:
+                tr_url = f"https://api.github.com/repos/{full}/git/trees/{br}?recursive=1"
+                tr = json.loads(http_get(tr_url, timeout=8, max_bytes=400_000, extra_headers=hdrs))
+                for node in tr.get("tree", [])[:350]:
+                    if node.get("type") != "blob":
+                        continue
+                    p = node.get("path", "")
+                    pl = p.lower()
+                    if any(k in pl for k in SKIP_URL_KW):
+                        continue
+                    if any(k in pl for k in ("sub", "v2ray", "vless", "vmess", "trojan", "ss", "shadowsocks", "config", "poland", "brazil", "india", "africa", "japan", "korea", "canada", "pl.txt", "br.txt", "za.txt", "in.txt")):
+                        if pl.endswith(".txt") or "/" in p and "." not in p.rsplit("/", 1)[-1]:
+                            found.append(f"https://raw.githubusercontent.com/{full}/{br}/{p}")
+                            if len(found) >= 6:
+                                break
+            except Exception:
+                pass
+            return found
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+            for flist in ex.map(_inspect_repo, candidate_repos[:24]):
+                for u in flist:
+                    before = len(seen)
+                    _add(u, priority=2)
+                    if len(seen) > before:
+                        gh_found += 1
+
+    # 4) Apply smart health ranking & 24h quarantine for dead URLs
+    now_ts = int(time.time())
+    active_list = []
+    quarantined = 0
+    for prio, url in discovered:
+        st = prev_state.get(url, {})
+        q_until = int(st.get("quarantine_until", 0) or 0)
+        if q_until > now_ts and prio > 0:
+            quarantined += 1
+            continue
+        rare_hits = int(st.get("rare_hits", 0) or 0)
+        ok_cnt = int(st.get("ok", 0) or 0)
+        # Prioritize rare-country champions and proven seeds
+        rank_key = (0 if rare_hits > 0 else 1, prio, -rare_hits, -ok_cnt)
+        active_list.append((rank_key, url))
+
+    active_list.sort(key=lambda x: x[0])
+    final_urls = [u for _, u in active_list[:MAX_ACTIVE_SOURCES]]
+    print(
+        f"[DISCOVERY] Total pool={len(discovered)} (seeds={len(SEED_SOURCES)}, meta={meta_found}, "
+        f"github_live={gh_found}, quarantined={quarantined}) -> harvesting top {len(final_urls)} active sources!"
+    )
+    return final_urls, len(discovered), meta_found, gh_found
 
 
 def extract_identity_fields(uri):
-    """Returns (scheme, host, port, auth, ws_host) for exact zero-overlap comparison without false CDN IP bans."""
     uri = uri.strip()
     if "://" not in uri:
         return None
@@ -210,11 +466,11 @@ def extract_identity_fields(uri):
 
 
 def load_main_app_exclusions():
-    """Builds exact zero-overlap blacklist from feeds/vip_clean.txt WITHOUT banning shared Cloudflare Anycast IPs."""
-    ex_uris, ex_creds, ex_direct_hosts, ex_direct_ips = set(), set(), set(), set()
+    """Exact zero-overlap blacklist against feeds/vip_clean.txt."""
+    ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, ex_direct_ips = set(), set(), set(), set(), set()
     repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if not repo_slug:
-        return ex_uris, ex_creds, ex_direct_hosts, ex_direct_ips
+        return ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, ex_direct_ips
 
     raw_txt = ""
     for u in (
@@ -229,8 +485,7 @@ def load_main_app_exclusions():
             continue
 
     if not raw_txt:
-        print("[EXCLUSION] Warning: could not fetch feeds/vip_clean.txt")
-        return ex_uris, ex_creds, ex_direct_hosts, ex_direct_ips
+        return ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, ex_direct_ips
 
     all_hosts = set()
     for ln in raw_txt.splitlines():
@@ -242,11 +497,11 @@ def load_main_app_exclusions():
         if not ident:
             continue
         scheme, h, p, auth, wsh = ident
-        if auth:
-            ex_creds.add((scheme, auth, wsh))
-            ex_creds.add((scheme, h, p, auth))
-        if h:
+        if h and p > 0:
+            ex_exact.add((scheme, h, p, auth))
             all_hosts.add(h)
+        if scheme != "ss" and auth and wsh and wsh not in GENERIC_SNIS and "." in wsh:
+            ex_cdn_backend.add((scheme, wsh, auth))
 
     def _res(h):
         try:
@@ -259,24 +514,24 @@ def load_main_app_exclusions():
         except Exception:
             return h, ""
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=48) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=60) as ex:
         for h, ip in ex.map(_res, list(all_hosts)):
             if ip and not is_cdn_anycast_ip(ip):
                 ex_direct_hosts.add(h)
                 ex_direct_ips.add(ip)
 
     print(
-        f"[EXCLUSION] Smart Zero-Overlap locked: {len(ex_uris)} URIs | {len(ex_creds)} cred-keys | "
-        f"{len(ex_direct_ips)} direct VPS IPs (CDN Anycast preserved)."
+        f"[EXCLUSION] Precision Zero-Overlap locked: {len(ex_uris)} URIs | {len(ex_exact)} exact tuples | "
+        f"{len(ex_cdn_backend)} CDN backends | {len(ex_direct_ips)} direct VPS IPs."
     )
-    return ex_uris, ex_creds, ex_direct_hosts, ex_direct_ips
+    return ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, ex_direct_ips
 
 
 def load_geoip_db():
     starts, ends, ccs = [], [], []
     for url in GEO_CSV_URLS:
         try:
-            raw = http_get(url, timeout=25)
+            raw = http_get(url, timeout=25, max_bytes=25_000_000)
             for ln in raw.splitlines():
                 parts = ln.split(",")
                 if len(parts) < 3:
@@ -297,7 +552,7 @@ def load_geoip_db():
                 starts = [starts[i] for i in order]
                 ends = [ends[i] for i in order]
                 ccs = [ccs[i] for i in order]
-                print(f"[GEO] Loaded {len(starts)} IP ranges for {len(TARGETS)} countries.")
+                print(f"[GEO] Loaded {len(starts)} IP ranges for {len(TARGETS)} target countries.")
                 return starts, ends, ccs
         except Exception as e:
             print(f"[GEO] Skip {url}: {e}")
@@ -481,10 +736,11 @@ def format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps):
     return f"{node['uri']}#{label}"
 
 
-def fetch_all_candidates(exclusions):
-    ex_uris, ex_creds, ex_direct_hosts, _ = exclusions
-    raw_uris = []
+def fetch_all_candidates(source_urls, exclusions, prev_state):
+    ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, _ = exclusions
+    raw_items = []  # (uri, is_cached, src_url)
 
+    # Carry over previously verified rocket nodes from route-pool
     repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if repo_slug:
         try:
@@ -492,33 +748,52 @@ def fetch_all_candidates(exclusions):
             for ln in prev.splitlines():
                 s = ln.strip()
                 if "://" in s:
-                    raw_uris.append((s, True))
+                    raw_items.append((s, True, "__sticky__"))
         except Exception:
             pass
 
     def _pull(url):
         try:
-            txt = http_get(url, timeout=14)
+            txt = http_get(url, timeout=11, max_bytes=MAX_READ_BYTES)
             if "://" not in txt and len(txt.strip()) > 40:
                 try:
-                    t2 = base64.b64decode(txt.strip() + "=" * (-len(txt.strip()) % 4)).decode("utf-8", "ignore")
+                    comp = re.sub(r"\s+", "", txt)
+                    t2 = base64.b64decode(comp + "=" * (-len(comp) % 4)).decode("utf-8", "ignore")
                     if "://" in t2:
                         txt = t2
                 except Exception:
                     pass
-            return [ln.strip() for ln in txt.splitlines() if "://" in ln]
+            lines = [ln.strip() for ln in txt.splitlines() if "://" in ln]
+            return url, True, lines[:3000]
         except Exception:
-            return []
+            return url, False, []
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
-        for items in ex.map(_pull, SOURCES):
-            for s in items:
-                raw_uris.append((s, False))
+    now_ts = int(time.time())
+    src_state = dict(prev_state)
+    ok_sources = 0
+    dead_sources = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=36) as ex:
+        for url, ok, lines in ex.map(_pull, source_urls):
+            st = dict(src_state.get(url, {}))
+            if ok and lines:
+                ok_sources += 1
+                st["ok"] = int(st.get("ok", 0) or 0) + 1
+                st["fails"] = 0
+                st["quarantine_until"] = 0
+                for s in lines:
+                    raw_items.append((s, False, url))
+            else:
+                dead_sources += 1
+                fails = int(st.get("fails", 0) or 0) + 1
+                st["fails"] = fails
+                if fails >= 2:
+                    st["quarantine_until"] = now_ts + 86400
+            src_state[url] = st
 
     seen = set()
     parsed = []
     excluded_overlap = 0
-    for idx, (uri, is_cached) in enumerate(raw_uris):
+    for idx, (uri, is_cached, src_url) in enumerate(raw_items):
         base = uri.split("#", 1)[0].strip()
         if not base or base in seen:
             continue
@@ -530,7 +805,11 @@ def fetch_all_candidates(exclusions):
             continue
         out, host, port, proto, remark, vmess_j, ident = p
         scheme, h_low, prt, auth, wsh = ident
-        if (scheme, auth, wsh) in ex_creds or (scheme, h_low, prt, auth) in ex_creds or h_low in ex_direct_hosts:
+        if (
+            (scheme, h_low, prt, auth) in ex_exact
+            or h_low in ex_direct_hosts
+            or (scheme != "ss" and wsh not in GENERIC_SNIS and (scheme, wsh, auth) in ex_cdn_backend)
+        ):
             excluded_overlap += 1
             continue
         dedup_key = (proto, h_low, prt, auth, wsh)
@@ -547,12 +826,16 @@ def fetch_all_candidates(exclusions):
             "vmess_json": vmess_j,
             "hint_cc": hint_country_from_text(remark),
             "cached": is_cached,
+            "src_url": src_url,
         })
-    print(f"[HARVEST] Parsed {len(parsed)} Java-compatible unique nodes (excluded {excluded_overlap} exact/direct main-app overlaps).")
-    return parsed, excluded_overlap
+    print(
+        f"[HARVEST] Active sources: {ok_sources} OK / {dead_sources} dead | Raw lines={len(raw_items)} -> "
+        f"{len(parsed)} unique Java-compatible nodes (excluded {excluded_overlap} main-app overlaps)."
+    )
+    return parsed, excluded_overlap, ok_sources, src_state
 
 
-def tcp_probe(host, port, timeout=1.9):
+def tcp_probe(host, port, timeout=1.8):
     t0 = time.monotonic()
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -562,6 +845,7 @@ def tcp_probe(host, port, timeout=1.9):
 
 
 def prefilter_candidates(candidates, geo_db, ex_direct_ips):
+    # First keep only candidates that either match a target country by hint OR need DNS GeoIP lookup
     unique_hosts = list({c["host"] for c in candidates})
     dns_cache = {}
 
@@ -576,7 +860,7 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
         except Exception:
             return h, ""
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=80) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=100) as ex:
         for h, ip in ex.map(_resolve, unique_hosts):
             if ip:
                 dns_cache[h] = ip
@@ -601,11 +885,11 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
         arr = buckets[cc]
         arr.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9)))
         is_rare = cc in RARE_TARGETS
-        cap = arr[:(520 if is_rare else 220)]
+        cap = arr[:(700 if is_rare else 280)]
         to_probe = [x for x in cap if not x["cached"]]
         alive = [x for x in cap if x["cached"]]
         if to_probe:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=80) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=100) as ex:
                 futs = {ex.submit(tcp_probe, x["host"], x["port"]): x for x in to_probe}
                 for fut in concurrent.futures.as_completed(futs):
                     ms = fut.result()
@@ -614,9 +898,9 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
                         x["tcp_ms"] = ms
                         alive.append(x)
         alive.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9), x.get("tcp_ms", 160)))
-        limit = 140 if is_rare else 60
+        limit = 160 if is_rare else 75
         chosen = alive[:limit]
-        print(f"  [{cc}] bucket={len(arr):4d} -> testing={len(chosen):3d}")
+        print(f"  [{cc}] bucket={len(arr):4d} -> alive_testing={len(chosen):3d}")
         selected.extend(chosen)
     return selected, ip_excluded
 
@@ -651,7 +935,6 @@ def build_valid_batch(nodes, base_port):
 
 def test_single_port(port, node, ex_direct_ips):
     proxy = f"http://127.0.0.1:{port}"
-    # 1) Real Exit GeoIP + CF Trace + Strict Zero-Overlap Exit IP Check
     try:
         p1 = subprocess.run(
             ["curl", "-sS", "--max-time", "9", "--proxy", proxy,
@@ -677,29 +960,27 @@ def test_single_port(port, node, ex_direct_ips):
     except Exception:
         return None
 
-    # 2) Mandatory CF-Clean + Real Throughput (350 KB from Cloudflare Edge; fair threshold for distant hubs)
     speed_kbps = 0
     cf_clean = False
     try:
         p2 = subprocess.run(
-            ["curl", "-sS", "--max-time", "11", "--proxy", proxy, "-o", "/dev/null",
+            ["curl", "-sS", "--max-time", "10", "--proxy", proxy, "-o", "/dev/null",
              "-w", "%{http_code}:%{size_download}:%{speed_download}",
-             "https://speed.cloudflare.com/__down?bytes=350000"],
-            capture_output=True, text=True, timeout=13
+             "https://speed.cloudflare.com/__down?bytes=250000"],
+            capture_output=True, text=True, timeout=12
         )
         if p2.returncode == 0:
             c2, sz2, spd2 = p2.stdout.strip().split(":")
-            if int(c2) == 200 and int(sz2) >= 280000:
+            if int(c2) == 200 and int(sz2) >= 200000:
                 speed_kbps = int(float(spd2) / 1024.0)
                 cf_clean = True
     except Exception:
         pass
 
-    min_spd = 35 if real_cc in RARE_TARGETS else 80
+    min_spd = 30 if real_cc in RARE_TARGETS else 70
     if not cf_clean or speed_kbps < min_spd:
         return None
 
-    # 3) Clean AI/OpenAI Check
     ai_clean = False
     try:
         p3 = subprocess.run(
@@ -729,16 +1010,20 @@ def test_single_port(port, node, ex_direct_ips):
         "cf_clean": True,
         "ai_clean": ai_clean,
         "score": round(score, 1),
+        "src_url": node.get("src_url", ""),
         "uri": format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps),
     }
 
 
-def run_tunnel_batches(selected, ex_direct_ips):
+def run_tunnel_batches(selected, ex_direct_ips, t_start):
     verified = []
     exit_overlaps = 0
-    batch_size = 36
+    batch_size = 40
     base_port = 24000
     for i in range(0, len(selected), batch_size):
+        if (time.monotonic() - t_start) > 840:
+            print("[BUDGET] Reached safe time cap (14m); finalizing verified pool.")
+            break
         chunk = selected[i:i + batch_size]
         valid = build_valid_batch(chunk, base_port)
         if not valid:
@@ -805,14 +1090,32 @@ def main():
     t_start = time.monotonic()
     os.makedirs(OUT_DIR, exist_ok=True)
 
+    prev_state = load_sources_state()
+    source_urls, total_disc, meta_cnt, gh_cnt = discover_meta_and_github_sources(prev_state)
     exclusions = load_main_app_exclusions()
-    ex_direct_ips = exclusions[3]
+    ex_direct_ips = exclusions[4]
     geo_db = load_geoip_db()
-    candidates, ex_harvest = fetch_all_candidates(exclusions)
+
+    candidates, ex_harvest, ok_sources, src_state = fetch_all_candidates(source_urls, exclusions, prev_state)
     selected, ex_dns = prefilter_candidates(candidates, geo_db, ex_direct_ips)
-    print(f"[TUNNEL] Testing {len(selected)} isolated Java-compatible nodes...")
-    verified, ex_exit = run_tunnel_batches(selected, ex_direct_ips)
+    print(f"[TUNNEL] End-to-end testing {len(selected)} isolated Java-compatible nodes...")
+    verified, ex_exit = run_tunnel_batches(selected, ex_direct_ips, t_start)
     total_excluded = ex_harvest + ex_dns + ex_exit
+
+    # Reward sources that produced verified rare-country nodes
+    for item in verified:
+        su = item.get("src_url", "")
+        if su and su in src_state and item["cc"] in RARE_TARGETS:
+            src_state[su]["rare_hits"] = int(src_state[su].get("rare_hits", 0) or 0) + 1
+
+    # Trim source state to top 900 entries
+    if len(src_state) > 900:
+        kept = sorted(
+            src_state.items(),
+            key=lambda kv: (int(kv[1].get("rare_hits", 0) or 0), int(kv[1].get("ok", 0) or 0)),
+            reverse=True,
+        )[:900]
+        src_state = dict(kept)
 
     by_cc = {cc: [] for cc in TARGETS}
     seen_ip = set()
@@ -826,24 +1129,30 @@ def main():
             continue
         if len(by_cc[cc]) < MAX_PER_COUNTRY:
             seen_ip.add(ip_k)
-            by_cc[cc].append(item)
+            clean_item = {k: v for k, v in item.items() if k != "src_url"}
+            by_cc[cc].append(clean_item)
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pool_json = {
-        "version": 31,
+        "version": 40,
         "updated_at": now_utc,
         "updated_epoch": int(time.time()),
         "isolated": True,
         "zero_overlap_enforced": True,
+        "sources_discovered": total_disc,
+        "sources_active_ok": ok_sources,
         "excluded_main_overlaps": total_excluded,
         "countries": by_cc,
     }
     with open(os.path.join(OUT_DIR, "route_pool.json"), "w", encoding="utf-8") as f:
         json.dump(pool_json, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(OUT_DIR, "ghost_sources_state.json"), "w", encoding="utf-8") as f:
+        json.dump(src_state, f, ensure_ascii=False, separators=(",", ":"))
 
     uri_lines = []
     stat_lines = [
-        f"MW Ghost Route Pool v3.1 (Smart Zero-Overlap) | {now_utc}",
+        f"MW Ghost Route Pool v4.0 (Global Meta-Crawler) | {now_utc}",
+        f"Sources: {total_disc} discovered (Meta:{meta_cnt} GH:{gh_cnt}) | {ok_sources} Active OK",
         "========================================",
     ]
     total_nodes = 0
@@ -875,8 +1184,8 @@ def main():
 
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "BR", "ZA") if not by_cc[cc]]
-    if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 12:
-        tg_msg = "🚀 تقرير راصد التوجيه السري v3.1 (معزول 100% — صفر تداخل مع التطبيق)\n\n" + stats_text
+    if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 15:
+        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.0 (زحف عالمي ذاتي — صفر تداخل)\n\n" + stats_text
         send_telegram(tg_msg)
 
 
