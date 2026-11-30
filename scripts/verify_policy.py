@@ -83,6 +83,22 @@ def main():
             verify_ecdsa(f"MWVPN_EXT_V1|{seq}|{ext_b64}", sig_ext, pub_p, td, "sig_ext")
             pad = ext_b64 + "=" * (-len(ext_b64) % 4)
             ext_obj = json.loads(base64.urlsafe_b64decode(pad.encode("ascii")).decode("utf-8"))
+        if os.path.isfile("push.json"):
+            po = json.load(open("push.json", encoding="utf-8"))
+            p_seq = int(po.get("seq", 0))
+            p_canon = f"MWVPN_PUSH_V1|{p_seq}|{int(po.get('id', 0))}|{po.get('title', '')}|{po.get('body', '')}|{po.get('url', '')}|{po.get('img_url', '')}"
+            verify_ecdsa(p_canon, str(po.get("sig_push", "")).strip(), pub_p, td, "sig_push")
+        if os.path.isfile("ads.json"):
+            ao = json.load(open("ads.json", encoding="utf-8"))
+            a_seq = int(ao.get("seq", 0))
+            a_b64 = str(ao.get("ads_b64", "")).strip()
+            verify_ecdsa(f"MWVPN_ADS_V1|{a_seq}|{a_b64}", str(ao.get("sig_ads", "")).strip(), pub_p, td, "sig_ads")
+        if os.path.isfile("network.json"):
+            no = json.load(open("network.json", encoding="utf-8"))
+            n_seq = int(no.get("seq", 0))
+            n_b64 = str(no.get("net_b64", "")).strip()
+            verify_ecdsa(f"MWVPN_NET_V1|{n_seq}|{n_b64}", str(no.get("sig_net", "")).strip(), pub_p, td, "sig_net")
+
 
     # FCM inline GZIP payload size check
     gz_b64_len = len(base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)))
