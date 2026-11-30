@@ -1,0 +1,86 @@
+name: MW Feeds AES-256-GCM Encryptor
+on:
+  workflow_run:
+    workflows: ["Auto Update Clean VPN Feed", "MW Ghost Route Pool Hunter (Isolated)"]
+    types: [completed]
+  schedule:
+    - cron: '35 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mw-encrypt-feeds
+  cancel-in-progress: false
+
+jobs:
+  encrypt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main_repo
+
+      - name: Ensure cryptography available
+        run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
+
+      - name: Encrypt feeds/vip_clean.txt -> vip_clean.enc
+        run: |
+          git clone --depth 1 --branch feeds "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" feeds_repo
+          python3 - << 'PY_E1'
+          import os, sys
+          sys.path.insert(0, "main_repo/scripts")
+          import mw_feed_crypto as mfc
+          tp, ep = "feeds_repo/vip_clean.txt", "feeds_repo/vip_clean.enc"
+          if not os.path.isfile(tp):
+              print("No vip_clean.txt found"); sys.exit(0)
+          raw = open(tp, "r", encoding="utf-8").read()
+          if os.path.isfile(ep):
+              try:
+                  if mfc.decrypt_text(open(ep, "r", encoding="utf-8").read()) == raw:
+                      print("vip_clean.enc already matches current vip_clean.txt"); sys.exit(0)
+              except Exception:
+                  pass
+          open(ep, "w", encoding="utf-8").write(mfc.encrypt_text(raw))
+          print("Generated fresh vip_clean.enc")
+          PY_E1
+          cd feeds_repo
+          if [ -n "$(git status --porcelain vip_clean.enc)" ]; then
+            git config user.name "MW Crypto Bot"
+            git config user.email "bot@maintenanceworld.sy"
+            git add vip_clean.enc
+            git commit -m "Auto-encrypt vip_clean.enc (AES-256-GCM)"
+            git push origin feeds
+            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@feeds/vip_clean.enc" || true
+          fi
+
+      - name: Encrypt route-pool/route_pool.json -> route_pool.enc
+        run: |
+          git clone --depth 1 --branch route-pool "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" rp_repo
+          python3 - << 'PY_E2'
+          import os, sys
+          sys.path.insert(0, "main_repo/scripts")
+          import mw_feed_crypto as mfc
+          jp, ep = "rp_repo/route_pool.json", "rp_repo/route_pool.enc"
+          if not os.path.isfile(jp):
+              print("No route_pool.json found"); sys.exit(0)
+          raw = open(jp, "r", encoding="utf-8").read()
+          if os.path.isfile(ep):
+              try:
+                  if mfc.decrypt_text(open(ep, "r", encoding="utf-8").read()) == raw:
+                      print("route_pool.enc already matches current route_pool.json"); sys.exit(0)
+              except Exception:
+                  pass
+          open(ep, "w", encoding="utf-8").write(mfc.encrypt_text(raw))
+          print("Generated fresh route_pool.enc")
+          PY_E2
+          cd rp_repo
+          if [ -n "$(git status --porcelain route_pool.enc)" ]; then
+            git config user.name "MW Crypto Bot"
+            git config user.email "bot@maintenanceworld.sy"
+            git add route_pool.enc
+            git commit -m "Auto-encrypt route_pool.enc (AES-256-GCM)"
+            git push origin route-pool
+            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@route-pool/route_pool.enc" || true
+          fi
