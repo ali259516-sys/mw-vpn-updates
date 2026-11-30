@@ -2939,6 +2939,19 @@ def run_self_test() -> int:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def send_telegram(text: str) -> None:
+    tok = os.environ.get("TG_BOT_TOKEN", "").strip()
+    cid = os.environ.get("TG_CHAT_ID", "").strip()
+    if not tok or not cid:
+        return
+    try:
+        data = urllib.parse.urlencode({"chat_id": cid, "text": text[:3900]}).encode("utf-8")
+        req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data, method="POST")
+        urllib.request.urlopen(req, timeout=15).read()
+    except Exception as e:
+        print(f"[TG] Skip: {e}")
+
+
 def main() -> int:
     if "--self-test" in sys.argv:
         return run_self_test()
@@ -3418,6 +3431,7 @@ def main() -> int:
 
     if not final_nodes or (prev_line_cnt >= 30 and len(final_nodes) < 15):
         print(f"[WARN] Safety Floor triggered (found={len(final_nodes)}, prev={prev_line_cnt}) — preserving previous feed.")
+        send_telegram(f"⚠️ صمّام أمان الراصد الرئيسي: عدد السيرفرات الجدد ({len(final_nodes)}) قليل مقارنة بالسابق ({prev_line_cnt}) — تم الإبقاء على القائمة السليمة السابقة.")
         return 0
 
     # Re-order final vip_clean.txt cleanly: NEAR -> Top AI -> EU -> Global (each sorted by quality)
@@ -3531,6 +3545,26 @@ def main() -> int:
         json.dump(meta_obj, mf, ensure_ascii=False, separators=(",", ":"))
 
     print(stats_text)
+
+    ev_name = os.environ.get("GITHUB_EVENT_NAME", "").strip()
+    utc_hour = datetime.datetime.now(datetime.timezone.utc).hour
+    if ev_name == "workflow_dispatch" or len(ordered_final) < 80 or (utc_hour % 4 == 0):
+        protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
+        top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
+        tg_msg = (
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.2)\n"
+            f"⏱ {now_utc} | المدة: {elapsed}s\n"
+            f"========================================\n"
+            f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
+            f"• الفحص: {len(candidates)} مرشح ⟶ {len(verified)} شغّال\n"
+            f"• السرعة: متوسط {avg_kbps} KB/s | البنغ: {min(rtts)}–{avg_rtt}ms\n"
+            f"• النظافة: CF={cf_published} | AI={ai_published} | قريب/عربي={near_added}\n"
+            f"• البروتوكولات: {protos_str}\n"
+            f"• أعلى الدول: {top12_str}\n"
+            f"• العزل الصفري: Ghost={ghost_exclusions.get('pool_count', 0)} | مستبعد={ghost_overlap_excluded} ✓"
+        )
+        send_telegram(tg_msg)
+
     return 0
 
 
