@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Verify ECDSA P-256 Signatures (Zero-Trust Gate)
+        run: python3 scripts/verify_policy.py update.json
       - name: Push all 4 signed channels to Cloudflare Worker KV
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}

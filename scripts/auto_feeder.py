@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v6.6
+MaintenanceWorld VPN — Autonomous Cloud Hunter v7.5
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -28,20 +28,9 @@ import urllib.request
 
 SEED_FEEDS = [
     # --- v7.0 Global Meta-Crawler High-Yield & Rare 2026 Seeds ---
-    ("NEAR",   "FastNodes-AE",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/AE.txt", 160),
-    ("NEAR",   "FastNodes-TR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/TR.txt", 180),
-    ("NEAR",   "FastNodes-SA",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/SA.txt", 120),
-    ("NEAR",   "FastNodes-BG",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/BG.txt", 120),
-    ("NEAR",   "FastNodes-RO",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/RO.txt", 120),
-    ("NEAR",   "FastNodes-GR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/GR.txt", 100),
     ("NEAR",   "Au1rxx-AE",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-AE.txt", 120),
     ("NEAR",   "Au1rxx-TR",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TR.txt", 140),
     ("GLOBAL", "Delta-All",      "https://cdn.jsdelivr.net/gh/Delta-Kronecker/V2ray-Config@main/config/all_configs.txt", 260),
-    ("GLOBAL", "FastNodes-Top",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/top.txt", 240),
-    ("GLOBAL", "FastNodes-SS",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/ss.txt", 220),
-    ("GLOBAL", "FastNodes-Trj",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/trojan.txt", 180),
-    ("GLOBAL", "FastNodes-VL",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vless.txt", 220),
-    ("GLOBAL", "FastNodes-VM",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vmess.txt", 200),
     ("GLOBAL", "Au1rxx-V2",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/all-verified/v2ray-base64-0002.txt", 200),
     ("GLOBAL", "Snakem-V2",      "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt", 200),
     ("GLOBAL", "FreeNodes-Sub",  "https://cdn.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub", 200),
@@ -193,7 +182,6 @@ SEED_FEEDS = [
     # --- Tier 3: Elite Verified & High-Volume Global Aggregators (v6.6) ---
     ("GLOBAL", "LatinaSub", "https://raw.githubusercontent.com/LalatinaHub/LatinaSub/main/result/sub", 260),
     ("GLOBAL", "WhiteDNS", "https://cdn.jsdelivr.net/gh/iampedii/whitedns-sub@main/base64.txt", 260),
-    ("GLOBAL", "Delta-All", "https://raw.githubusercontent.com/Delta-Kronecker/V2ray-Config/refs/heads/main/config/all_configs.txt", 320),
     ("GLOBAL", "Rooster-Raw", "https://raw.githubusercontent.com/roosterkid/openproxylist/refs/heads/main/V2RAY_RAW.txt", 280),
     ("GLOBAL", "F0rc3-Best", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/Best-Results/proxies.txt", 240),
     ("GLOBAL", "F0rc3-SS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/shadowsocks.txt", 220),
@@ -201,10 +189,7 @@ SEED_FEEDS = [
     ("GLOBAL", "F0rc3-VMess", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vmess.txt", 200),
     ("GLOBAL", "F0rc3-VLESS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vless.txt", 200),
     ("GLOBAL", "Epo-All", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/All_Configs_Sub.txt", 240),
-    ("GLOBAL", "Epo-SS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/ss.txt", 200),
-    ("GLOBAL", "Epo-Troj", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/trojan.txt", 180),
     ("GLOBAL", "Epo-VMess", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vmess.txt", 180),
-    ("GLOBAL", "Epo-VLESS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vless.txt", 180),
     ("GLOBAL", "Barry-All", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt", 220),
     ("GLOBAL", "Barry-VMess", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vmess.txt", 180),
     ("GLOBAL", "Barry-VLESS", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vless.txt", 180),
@@ -220,14 +205,12 @@ SEED_FEEDS = [
     ("GLOBAL", "Forge-VMess", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vmess.txt", 180),
     ("GLOBAL", "Forge-VLESS", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vless.txt", 180),
     ("GLOBAL", "Matin-VLESS", "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/vless.txt", 180),
-    ("GLOBAL", "Mahsa-Sub1", "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt", 160),
     ("GLOBAL", "Goida-M1", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt", 180),
     ("GLOBAL", "Goida-M2", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/2.txt", 180),
     ("GLOBAL", "Goida-M4", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/4.txt", 180),
     ("GLOBAL", "NoMoreWalls", "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt", 220),
     ("GLOBAL", "MahdiBland", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt", 220),
     ("GLOBAL", "Pawdroid", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", 200),
-    ("GLOBAL", "Soroush-SS", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/shadowsocks", 200),
     ("GLOBAL", "Soroush-Troj", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan", 180),
     ("GLOBAL", "Yebekhe-Mix", "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/mix", 200),
     ("GLOBAL", "Soli-All", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/all_configs.txt", 220),
@@ -423,6 +406,9 @@ import javax.net.ssl.*;
 public final class RealExitVerifier {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern TRACE_LOC = Pattern.compile("loc=([A-Z]{2})");
+    private static final Pattern TRACE_IP = Pattern.compile("ip=([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)");
+    private static final Pattern GEOJS_CC = Pattern.compile("\"country\"\\s*:\\s*\"([A-Z]{2})\"");
+    private static final Pattern GEOJS_IP = Pattern.compile("\"ip\"\\s*:\\s*\"([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)\"");
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final byte[] SS_SUBKEY_INFO = "ss-subkey".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] VMESS_MAGIC = "c48619fe-8f02-49e0-b9e9-edf763e17e21".getBytes(StandardCharsets.US_ASCII);
@@ -1803,7 +1789,7 @@ public final class RealExitVerifier {
         }
     }
 
-    private static String queryGeoViaProxy(String[] f, String geoHost, String path, boolean trace, int[] rttOut) {
+    private static String queryGeoViaProxy(String[] f, String geoHost, String path, boolean trace, int[] rttOut, String[] exitIpOut) {
         Socket proxy = null;
         SSLSocket ssl = null;
         try {
@@ -1820,7 +1806,7 @@ public final class RealExitVerifier {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(1024);
             byte[] buf = new byte[1024];
             InputStream in = ssl.getInputStream();
-            long rdEnd = System.currentTimeMillis() + 3400L;
+            long rdEnd = System.currentTimeMillis() + (isNear ? 5200L : 3400L);
             try {
                 while (baos.size() < 4096 && System.currentTimeMillis() < rdEnd) {
                     int r = in.read(buf);
@@ -1840,8 +1826,20 @@ public final class RealExitVerifier {
             }
             body = body.trim();
             if (trace) {
+                if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
+                    Matcher mip = TRACE_IP.matcher(body);
+                    if (mip.find() && isPublicIpv4(mip.group(1))) exitIpOut[0] = mip.group(1);
+                }
                 Matcher m = TRACE_LOC.matcher(body);
                 return m.find() ? m.group(1).toUpperCase(Locale.ROOT) : null;
+            }
+            if (path.endsWith(".json")) {
+                if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
+                    Matcher gip = GEOJS_IP.matcher(body);
+                    if (gip.find() && isPublicIpv4(gip.group(1))) exitIpOut[0] = gip.group(1);
+                }
+                Matcher gcc = GEOJS_CC.matcher(body);
+                return gcc.find() ? gcc.group(1).toUpperCase(Locale.ROOT) : null;
             }
             for (String ln : body.split("\r?\n")) {
                 String t = ln.trim().toUpperCase(Locale.ROOT);
@@ -2157,7 +2155,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(84, Math.max(8, rows.size()));
+        int workers = Math.min(120, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2179,8 +2177,8 @@ public final class RealExitVerifier {
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
         final CountDownLatch latch = new CountDownLatch(rows.size());
-        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(255);
-        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(220);
+        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(310);
+        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(270);
 
         for (final String[] f : rows) {
             pool.execute(new Runnable() {
@@ -2188,14 +2186,15 @@ public final class RealExitVerifier {
                     try {
                         if (System.nanoTime() > deadlineNs) return;
                         int[] rtt = {0};
-                        String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", false, rtt);
+                        String[] exitIpOut = {""};
+                        String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country.json", false, rtt, exitIpOut);
                         if ("DEAD".equals(cc)) return;
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt);
+                            cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt, exitIpOut);
                             if ("DEAD".equals(cc)) return;
                         }
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt);
+                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt, exitIpOut);
                             if ("DEAD".equals(cc)) return;
                         }
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
@@ -2204,9 +2203,8 @@ public final class RealExitVerifier {
                             boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
-                                    : (bwProbes.incrementAndGet() <= 1400);
-                            String[] exitIpOut = {""};
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 650 || bwProbes.incrementAndGet() <= 1600)
+                                    : (bwProbes.incrementAndGet() <= 1600);
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
@@ -2239,7 +2237,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        latch.await(265, TimeUnit.SECONDS);
+        latch.await(320, TimeUnit.SECONDS);
         pool.shutdownNow();
     }
 }
@@ -2446,7 +2444,7 @@ def parse_compatible_node(line: str):
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
+                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
                 sid = sanitize_token(qs.get("sid", ""))
@@ -2657,7 +2655,7 @@ def _extract_uri_id_v7(uri: str):
 
 def load_ghost_route_exclusions() -> dict:
     """Bidirectional Zero-Overlap Link: loads isolated route-pool/route_pool.json so main feeds NEVER overlap."""
-    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
+    ex = {"uris": set(), "exact": set(), "all_hosts": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
     pool_obj = None
     if os.path.isfile(PREV_GHOST_POOL_FILE):
         pool_obj = load_json_safe(PREV_GHOST_POOL_FILE, None)
@@ -2700,6 +2698,7 @@ def load_ghost_route_exclusions() -> dict:
             if ident:
                 ex["exact"].add(ident)
                 if ident[1]:
+                    ex["all_hosts"].add(ident[1])
                     hosts_to_res.add(ident[1])
 
     def _res_ip(h):
@@ -2729,7 +2728,7 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
         return True
     host = str(node.get("host", "")).strip().lower()
-    if host and host in ghost_ex["direct_hosts"]:
+    if host and (host in ghost_ex.get("all_hosts", ()) or host in ghost_ex["direct_hosts"] or host in ghost_ex["direct_ips"]):
         return True
     exit_ip = str(node.get("exit_ip", "")).strip()
     if exit_ip and exit_ip in ghost_ex["direct_ips"]:
@@ -3010,7 +3009,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env_java,
-                timeout=290,
+                timeout=350,
             )
             out_bytes = proc.stdout or b""
         except subprocess.TimeoutExpired as te:
@@ -3044,7 +3043,7 @@ def verify_node_python_fallback(node: dict):
         raw_sock = socket.create_connection((host, port), timeout=2.5)
         rtt_ms = max(1, int((time.monotonic() - t0) * 1000))
         raw_sock.settimeout(3.2)
-        if node["outer_tls"]:
+        if node["outer_tls"] and node.get("proto") != "VLESS-REALITY":
             ctx = ssl.create_default_context()
             ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             sock = ctx.wrap_socket(raw_sock, server_hostname=node["sni"])
@@ -3082,7 +3081,7 @@ def verify_node_python_fallback(node: dict):
 def rewrite_clean_uri_tag(uri: str, real_cc: str, rtt_ms: int, ai_ok: bool, cf_ok: bool = False) -> str:
     if not real_cc or len(real_cc) != 2 or real_cc == "UN":
         return uri
-    base = uri.rsplit("#", 1)[0] if "#" in uri else uri
+    base = uri.split("#", 1)[0] if "#" in uri else uri
     suffix = ("|AI" if ai_ok else "") + ("|CF" if cf_ok else "")
     return f"{base}#MW-{real_cc}-{rtt_ms}ms{suffix}"
 
@@ -3094,7 +3093,7 @@ def run_self_test() -> int:
         print("[ERROR] javac/java غير متوفر!")
         return 1
     assert subnet24_key("151.241.19.29") == "151.241.19"
-    assert rewrite_clean_uri_tag("ss://abc@1.2.3.4:443#old", "AE", 88, True, True).endswith("#MW-AE-88ms|AI|CF")
+    assert rewrite_clean_uri_tag("ss://abc@1.2.3.4:443#old#2", "AE", 88, True, True) == "ss://abc@1.2.3.4:443#MW-AE-88ms|AI|CF"
     sample = parse_compatible_node("ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@1.1.1.1:443#AE")
     assert sample is not None and sample["j_proto"] == "SS-AES256"
     r_sample = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=a1b2&sni=www.microsoft.com&flow=xtls-rprx-vision#DE")
@@ -3107,7 +3106,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v6.6 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v7.5 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -3266,15 +3265,50 @@ def main() -> int:
     near_cands = round_robin_pick(near_buckets, MAX_NEAR_CANDIDATES)
     eu_cands = round_robin_pick(eu_buckets, MAX_EU_CANDIDATES)
     global_cands = round_robin_pick(global_buckets, MAX_GLOBAL_CANDIDATES)
-    candidates = prev_cands + near_cands + eu_cands + global_cands
+
+    # Interleave NEAR / GLOBAL / EU in round-robin so rare global countries are never starved
+    mixed_fresh = []
+    _m_max = max(len(near_cands), len(global_cands), len(eu_cands), 0)
+    for _mi in range(_m_max):
+        if _mi < len(near_cands): mixed_fresh.append(near_cands[_mi])
+        if _mi < len(global_cands): mixed_fresh.append(global_cands[_mi])
+        if _mi < len(eu_cands): mixed_fresh.append(eu_cands[_mi])
+
+    raw_candidates = prev_cands + mixed_fresh
+    if ghost_exclusions.get("pool_count", 0) > 0:
+        pre_clean = []
+        for _rc in raw_candidates:
+            if is_node_overlapping_ghost(_rc, ghost_exclusions):
+                ghost_overlap_excluded += 1
+            else:
+                pre_clean.append(_rc)
+        raw_candidates = pre_clean
+
+    # Fast Parallel TCP Pre-Filter (eliminates ~70% dead IPs in ~12s before deep Java tunnel verification)
+    def _tcp_alive(n):
+        to = 2.0 if (n.get("is_prev") or n.get("hint_bucket") == "NEAR") else 1.4
+        try:
+            with socket.create_connection((n["host"], n["port"]), timeout=to):
+                return True
+        except Exception:
+            return False
+
+    t_tcp = time.monotonic()
+    candidates = []
+    if raw_candidates:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=220) as _tcp_ex:
+            for _n, _ok in zip(raw_candidates, _tcp_ex.map(_tcp_alive, raw_candidates)):
+                if _ok:
+                    candidates.append(_n)
+    tcp_sec = round(time.monotonic() - t_tcp, 1)
 
     print(
-        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v7.5 (Stable Zero-Overlap) TCP-Prefilter {len(raw_candidates)} -> {len(candidates)} alive ({tcp_sec}s) "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
     if not candidates:
-        print("[WARN] No compatible candidates fetched.")
+        print("[WARN] No TCP-reachable candidates found.")
         return 0
 
     verified = []
@@ -3373,19 +3407,18 @@ def main() -> int:
 
     _ip_rep_map = {}
     if _unique_exit_ips:
-        import json as _json, urllib.request as _ureq
         for _off in range(0, min(len(_unique_exit_ips), 600), 100):
             _chunk = _unique_exit_ips[_off:_off + 100]
             try:
-                _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
-                _req = _ureq.Request(
+                _payload = json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
+                _req = urllib.request.Request(
                     "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
                     data=_payload,
                     headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
                     method="POST",
                 )
-                with _ureq.urlopen(_req, timeout=6) as _resp:
-                    _rows = _json.loads(_resp.read().decode("utf-8", errors="replace"))
+                with urllib.request.urlopen(_req, timeout=6) as _resp:
+                    _rows = json.loads(_resp.read().decode("utf-8", errors="replace"))
                 if isinstance(_rows, list):
                     for _row in _rows:
                         if isinstance(_row, dict) and _row.get("status") == "success":
@@ -3661,7 +3694,7 @@ def main() -> int:
         streak = int(old_e.get("streak", 0))
         fails = int(old_e.get("fails", 0)) + 1
         # Golden servers (streak >= 3) get 1 cycle grace in registry (NOT published to vip_clean.txt while down)
-        if streak >= 3 and fails <= 1:
+        if streak >= 3 and fails <= 1 and not is_node_overlapping_ghost({"uri": old_e.get("uri", "")}, ghost_exclusions):
             e_copy = dict(old_e)
             e_copy["fails"] = fails
             new_registry[fp] = e_copy
@@ -3671,7 +3704,7 @@ def main() -> int:
         json.dump(new_registry, f, ensure_ascii=False, separators=(",", ":"))
 
     with open("sources_state.json", "w", encoding="utf-8") as f:
-        json.dump(sources_state, f, ensure_ascii=False, indent=2)
+        json.dump(sources_state, f, ensure_ascii=False, separators=(",", ":"))
 
     elapsed = round(time.monotonic() - t_start, 1)
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -3685,7 +3718,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.5 Stable Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -3709,7 +3742,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.3",
+        "version": "7.5",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -3737,7 +3770,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.3)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.5)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"

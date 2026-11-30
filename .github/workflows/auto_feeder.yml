@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build-clean-feed:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
           echo "Prev feed lines: $(wc -l < prev_vip_clean.txt 2>/dev/null || echo 0)"
           echo "Linked Ghost Pool bytes: $(wc -c < prev_route_pool.json 2>/dev/null || echo 0)"
 
-      - name: Run Autonomous Cloud Hunter v7.4 (REALITY Auth + Zero-Overlap)
+      - name: Run Autonomous Cloud Hunter v7.5 (REALITY Auth + Zero-Overlap)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -76,7 +76,7 @@ jobs:
           git config user.name "mw-vpn-hunter"
           git config user.email "actions@users.noreply.github.com"
           git add .
-          git commit -m "Cloud Hunter v7.4 ($(date -u '+%Y-%m-%d %H:%M UTC') | ${LINES} nodes)"
+          git commit -m "Cloud Hunter v7.5 ($(date -u '+%Y-%m-%d %H:%M UTC') | ${LINES} nodes)"
           AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" feeds:feeds

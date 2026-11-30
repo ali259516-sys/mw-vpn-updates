@@ -39,7 +39,19 @@ jobs:
           sing-box version | grep -q "1.10.7"
           sing-box version
 
-      - name: "Run Ghost Route Hunter v5.1 (Strict TLS + Gemini AI + Zero-Overlap)"
+      - name: Fetch Real-Time feeds & route-pool Heads (Zero-Lag Isolation)
+        run: |
+          if git fetch origin feeds --depth=1 2>/dev/null; then
+            git show FETCH_HEAD:vip_clean.txt > prev_vip_clean.txt 2>/dev/null || true
+          fi
+          if git fetch origin route-pool --depth=1 2>/dev/null; then
+            git show FETCH_HEAD:route_pool.txt > prev_route_pool.txt 2>/dev/null || true
+            git show FETCH_HEAD:ghost_sources_state.json > prev_ghost_sources_state.json 2>/dev/null || true
+          fi
+          echo "Main feed lines loaded: $(wc -l < prev_vip_clean.txt 2>/dev/null || echo 0)"
+          echo "Prev ghost lines loaded: $(wc -l < prev_route_pool.txt 2>/dev/null || echo 0)"
+
+      - name: "Run Ghost Route Hunter v5.2 (Strict Zero-Overlap + Fast Batch)"
         env:
           SINGBOX_BIN: /usr/local/bin/sing-box
           ROUTE_OUT_DIR: /tmp/route_out
@@ -79,7 +91,7 @@ jobs:
           git config user.name "MW Ghost Route Hunter"
           git config user.email "ghost-route@mw-vpn.local"
           git add .
-          git commit -m "Ghost Route Pool v5.1 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
+          git commit -m "Ghost Route Pool v5.2 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
           AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" route-pool:route-pool
