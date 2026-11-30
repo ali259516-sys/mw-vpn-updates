@@ -129,6 +129,10 @@ def main():
         f"Mirror signed update.json ({now_utc})",
     )
     print(f"  * GitLab Policy Mirror: {gl_res}")
+    for sidecar in ("push.json", "ads.json", "network.json"):
+        if os.path.isfile(sidecar):
+            sc_res = mirror_file_to_gitlab(sidecar, sidecar, "main", f"Mirror signed {sidecar} ({now_utc})")
+            print(f"  * GitLab {sidecar:<12}: {sc_res}")
 
     seq = 0
     ver = "?"
