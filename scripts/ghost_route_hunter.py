@@ -797,6 +797,7 @@ def fetch_all_candidates(source_urls, exclusions, prev_state):
         base = uri.split("#", 1)[0].strip()
         if not base or base in seen:
             continue
+        seen.add(base)
         if base in ex_uris:
             excluded_overlap += 1
             continue
@@ -879,13 +880,30 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
             c["resolved_ip"] = ip
             buckets[cc].append(c)
 
-    proto_rank = {"trojan-tls": 0, "vless-tls": 1, "ss-aead": 2, "vmess-tls": 3, "vmess": 4}
+    proto_order = ("ss-aead", "vless-tls", "vmess-tls", "vmess", "trojan-tls")
+    proto_rank = {"ss-aead": 0, "vless-tls": 1, "trojan-tls": 2, "vmess-tls": 3, "vmess": 4}
     selected = []
     for cc in TARGETS:
         arr = buckets[cc]
-        arr.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9)))
         is_rare = cc in RARE_TARGETS
-        cap = arr[:(700 if is_rare else 280)]
+        max_cap = 800 if is_rare else 420
+        cached_part = [x for x in arr if x["cached"]]
+        fresh_by_p = {p: [] for p in proto_order}
+        for x in arr:
+            if not x["cached"]:
+                fresh_by_p.setdefault(x["proto"], []).append(x)
+        cap = list(cached_part)
+        # Round-Robin balanced pick across ALL protocols so dead trojan/vless never starve working ss/vmess
+        max_b = max((len(v) for v in fresh_by_p.values()), default=0)
+        for i_rr in range(max_b):
+            if len(cap) >= max_cap:
+                break
+            for p_name in proto_order:
+                bl = fresh_by_p.get(p_name) or []
+                if i_rr < len(bl):
+                    cap.append(bl[i_rr])
+                    if len(cap) >= max_cap:
+                        break
         to_probe = [x for x in cap if not x["cached"]]
         alive = [x for x in cap if x["cached"]]
         if to_probe:
@@ -898,7 +916,7 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
                         x["tcp_ms"] = ms
                         alive.append(x)
         alive.sort(key=lambda x: (0 if x["cached"] else 1, proto_rank.get(x["proto"], 9), x.get("tcp_ms", 160)))
-        limit = 160 if is_rare else 75
+        limit = 160 if is_rare else 100
         chosen = alive[:limit]
         print(f"  [{cc}] bucket={len(arr):4d} -> alive_testing={len(chosen):3d}")
         selected.extend(chosen)
@@ -1134,7 +1152,7 @@ def main():
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pool_json = {
-        "version": 40,
+        "version": 41,
         "updated_at": now_utc,
         "updated_epoch": int(time.time()),
         "isolated": True,
@@ -1151,7 +1169,7 @@ def main():
 
     uri_lines = []
     stat_lines = [
-        f"MW Ghost Route Pool v4.0 (Global Meta-Crawler) | {now_utc}",
+        f"MW Ghost Route Pool v4.1 (Global Meta-Crawler) | {now_utc}",
         f"Sources: {total_disc} discovered (Meta:{meta_cnt} GH:{gh_cnt}) | {ok_sources} Active OK",
         "========================================",
     ]
@@ -1185,7 +1203,7 @@ def main():
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "BR", "ZA") if not by_cc[cc]]
     if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 15:
-        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.0 (زحف عالمي ذاتي — صفر تداخل)\n\n" + stats_text
+        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.1 (زحف عالمي متوازن ذاتي — صفر تداخل)\n\n" + stats_text
         send_telegram(tg_msg)
 
 
