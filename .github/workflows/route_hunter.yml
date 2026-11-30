@@ -34,7 +34,7 @@ jobs:
           mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
           sing-box version
 
-      - name: Run Ghost Route Hunter v5.0 (Global Clean: Asia, Africa, LATAM, Canada + World)
+      - name: "Run Ghost Route Hunter v5.0 (Global Clean - Asia, Africa, LATAM, Canada + World)"
         env:
           SINGBOX_BIN: /usr/local/bin/sing-box
           ROUTE_OUT_DIR: /tmp/route_out
