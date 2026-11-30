@@ -148,12 +148,12 @@ def main():
             if isinstance(ext_obj.get("grants"), dict):
                 grants_cnt = len(ext_obj["grants"])
 
-    fcm_flag = "✅ فوري" if fcm_gz <= 3200 else "⚠️ فوق 3200B"
+    fcm_flag = "✅ فوري" if fcm_gz <= 3650 else "⚠️ فوق 3650B"
     msg = (
         f"🛡️ MW Policy Updated ({GH_REPO})\n"
         f"• seq: {seq} | {ver}\n"
         f"• Kill Switch: {'🚨 مفعّل' if kill_sw else 'طبيعي ✓'} | الاشتراكات: {grants_cnt}\n"
-        f"• حجم FCM: {fcm_gz}/3200 B ({fcm_flag})\n"
+        f"• حجم FCM: {fcm_gz}/3650 B ({fcm_flag})\n"
         f"• مرآة GitLab: {gl_res}"
     )
     tg_res = send_telegram(msg)
