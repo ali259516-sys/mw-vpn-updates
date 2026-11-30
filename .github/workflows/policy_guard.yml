@@ -5,6 +5,9 @@ on:
     branches: [ main ]
     paths:
       - 'update.json'
+      - 'push.json'
+      - 'ads.json'
+      - 'network.json'
       - 'scripts/verify_policy.py'
       - '.github/workflows/policy_guard.yml'
   workflow_dispatch:
