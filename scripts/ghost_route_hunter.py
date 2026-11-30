@@ -117,6 +117,20 @@ META_DIRECTORIES = [
 
 # Layer 2: Curated Rare-Country & High-Yield 2026 Seeds (140+ direct endpoints)
 SEED_SOURCES = [
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/BR.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/MX.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/CL.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/AR.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/CO.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/ZA.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/EG.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/AE.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/SG.txt",
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/AU.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/mx/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ae/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/sg/all.txt",
+    "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/au/all.txt",
     # === Global v5.0 Expansion Seeds (Asia, Africa, LATAM, Canada & Clean World) ===
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/SG.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/HK.txt",
@@ -170,7 +184,7 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Malaysia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Indonesia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Thailand.txt",
-    "https://raw.githubusercontent.com/SoliSpirit/v2go/main/Countries/Mexico.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Mexico.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Australia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Switzerland.txt",
     # rtwo2/FastNodes (Global 2026 Aggregator — Country + Protocol + Top)
@@ -1155,7 +1169,7 @@ def run_tunnel_batches(selected, ex_direct_ips, t_start):
     batch_size = 40
     base_port = 24000
     for i in range(0, len(selected), batch_size):
-        if (time.monotonic() - t_start) > 840:
+        if (time.monotonic() - t_start) > 1080:
             print("[BUDGET] Reached safe time cap (18m); finalizing verified pool.")
             break
         chunk = selected[i:i + batch_size]
@@ -1268,7 +1282,7 @@ def main():
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pool_json = {
-        "version": 42,
+        "version": 50,
         "updated_at": now_utc,
         "updated_epoch": int(time.time()),
         "isolated": True,
@@ -1285,7 +1299,7 @@ def main():
 
     uri_lines = []
     stat_lines = [
-        f"MW Ghost Route Pool v4.2 (Reality+Vision) (Global Meta-Crawler) | {now_utc}",
+        f"MW Ghost Route Pool v5.0 Global (Reality+Vision) (Global Meta-Crawler) | {now_utc}",
         f"Sources: {total_disc} discovered (Meta:{meta_cnt} GH:{gh_cnt}) | {ok_sources} Active OK",
         "========================================",
     ]
@@ -1319,7 +1333,7 @@ def main():
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "BR", "ZA") if not by_cc[cc]]
     if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 15:
-        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.1 (زحف عالمي متوازن ذاتي — صفر تداخل)\n\n" + stats_text
+        tg_msg = "🌍🚀 تقرير راصد التوجيه السري العالمي v5.0 (زحف عالمي متوازن ذاتي — صفر تداخل)\n\n" + stats_text
         send_telegram(tg_msg)
 
 
