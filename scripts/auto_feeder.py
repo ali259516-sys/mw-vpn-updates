@@ -1457,7 +1457,7 @@ public final class RealExitVerifier {
         private final boolean isCC; private final byte[] txIv, rxIv;
         private final SecretKeySpec txK, rxK; private final Cipher txC, rxC;
         private final Object txLk = new Object(), rxLk = new Object();
-        private long txSeq = 0L, rxSeq = 0L; private volatile boolean closed = false;
+        private long txSeq = 0L, rxSeq = 0L; private volatile boolean rxDirect = false; private volatile boolean closed = false; void enableRxDirect() { this.rxDirect = true; }
         private final InputStream in; private final OutputStream out;
 
         Tls13Socket(Socket base, DataInputStream rawIn, OutputStream rawOut, boolean isCC,
@@ -1499,7 +1499,7 @@ public final class RealExitVerifier {
                 @Override public int read(byte[] b, int off, int l) throws IOException {
                     if (l <= 0) return 0;
                     synchronized (rxLk) {
-                        while (pos >= len) { if (closed || !nextRec()) return -1; }
+                        while (pos >= len) { if (closed) return -1; if (rxDirect) return rawIn.read(b, off, l); if (!nextRec()) return -1; }
                         int cp = Math.min(len - pos, l); System.arraycopy(buf, pos, b, off, cp); pos += cp; return cp;
                     }
                 }
@@ -1536,12 +1536,12 @@ public final class RealExitVerifier {
     private static final class VisionSocket extends BaseWrapSocket {
         private final byte[] uuid, hdr; private final InputStream rawIn; private final OutputStream rawOut;
         private final Object txLk = new Object(); private volatile boolean hdrSent = false;
-        private boolean txDirect = false; private int txPads = 0;
+        private boolean txEndPad = false; private int txPads = 0;
         private final InputStream in; private final OutputStream out;
 
-        VisionSocket(Socket base, byte[] u, byte[] hdr) throws IOException {
+        VisionSocket(final Socket base, byte[] u, byte[] hdr) throws IOException {
             super(base); this.uuid = Arrays.copyOf(u, 16); this.hdr = hdr;
-            this.rawIn = new BufferedInputStream(base.getInputStream(), 16384);
+            this.rawIn = base.getInputStream();
             this.rawOut = base.getOutputStream();
 
             this.out = new OutputStream() {
@@ -1549,19 +1549,20 @@ public final class RealExitVerifier {
                 @Override public void write(byte[] b, int off, int len) throws IOException {
                     if (len <= 0) return;
                     synchronized (txLk) {
-                        if (txDirect) { rawOut.write(b, off, len); return; }
+                        if (txEndPad) { rawOut.write(b, off, len); return; }
                         boolean first = !hdrSent; hdrSent = true;
                         for (int p = off, end = off + len; p < end; ) {
                             int ch = Math.min(8192, end - p);
-                            boolean sw = (txPads >= 2) || (ch >= 6 && (b[p] & 0xFF) == 23 && (b[p + 1] & 0xFF) == 3);
-                            int cmd = sw ? 2 : 0, pl = sw ? 0 : (16 + RNG.nextInt(64));
+                            boolean isFirstTls = (txPads == 0 && ch >= 6 && (b[p] & 0xFF) == 22 && (b[p + 1] & 0xFF) == 3);
+                            boolean endNow = !isFirstTls;
+                            int cmd = endNow ? 1 : 0, pl = endNow ? 0 : (16 + RNG.nextInt(64));
                             ByteArrayOutputStream fr = new ByteArrayOutputStream(hdr.length + 32 + ch + pl);
                             if (first) { fr.write(hdr); fr.write(uuid); first = false; }
                             fr.write(cmd); fr.write(ch >>> 8); fr.write(ch); fr.write(pl >>> 8); fr.write(pl);
                             fr.write(b, p, ch);
                             if (pl > 0) { byte[] pd = new byte[pl]; RNG.nextBytes(pd); fr.write(pd); }
                             rawOut.write(fr.toByteArray()); txPads++; p += ch;
-                            if (sw) { txDirect = true; if (p < end) rawOut.write(b, p, end - p); break; }
+                            if (endNow) { txEndPad = true; if (p < end) rawOut.write(b, p, end - p); break; }
                         }
                     }
                 }
@@ -1570,12 +1571,29 @@ public final class RealExitVerifier {
             };
 
             this.in = new InputStream() {
-                private boolean stripped = false, rxDirect = false, rxEndBlock = false, uuidChk = false;
+                private boolean stripped = false, rxDirect = false, rxEndBlock = false, rxSplice = false, uuidChk = false;
                 private int remC = 0, remP = 0;
+                private byte[] pkBuf = null; private int pkPos = 0, pkLen = 0;
+                private int rdBase(byte[] b, int o, int l) throws IOException {
+                    if (pkBuf != null && pkPos < pkLen) {
+                        int cp = Math.min(l, pkLen - pkPos);
+                        System.arraycopy(pkBuf, pkPos, b, o, cp); pkPos += cp;
+                        if (pkPos >= pkLen) { pkBuf = null; pkPos = 0; pkLen = 0; }
+                        return cp;
+                    }
+                    return rawIn.read(b, o, l);
+                }
+                private int rdByte() throws IOException {
+                    byte[] one = new byte[1]; int r = rdBase(one, 0, 1); return r <= 0 ? -1 : (one[0] & 0xFF);
+                }
+                private void actEnd() {
+                    rxDirect = true;
+                    if (rxSplice && base instanceof Tls13Socket) ((Tls13Socket) base).enableRxDirect();
+                }
                 private void skipN(int n) throws IOException {
                     byte[] tmp = new byte[Math.min(512, Math.max(1, n))];
                     for (int left = n; left > 0; ) {
-                        int r = rawIn.read(tmp, 0, Math.min(tmp.length, left));
+                        int r = rdBase(tmp, 0, Math.min(tmp.length, left));
                         if (r <= 0) throw new EOFException();
                         left -= r;
                     }
@@ -1585,34 +1603,38 @@ public final class RealExitVerifier {
                     if (len <= 0) return 0;
                     if (!stripped) {
                         if (!hdrSent) { synchronized (txLk) { if (!hdrSent) { hdrSent = true; rawOut.write(hdr); rawOut.flush(); } } }
-                        int v = rawIn.read(); if (v != 0) return -1;
-                        int al = rawIn.read(); if (al < 0) return -1;
-                        for (int i = 0; i < al; i++) if (rawIn.read() < 0) return -1;
+                        int v = rdByte(); if (v != 0) return -1;
+                        int al = rdByte(); if (al < 0) return -1;
+                        for (int i = 0; i < al; i++) if (rdByte() < 0) return -1;
                         stripped = true;
                     }
-                    if (rxDirect && remC <= 0 && remP <= 0) return rawIn.read(b, off, len);
+                    if (rxDirect && remC <= 0 && remP <= 0) return rdBase(b, off, len);
                     while (remC <= 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException e) { return -1; } remP = 0; }
-                        if (rxEndBlock) { rxDirect = true; return rawIn.read(b, off, len); }
+                        if (rxEndBlock) { actEnd(); return rdBase(b, off, len); }
                         if (!uuidChk) {
-                            uuidChk = true; rawIn.mark(24);
+                            uuidChk = true;
                             byte[] pr = new byte[16]; int g = 0;
-                            while (g < 16) { int r = rawIn.read(pr, g, 16 - g); if (r <= 0) break; g += r; }
-                            if (g != 16 || !Arrays.equals(pr, uuid)) { rawIn.reset(); rxDirect = true; return rawIn.read(b, off, len); }
+                            while (g < 16) { int r = rdBase(pr, g, 16 - g); if (r <= 0) break; g += r; }
+                            if (g != 16 || !Arrays.equals(pr, uuid)) {
+                                if (g > 0) { pkBuf = pr; pkPos = 0; pkLen = g; }
+                                rxDirect = true; return rdBase(b, off, len);
+                            }
                         }
                         byte[] h5 = new byte[5]; int g = 0;
-                        while (g < 5) { int r = rawIn.read(h5, g, 5 - g); if (r <= 0) return -1; g += r; }
+                        while (g < 5) { int r = rdBase(h5, g, 5 - g); if (r <= 0) return -1; g += r; }
                         int cmd = h5[0] & 0xFF;
                         remC = ((h5[1] & 0xFF) << 8) | (h5[2] & 0xFF);
                         remP = ((h5[3] & 0xFF) << 8) | (h5[4] & 0xFF);
-                        if (cmd == 1 || cmd == 2) rxEndBlock = true;
+                        if (cmd == 1) { rxEndBlock = true; rxSplice = false; }
+                        else if (cmd == 2) { rxEndBlock = true; rxSplice = true; }
                     }
-                    int r = rawIn.read(b, off, Math.min(len, remC));
+                    int r = rdBase(b, off, Math.min(len, remC));
                     if (r <= 0) return -1;
                     remC -= r;
                     if (remC == 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException ignored) {} remP = 0; }
-                        if (rxEndBlock) rxDirect = true;
+                        if (rxEndBlock) actEnd();
                     }
                     return r;
                 }
@@ -2462,51 +2484,64 @@ def load_json_safe(path: str, default):
         return default
 
 
+def _load_admin_network_obj() -> dict:
+    if os.path.isfile("network.json"):
+        try:
+            net_man = load_json_safe("network.json", {})
+            net_b64 = str(net_man.get("net_b64", "")).strip()
+            if net_b64:
+                dec = b64_decode_flex(net_b64)
+                if dec:
+                    obj = json.loads(dec)
+                    if isinstance(obj, dict):
+                        return obj
+        except Exception:
+            pass
+    if os.path.isfile("update.json"):
+        try:
+            man = load_json_safe("update.json", {})
+            ext_b64 = str(man.get("ext_b64", "")).strip()
+            if ext_b64:
+                dec = b64_decode_flex(ext_b64)
+                if dec:
+                    obj = json.loads(dec)
+                    if isinstance(obj, dict):
+                        return obj
+        except Exception:
+            pass
+    return {}
+
+
 def load_admin_feeds_from_update_json() -> list:
     out = []
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_obj()
         feeds = ext.get("feeds", [])
         if isinstance(feeds, list):
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
-                if us.startswith("https://") and "vip_clean.txt" not in us:
+                if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
                     out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
 
+
 def load_admin_routed_countries_from_update_json() -> set:
     out = set()
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_obj()
         rt = ext.get("routing", {})
         if isinstance(rt, dict):
             for key in ("domain_routes", "app_routes"):
                 mp = rt.get(key, {})
                 if isinstance(mp, dict):
                     for raw_rule in mp.values():
-                        cc = str(raw_rule or "").strip().upper().lstrip("!").strip()
-                        if len(cc) == 2 and cc.isalpha() and cc != "AI" and cc not in BLOCKED_COUNTRIES:
-                            out.add(cc)
+                        r = str(raw_rule or "").strip().upper().lstrip("!").strip()
+                        if r.startswith("G:"):
+                            continue
+                        if len(r) == 2 and r.isalpha() and r != "AI" and r not in BLOCKED_COUNTRIES:
+                            out.add(r)
     except Exception:
         pass
     return out
