@@ -140,10 +140,10 @@ def main() -> int:
     gz_b64 = ""
     compressed = base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)).decode("ascii")
     raw_gz_len = len(compressed)
-    if raw_gz_len <= 3200:
+    if raw_gz_len <= 3650:
         gz_b64 = compressed
     else:
-        print(f"[WARN] Compressed update.json is {raw_gz_len}B (>3200B); sending SHA wakeup only.")
+        print(f"[WARN] Compressed update.json is {raw_gz_len}B (>3650B); sending SHA wakeup only.")
 
     purge_cdn_update_json()
     access_token = get_oauth2_token(sa)
