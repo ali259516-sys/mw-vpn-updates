@@ -1,0 +1,19 @@
+name: Sync Control Mirror (Cloudflare KV)
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'update.json' ]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push signed update.json to Cloudflare Worker KV
+        if: ${{ secrets.CTRL_MIRROR_SYNC_URL != '' && secrets.MIRROR_SYNC_TOKEN != '' }}
+        run: |
+          curl -fsS -X POST "${{ secrets.CTRL_MIRROR_SYNC_URL }}" \
+            -H "Content-Type: application/json" \
+            -H "X-Mirror-Token: ${{ secrets.MIRROR_SYNC_TOKEN }}" \
+            --data-binary @update.json
