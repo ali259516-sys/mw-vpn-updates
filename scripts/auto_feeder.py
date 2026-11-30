@@ -1564,7 +1564,7 @@ public final class RealExitVerifier {
 
             boolean isReality = "VLESS-REALITY".equals(proto) || "VLESS-REALITY-VISION".equals(proto);
             boolean outerTls = "TROJAN-TLS".equals(proto) || "VLESS-TLS".equals(proto) || "VMESS-TLS".equals(proto);
-            Socket carrier = isReality ? wrapRealityTls13(raw, sni, wsHost, wsPath, rTo)
+            Socket carrier = isReality ? wrapRealityTls13(raw, sni, wsHost, wsPath, Math.max(rTo, 4800))
                     : (outerTls ? wrapStrictTls(raw, sni, port, rTo) : raw);
             if (carrier == null) { raw.close(); return null; }
 
@@ -1716,7 +1716,7 @@ public final class RealExitVerifier {
             String host = "speed.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
-                ssl = wrapStrictTls(proxy, host, 443, isNear ? 3800 : 3000);
+                ssl = wrapStrictTls(proxy, host, 443, isNear ? 4200 : 3800);
                 OutputStream os = ssl.getOutputStream();
                 long tStart = System.nanoTime();
                 os.write(("GET /__down?bytes=65536 HTTP/1.1\r\n"
@@ -1752,7 +1752,7 @@ public final class RealExitVerifier {
                         tStart = System.nanoTime();
                         byte[] buf = new byte[8192];
                         int total = 0;
-                        long deadline = System.currentTimeMillis() + (isNear ? 3600L : 2800L);
+                        long deadline = System.currentTimeMillis() + (isNear ? 4000L : 3600L);
                         try {
                             while (total < 65536 && System.currentTimeMillis() < deadline) {
                                 int r = bis.read(buf);
@@ -1761,7 +1761,7 @@ public final class RealExitVerifier {
                             }
                         } catch (Throwable ignored) {}
                         long durMs = Math.max(15L, (System.nanoTime() - tStart) / 1_000_000L);
-                        if (total >= 16384) {
+                        if (total >= 8192) {
                             out[0] = (int) Math.max(1L, (total * 1000L) / (durMs * 1024L));
                             out[1] = 1;
                             return out;
@@ -2000,7 +2000,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(120, Math.max(8, rows.size()));
+        int workers = Math.min(84, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -3095,7 +3095,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v7.2 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -3122,9 +3122,6 @@ def main() -> int:
             if cc in BLOCKED_COUNTRIES:
                 blocked_dropped += 1
                 continue
-            if kbps == 0 or (0 < kbps < 15):
-                slow_dropped += 1
-                continue
             if node.get("hint_bucket") == "NEAR" and cc not in NEAR_LOW_PING_COUNTRIES:
                 fake_near_dropped += 1
             fp = node_fingerprint(node)
@@ -3146,17 +3143,28 @@ def main() -> int:
             min_speed = 25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
             fast_list = [n for n in cc_nodes if n["kbps"] < 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
-                [n for n in cc_nodes if 0 < n["kbps"] < min_speed],
+                [n for n in cc_nodes if 15 <= n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
+            fallback_list = sorted(
+                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= 850],
+                key=lambda x: (-x["kbps"], x["rtt"]),
+            )
+            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > 850)
             kept_list = list(fast_list)
-            # Protect rare countries: rescue up to 2 best nodes (>= 20 KB/s) so countries never vanish
+            # Protect rare countries: rescue up to 4 nodes from slow_list, then up to 2 responsive nodes if still scarce
             if len(kept_list) < 4 and slow_list:
                 need = 4 - len(kept_list)
                 kept_list.extend(slow_list[:need])
                 slow_dropped += max(0, len(slow_list) - need)
             else:
                 slow_dropped += len(slow_list)
+            if len(kept_list) < 2 and fallback_list:
+                need_fb = 2 - len(kept_list)
+                kept_list.extend(fallback_list[:need_fb])
+                slow_dropped += max(0, len(fallback_list) - need_fb) + dropped_ultra
+            else:
+                slow_dropped += len(fallback_list) + dropped_ultra
             for node in kept_list:
                 verified_fps.add(node["fp"])
                 if node.get("is_prev"):
@@ -3255,6 +3263,9 @@ def main() -> int:
     _exit_ip_counts = {}
     _exit_ip_dups = 0
     for _n in _raw_sorted:
+        if ghost_exclusions.get("pool_count", 0) > 0 and is_node_overlapping_ghost(_n, ghost_exclusions):
+            ghost_overlap_excluded += 1
+            continue
         _eip = (_n.get("exit_ip") or "").strip()
         if _eip:
             _cap = 2 if _n.get("real_cc") in NEAR_LOW_PING_COUNTRIES else 1
@@ -3500,7 +3511,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.2 Reality+Vision Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -3524,7 +3535,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.2",
+        "version": "7.3",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -3552,7 +3563,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.2)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.3)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
