@@ -25,18 +25,37 @@ jobs:
           import base64, json, os, re, subprocess
           active_apk = ""
           active_assets = set()
+
+          def collect_assets(txt):
+              for m in re.findall(r"ann_assets/([A-Za-z0-9_.\-]+)", txt or ""):
+                  active_assets.add(m)
+
+          def decode_b64u(s):
+              s = (s or "").strip()
+              if not s:
+                  return ""
+              return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)).decode("utf-8", "ignore")
+
           if os.path.isfile("update.json"):
               try:
                   man = json.load(open("update.json", encoding="utf-8"))
                   active_apk = os.path.basename(str(man.get("apk_url", "")).split("?")[0])
-                  ext_b64 = str(man.get("ext_b64", "")).strip()
-                  if ext_b64:
-                      pad = "=" * (-len(ext_b64) % 4)
-                      ext_txt = base64.urlsafe_b64decode(ext_b64 + pad).decode("utf-8", "ignore")
-                      for m in re.findall(r"ann_assets/([A-Za-z0-9_.\-]+)", ext_txt):
-                          active_assets.add(m)
+                  collect_assets(decode_b64u(man.get("ext_b64", "")))
               except Exception:
                   pass
+          if os.path.isfile("ads.json"):
+              try:
+                  ao = json.load(open("ads.json", encoding="utf-8"))
+                  collect_assets(decode_b64u(ao.get("ads_b64", "")))
+              except Exception:
+                  pass
+          if os.path.isfile("push.json"):
+              try:
+                  po = json.load(open("push.json", encoding="utf-8"))
+                  collect_assets(str(po.get("img_url", "")))
+              except Exception:
+                  pass
+
           if os.path.isdir("releases"):
               apks = [f for f in os.listdir("releases") if f.endswith(".apk")]
               def ver_key(name):
