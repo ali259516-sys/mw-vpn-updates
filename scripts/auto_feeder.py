@@ -329,6 +329,7 @@ SOURCE_QUARANTINE_SEC = 24 * 3600
 # Self-contained Zero-Dependency Java 8+ Real Tunnel Exit-IP + 64KB Speed + CF WAF + 2-Gate Fair AI Verifier
 JAVA_VERIFIER_SRC = r"""
 import java.io.*;
+import java.math.BigInteger;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -1074,6 +1075,480 @@ public final class RealExitVerifier {
         @Override public OutputStream getOutputStream() { return vOut; }
     }
 
+
+    // ---- Pure-Java X25519 + TLS 1.3 REALITY + xtls-rprx-vision Engine ----
+    private static final BigInteger P25519 = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19));
+    private static final BigInteger P25519_M2 = P25519.subtract(BigInteger.valueOf(2));
+    private static final BigInteger A24 = BigInteger.valueOf(121665);
+    private static final byte[] X25519_BASE = new byte[32];
+    static { X25519_BASE[0] = 9; }
+
+    private static byte[] decodeB64Url32(String b64) {
+        if (b64 == null || b64.trim().isEmpty()) return null;
+        try {
+            String s = b64.trim().replace('+', '-').replace('/', '_');
+            int mod = s.length() % 4;
+            if (mod == 2) s += "==";
+            else if (mod == 3) s += "=";
+            else if (mod == 1) return null;
+            byte[] r = Base64.getUrlDecoder().decode(s);
+            return (r != null && r.length == 32) ? r : null;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private static byte[] decodeHexSid(String hex) {
+        byte[] out = new byte[8];
+        if (hex == null || hex.trim().isEmpty()) return out;
+        String clean = hex.trim().toLowerCase(Locale.ROOT);
+        if ((clean.length() & 1) != 0 || clean.length() > 16) return null;
+        int n = clean.length() / 2;
+        for (int i = 0; i < n; i++) {
+            int hi = Character.digit(clean.charAt(i * 2), 16);
+            int lo = Character.digit(clean.charAt(i * 2 + 1), 16);
+            if (hi < 0 || lo < 0) return null;
+            out[i] = (byte) ((hi << 4) | lo);
+        }
+        return out;
+    }
+
+    private static BigInteger decLeModP(byte[] u) {
+        byte[] be = new byte[33];
+        for (int i = 0; i < 32; i++) be[32 - i] = u[i];
+        be[1] &= 0x7F;
+        return new BigInteger(be).mod(P25519);
+    }
+
+    private static byte[] encLe32(BigInteger v) {
+        byte[] be = v.mod(P25519).toByteArray();
+        byte[] out = new byte[32];
+        for (int i = 0, p = be.length - 1; i < 32 && p >= 0; i++, p--) out[i] = be[p];
+        return out;
+    }
+
+    private static byte[] x25519(byte[] scalarIn, byte[] uIn) {
+        byte[] k = Arrays.copyOf(scalarIn, 32);
+        k[0] &= (byte) 248; k[31] &= (byte) 127; k[31] |= (byte) 64;
+        BigInteger x1 = decLeModP(uIn), x2 = BigInteger.ONE, z2 = BigInteger.ZERO, x3 = x1, z3 = BigInteger.ONE;
+        int swap = 0;
+        for (int t = 254; t >= 0; t--) {
+            int kt = (k[t >>> 3] >>> (t & 7)) & 1;
+            swap ^= kt;
+            if (swap != 0) { BigInteger tx = x2; x2 = x3; x3 = tx; BigInteger tz = z2; z2 = z3; z3 = tz; }
+            swap = kt;
+            BigInteger A = x2.add(z2).mod(P25519), AA = A.multiply(A).mod(P25519);
+            BigInteger B = x2.subtract(z2).mod(P25519), BB = B.multiply(B).mod(P25519);
+            BigInteger E = AA.subtract(BB).mod(P25519);
+            BigInteger C = x3.add(z3).mod(P25519), D = x3.subtract(z3).mod(P25519);
+            BigInteger DA = D.multiply(A).mod(P25519), CB = C.multiply(B).mod(P25519);
+            BigInteger x3p = DA.add(CB).mod(P25519); x3 = x3p.multiply(x3p).mod(P25519);
+            BigInteger z3p = DA.subtract(CB).mod(P25519); z3 = x1.multiply(z3p.multiply(z3p).mod(P25519)).mod(P25519);
+            x2 = AA.multiply(BB).mod(P25519);
+            z2 = E.multiply(AA.add(A24.multiply(E).mod(P25519)).mod(P25519)).mod(P25519);
+        }
+        if (swap != 0) { BigInteger tx = x2; x2 = x3; x3 = tx; BigInteger tz = z2; z2 = z3; z3 = tz; }
+        return encLe32(x2.multiply(z2.modPow(P25519_M2, P25519)).mod(P25519));
+    }
+
+    private static byte[] hmacBytes(String alg, byte[] key, byte[] data) throws Exception {
+        Mac m = Mac.getInstance(alg);
+        m.init(new SecretKeySpec(key, alg));
+        return m.doFinal(data);
+    }
+
+    private static byte[] hkdfExtract(String alg, int hLen, byte[] salt, byte[] ikm) throws Exception {
+        byte[] s = (salt == null || salt.length == 0) ? new byte[hLen] : salt;
+        byte[] i = (ikm == null || ikm.length == 0) ? new byte[hLen] : ikm;
+        return hmacBytes(alg, s, i);
+    }
+
+    private static byte[] hkdfExpand(String alg, byte[] prk, byte[] info, int outLen) throws Exception {
+        Mac m = Mac.getInstance(alg);
+        byte[] out = new byte[outLen], t = new byte[0];
+        int pos = 0; byte ctr = 1;
+        while (pos < outLen) {
+            m.init(new SecretKeySpec(prk, alg));
+            if (t.length > 0) m.update(t);
+            if (info != null && info.length > 0) m.update(info);
+            m.update(ctr++);
+            t = m.doFinal();
+            int cp = Math.min(t.length, outLen - pos);
+            System.arraycopy(t, 0, out, pos, cp);
+            pos += cp;
+        }
+        return out;
+    }
+
+    private static byte[] hkdfLabel(String alg, byte[] secret, String label, byte[] ctx, int outLen) throws Exception {
+        byte[] lb = ("tls13 " + label).getBytes(StandardCharsets.US_ASCII);
+        byte[] c = (ctx == null) ? new byte[0] : ctx;
+        ByteArrayOutputStream b = new ByteArrayOutputStream(4 + lb.length + c.length);
+        b.write((outLen >>> 8) & 0xFF); b.write(outLen & 0xFF);
+        b.write(lb.length & 0xFF); b.write(lb);
+        b.write(c.length & 0xFF); b.write(c);
+        return hkdfExpand(alg, secret, b.toByteArray(), outLen);
+    }
+
+    private static byte[] deriveSec(String hAlg, String mAlg, int hLen, byte[] sec, String lbl, byte[] th) throws Exception {
+        byte[] h = (th != null) ? th : MessageDigest.getInstance(hAlg).digest(new byte[0]);
+        return hkdfLabel(mAlg, sec, lbl, h, hLen);
+    }
+
+    private static byte[] tls13Nonce(byte[] iv12, long seq) {
+        byte[] n = Arrays.copyOf(iv12, 12);
+        for (int i = 0; i < 8; i++) n[11 - i] ^= (byte) ((seq >>> (i * 8)) & 0xFF);
+        return n;
+    }
+
+    private static byte[] tls13Aead(Cipher c, int mode, boolean isChaCha, SecretKeySpec k, byte[] n, byte[] aad, byte[] in, int off, int len) throws Exception {
+        if (isChaCha) c.init(mode, k, new IvParameterSpec(n));
+        else c.init(mode, k, new GCMParameterSpec(128, n));
+        c.updateAAD(aad);
+        return c.doFinal(in, off, len);
+    }
+
+    private static void wU16(OutputStream o, int v) throws IOException { o.write((v >>> 8) & 0xFF); o.write(v & 0xFF); }
+
+    private static void wTlsRec(OutputStream o, int ct, int ver, byte[] d, int off, int len) throws IOException {
+        o.write(new byte[]{(byte) ct, (byte) (ver >>> 8), (byte) ver, (byte) (len >>> 8), (byte) len});
+        o.write(d, off, len);
+    }
+
+    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8) throws Exception {
+        byte[] rnd = new byte[32]; RNG.nextBytes(rnd);
+        byte[] sh = x25519(ephPriv, pbk);
+        byte[] prk = hkdfExtract("HmacSHA256", 32, Arrays.copyOfRange(rnd, 0, 20), sh);
+        byte[] authKey = hkdfExpand("HmacSHA256", prk, "REALITY".getBytes(StandardCharsets.US_ASCII), 32);
+
+        ByteArrayOutputStream ex = new ByteArrayOutputStream(256);
+        byte[] sb = sni.getBytes(StandardCharsets.US_ASCII);
+        wU16(ex, 0x0000); wU16(ex, 5 + sb.length); wU16(ex, 3 + sb.length); ex.write(0); wU16(ex, sb.length); ex.write(sb);
+        wU16(ex, 0x000a); wU16(ex, 6); wU16(ex, 4); wU16(ex, 0x001d); wU16(ex, 0x0017);
+        int[] sa = {0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601};
+        wU16(ex, 0x000d); wU16(ex, 2 + sa.length * 2); wU16(ex, sa.length * 2); for (int v : sa) wU16(ex, v);
+        wU16(ex, 0x002b); wU16(ex, 3); ex.write(2); wU16(ex, 0x0304);
+        wU16(ex, 0x0033); wU16(ex, 38); wU16(ex, 36); wU16(ex, 0x001d); wU16(ex, 32); ex.write(ephPub);
+        byte[] exB = ex.toByteArray();
+
+        ByteArrayOutputStream bd = new ByteArrayOutputStream(256 + exB.length);
+        wU16(bd, 0x0303); bd.write(rnd); bd.write(32);
+        int sidOff = bd.size(); bd.write(new byte[32]);
+        if (CHACHA_ALG != null) { wU16(bd, 6); wU16(bd, 0x1301); wU16(bd, 0x1303); wU16(bd, 0x1302); }
+        else { wU16(bd, 4); wU16(bd, 0x1301); wU16(bd, 0x1302); }
+        bd.write(1); bd.write(0); wU16(bd, exB.length); bd.write(exB);
+        byte[] bArr = bd.toByteArray();
+
+        byte[] hs = new byte[4 + bArr.length];
+        hs[0] = 1; hs[1] = (byte) (bArr.length >>> 16); hs[2] = (byte) (bArr.length >>> 8); hs[3] = (byte) bArr.length;
+        System.arraycopy(bArr, 0, hs, 4, bArr.length);
+
+        byte[] pl = new byte[16]; pl[0] = 1; pl[1] = 8;
+        long sec = System.currentTimeMillis() / 1000L;
+        pl[4] = (byte) (sec >>> 24); pl[5] = (byte) (sec >>> 16); pl[6] = (byte) (sec >>> 8); pl[7] = (byte) sec;
+        if (sid8 != null) System.arraycopy(sid8, 0, pl, 8, Math.min(8, sid8.length));
+        Cipher gcm = Cipher.getInstance("AES/GCM/NoPadding");
+        gcm.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(authKey, "AES"), new GCMParameterSpec(128, Arrays.copyOfRange(rnd, 20, 32)));
+        gcm.updateAAD(hs);
+        byte[] encSid = gcm.doFinal(pl);
+        System.arraycopy(encSid, 0, hs, 4 + sidOff, 32);
+        return hs;
+    }
+
+    private static Socket wrapRealityTls13(Socket raw, String sni, String pbkStr, String sidStr, int timeoutMs) throws Exception {
+        byte[] pbk = decodeB64Url32(pbkStr), sid = decodeHexSid(sidStr);
+        if (pbk == null || sid == null) return null;
+        raw.setSoTimeout(timeoutMs);
+        byte[] ephPriv = new byte[32]; RNG.nextBytes(ephPriv);
+        byte[] ephPub = x25519(ephPriv, X25519_BASE);
+        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid);
+
+        OutputStream rOut = raw.getOutputStream();
+        DataInputStream rIn = new DataInputStream(new BufferedInputStream(raw.getInputStream(), 16384));
+        wTlsRec(rOut, 22, 0x0301, chHs, 0, chHs.length);
+        rOut.flush();
+
+        // Read ServerHello
+        ByteArrayOutputStream shAcc = new ByteArrayOutputStream(256);
+        byte[] shHs = null; int need = -1;
+        for (int tries = 0; tries < 8 && shHs == null; tries++) {
+            int rt = rIn.readUnsignedByte(); rIn.readUnsignedShort(); int rl = rIn.readUnsignedShort();
+            if (rl <= 0 || rl > 16384) return null;
+            byte[] rb = new byte[rl]; rIn.readFully(rb);
+            if (rt == 21) return null;
+            if (rt != 22) continue;
+            shAcc.write(rb);
+            byte[] cur = shAcc.toByteArray();
+            if (cur.length >= 4 && need < 0) {
+                if ((cur[0] & 0xFF) != 2) return null;
+                need = 4 + (((cur[1] & 0xFF) << 16) | ((cur[2] & 0xFF) << 8) | (cur[3] & 0xFF));
+            }
+            if (need > 0 && cur.length >= need) shHs = Arrays.copyOf(cur, need);
+        }
+        if (shHs == null || shHs.length < 44) return null;
+
+        int pos = 38; int sidL = shHs[pos++] & 0xFF; pos += sidL;
+        if (pos + 5 > shHs.length) return null;
+        int cs = ((shHs[pos] & 0xFF) << 8) | (shHs[pos + 1] & 0xFF); pos += 3;
+        int extLen = ((shHs[pos] & 0xFF) << 8) | (shHs[pos + 1] & 0xFF); pos += 2;
+        int extEnd = Math.min(shHs.length, pos + extLen);
+        byte[] srvPub = null; boolean tls13Ok = false;
+        while (pos + 4 <= extEnd) {
+            int et = ((shHs[pos] & 0xFF) << 8) | (shHs[pos + 1] & 0xFF);
+            int el = ((shHs[pos + 2] & 0xFF) << 8) | (shHs[pos + 3] & 0xFF); pos += 4;
+            if (pos + el > extEnd) break;
+            if (et == 0x002b && el == 2 && (((shHs[pos] & 0xFF) << 8) | (shHs[pos + 1] & 0xFF)) == 0x0304) tls13Ok = true;
+            else if (et == 0x0033 && el >= 36 && (((shHs[pos] & 0xFF) << 8) | (shHs[pos + 1] & 0xFF)) == 0x001d
+                    && (((shHs[pos + 2] & 0xFF) << 8) | (shHs[pos + 3] & 0xFF)) == 32) {
+                srvPub = Arrays.copyOfRange(shHs, pos + 4, pos + 36);
+            }
+            pos += el;
+        }
+        if (!tls13Ok || srvPub == null) return null;
+        boolean is384 = (cs == 0x1302), isCC = (cs == 0x1303);
+        if (cs != 0x1301 && !is384 && !(isCC && CHACHA_ALG != null)) return null;
+        String hAlg = is384 ? "SHA-384" : "SHA-256", mAlg = is384 ? "HmacSHA384" : "HmacSHA256";
+        int hLen = is384 ? 48 : 32, kLen = (cs == 0x1301) ? 16 : 32;
+
+        byte[] sharedTls = x25519(ephPriv, srvPub);
+        MessageDigest tr = MessageDigest.getInstance(hAlg); tr.update(chHs); tr.update(shHs);
+        byte[] chShH = ((MessageDigest) tr.clone()).digest();
+        byte[] early = hkdfExtract(mAlg, hLen, null, null);
+        byte[] hsSec = hkdfExtract(mAlg, hLen, deriveSec(hAlg, mAlg, hLen, early, "derived", null), sharedTls);
+        byte[] cHsT = deriveSec(hAlg, mAlg, hLen, hsSec, "c hs traffic", chShH);
+        byte[] sHsT = deriveSec(hAlg, mAlg, hLen, hsSec, "s hs traffic", chShH);
+        byte[] sHsK = hkdfLabel(mAlg, sHsT, "key", null, kLen), sHsIv = hkdfLabel(mAlg, sHsT, "iv", null, 12);
+        byte[] cHsK = hkdfLabel(mAlg, cHsT, "key", null, kLen), cHsIv = hkdfLabel(mAlg, cHsT, "iv", null, 12);
+
+        Cipher decC = Cipher.getInstance(isCC ? CHACHA_ALG : "AES/GCM/NoPadding");
+        SecretKeySpec sHsKS = new SecretKeySpec(sHsK, isCC ? "ChaCha20" : "AES");
+        long sHsSeq = 0L;
+        ByteArrayOutputStream hsBuf = new ByteArrayOutputStream(4096);
+        boolean gotFin = false;
+        for (int recs = 0; !gotFin && recs < 32; recs++) {
+            int rt = rIn.readUnsignedByte(), rv = rIn.readUnsignedShort(), rl = rIn.readUnsignedShort();
+            if (rl <= 0 || rl > 18432) return null;
+            byte[] rb = new byte[rl]; rIn.readFully(rb);
+            if (rt == 20) continue;
+            if (rt != 23) return null;
+            byte[] aad = {(byte) rt, (byte) (rv >>> 8), (byte) rv, (byte) (rl >>> 8), (byte) rl};
+            byte[] pt = tls13Aead(decC, Cipher.DECRYPT_MODE, isCC, sHsKS, tls13Nonce(sHsIv, sHsSeq++), aad, rb, 0, rl);
+            int end = pt.length - 1; while (end >= 0 && pt[end] == 0) end--;
+            if (end < 0) return null;
+            int it = pt[end] & 0xFF;
+            if (it == 21) return null;
+            if (it == 22) {
+                hsBuf.write(pt, 0, end);
+                byte[] acc = hsBuf.toByteArray(); int p = 0;
+                while (p + 4 <= acc.length) {
+                    int mt = acc[p] & 0xFF;
+                    int ml = ((acc[p + 1] & 0xFF) << 16) | ((acc[p + 2] & 0xFF) << 8) | (acc[p + 3] & 0xFF);
+                    if (p + 4 + ml > acc.length) break;
+                    if (mt == 20) {
+                        byte[] bfH = ((MessageDigest) tr.clone()).digest();
+                        byte[] expV = hmacBytes(mAlg, hkdfLabel(mAlg, sHsT, "finished", null, hLen), bfH);
+                        if (!MessageDigest.isEqual(expV, Arrays.copyOfRange(acc, p + 4, p + 4 + ml))) return null;
+                        tr.update(acc, p, 4 + ml); gotFin = true; p += 4 + ml; break;
+                    }
+                    tr.update(acc, p, 4 + ml); p += 4 + ml;
+                }
+                hsBuf.reset(); if (p < acc.length) hsBuf.write(acc, p, acc.length - p);
+            }
+        }
+        if (!gotFin) return null;
+
+        byte[] sfH = ((MessageDigest) tr.clone()).digest();
+        byte[] mSec = hkdfExtract(mAlg, hLen, deriveSec(hAlg, mAlg, hLen, hsSec, "derived", null), null);
+        byte[] cApT = deriveSec(hAlg, mAlg, hLen, mSec, "c ap traffic", sfH);
+        byte[] sApT = deriveSec(hAlg, mAlg, hLen, mSec, "s ap traffic", sfH);
+
+        byte[] cFinV = hmacBytes(mAlg, hkdfLabel(mAlg, cHsT, "finished", null, hLen), sfH);
+        byte[] cFinInner = new byte[4 + cFinV.length + 1];
+        cFinInner[0] = 20; cFinInner[2] = (byte) (cFinV.length >>> 8); cFinInner[3] = (byte) cFinV.length;
+        System.arraycopy(cFinV, 0, cFinInner, 4, cFinV.length); cFinInner[cFinInner.length - 1] = 22;
+        int eLen = cFinInner.length + 16;
+        byte[] cAad = {23, 0x03, 0x03, (byte) (eLen >>> 8), (byte) eLen};
+        Cipher encC = Cipher.getInstance(isCC ? CHACHA_ALG : "AES/GCM/NoPadding");
+        byte[] cFinEnc = tls13Aead(encC, Cipher.ENCRYPT_MODE, isCC, new SecretKeySpec(cHsK, isCC ? "ChaCha20" : "AES"),
+                tls13Nonce(cHsIv, 0L), cAad, cFinInner, 0, cFinInner.length);
+        rOut.write(new byte[]{20, 0x03, 0x03, 0x00, 0x01, 0x01});
+        wTlsRec(rOut, 23, 0x0303, cFinEnc, 0, cFinEnc.length);
+        rOut.flush();
+
+        return new Tls13Socket(raw, rIn, rOut, isCC,
+                hkdfLabel(mAlg, cApT, "key", null, kLen), hkdfLabel(mAlg, cApT, "iv", null, 12),
+                hkdfLabel(mAlg, sApT, "key", null, kLen), hkdfLabel(mAlg, sApT, "iv", null, 12));
+    }
+
+    private static final class Tls13Socket extends BaseWrapSocket {
+        private final DataInputStream rawIn; private final OutputStream rawOut;
+        private final boolean isCC; private final byte[] txIv, rxIv;
+        private final SecretKeySpec txK, rxK; private final Cipher txC, rxC;
+        private final Object txLk = new Object(), rxLk = new Object();
+        private long txSeq = 0L, rxSeq = 0L; private volatile boolean closed = false;
+        private final InputStream in; private final OutputStream out;
+
+        Tls13Socket(Socket base, DataInputStream rawIn, OutputStream rawOut, boolean isCC,
+                    byte[] cK, byte[] cIv, byte[] sK, byte[] sIv) throws Exception {
+            super(base); this.rawIn = rawIn; this.rawOut = rawOut; this.isCC = isCC;
+            this.txIv = cIv; this.rxIv = sIv;
+            this.txK = new SecretKeySpec(cK, isCC ? "ChaCha20" : "AES");
+            this.rxK = new SecretKeySpec(sK, isCC ? "ChaCha20" : "AES");
+            this.txC = Cipher.getInstance(isCC ? CHACHA_ALG : "AES/GCM/NoPadding");
+            this.rxC = Cipher.getInstance(isCC ? CHACHA_ALG : "AES/GCM/NoPadding");
+
+            this.out = new OutputStream() {
+                private final byte[] ib = new byte[16385];
+                @Override public void write(int b) throws IOException { write(new byte[]{(byte) b}, 0, 1); }
+                @Override public void write(byte[] b, int off, int len) throws IOException {
+                    if (len <= 0) return;
+                    synchronized (txLk) {
+                        if (closed) throw new IOException("closed");
+                        for (int p = off, end = off + len; p < end; ) {
+                            int ch = Math.min(16384, end - p);
+                            System.arraycopy(b, p, ib, 0, ch); ib[ch] = 23;
+                            int cl = ch + 17;
+                            byte[] aad = {23, 0x03, 0x03, (byte) (cl >>> 8), (byte) cl};
+                            try {
+                                byte[] enc = tls13Aead(txC, Cipher.ENCRYPT_MODE, isCC, txK, tls13Nonce(txIv, txSeq++), aad, ib, 0, ch + 1);
+                                wTlsRec(rawOut, 23, 0x0303, enc, 0, enc.length);
+                            } catch (Exception e) { throw new IOException(e); }
+                            p += ch;
+                        }
+                    }
+                }
+                @Override public void flush() throws IOException { synchronized (txLk) { if (!closed) rawOut.flush(); } }
+                @Override public void close() throws IOException { Tls13Socket.this.close(); }
+            };
+
+            this.in = new InputStream() {
+                private byte[] buf = null; private int pos = 0, len = 0;
+                @Override public int read() throws IOException { byte[] o = new byte[1]; int r = read(o, 0, 1); return r == -1 ? -1 : (o[0] & 0xFF); }
+                @Override public int read(byte[] b, int off, int l) throws IOException {
+                    if (l <= 0) return 0;
+                    synchronized (rxLk) {
+                        while (pos >= len) { if (closed || !nextRec()) return -1; }
+                        int cp = Math.min(len - pos, l); System.arraycopy(buf, pos, b, off, cp); pos += cp; return cp;
+                    }
+                }
+                private boolean nextRec() throws IOException {
+                    while (!closed) {
+                        int rt; try { rt = rawIn.readUnsignedByte(); } catch (EOFException e) { closed = true; return false; }
+                        int rv = rawIn.readUnsignedShort(), rl = rawIn.readUnsignedShort();
+                        if (rl <= 0 || rl > 18432) throw new IOException("bad tls13 len");
+                        byte[] rb = new byte[rl]; rawIn.readFully(rb);
+                        if (rt == 20) continue;
+                        if (rt == 21) { closed = true; return false; }
+                        if (rt != 23) continue;
+                        byte[] aad = {(byte) rt, (byte) (rv >>> 8), (byte) rv, (byte) (rl >>> 8), (byte) rl};
+                        byte[] pt;
+                        try { pt = tls13Aead(rxC, Cipher.DECRYPT_MODE, isCC, rxK, tls13Nonce(rxIv, rxSeq++), aad, rb, 0, rl); }
+                        catch (Exception e) { throw new IOException(e); }
+                        int end = pt.length - 1; while (end >= 0 && pt[end] == 0) end--;
+                        if (end < 0) continue;
+                        int it = pt[end] & 0xFF;
+                        if (it == 21) { closed = true; return false; }
+                        if (it == 22) continue;
+                        if (it == 23 && end > 0) { buf = pt; pos = 0; len = end; return true; }
+                    }
+                    return false;
+                }
+                @Override public void close() throws IOException { Tls13Socket.this.close(); }
+            };
+        }
+        @Override public InputStream getInputStream() { return in; }
+        @Override public OutputStream getOutputStream() { return out; }
+        @Override public void close() throws IOException { closed = true; super.close(); }
+    }
+
+    private static final class VisionSocket extends BaseWrapSocket {
+        private final byte[] uuid, hdr; private final InputStream rawIn; private final OutputStream rawOut;
+        private final Object txLk = new Object(); private volatile boolean hdrSent = false;
+        private boolean txDirect = false; private int txPads = 0;
+        private final InputStream in; private final OutputStream out;
+
+        VisionSocket(Socket base, byte[] u, byte[] hdr) throws IOException {
+            super(base); this.uuid = Arrays.copyOf(u, 16); this.hdr = hdr;
+            this.rawIn = new BufferedInputStream(base.getInputStream(), 16384);
+            this.rawOut = base.getOutputStream();
+
+            this.out = new OutputStream() {
+                @Override public void write(int b) throws IOException { write(new byte[]{(byte) b}, 0, 1); }
+                @Override public void write(byte[] b, int off, int len) throws IOException {
+                    if (len <= 0) return;
+                    synchronized (txLk) {
+                        if (txDirect) { rawOut.write(b, off, len); return; }
+                        boolean first = !hdrSent; hdrSent = true;
+                        for (int p = off, end = off + len; p < end; ) {
+                            int ch = Math.min(8192, end - p);
+                            boolean sw = (txPads >= 2) || (ch >= 6 && (b[p] & 0xFF) == 23 && (b[p + 1] & 0xFF) == 3);
+                            int cmd = sw ? 2 : 0, pl = sw ? 0 : (16 + RNG.nextInt(64));
+                            ByteArrayOutputStream fr = new ByteArrayOutputStream(hdr.length + 32 + ch + pl);
+                            if (first) { fr.write(hdr); fr.write(uuid); first = false; }
+                            fr.write(cmd); fr.write(ch >>> 8); fr.write(ch); fr.write(pl >>> 8); fr.write(pl);
+                            fr.write(b, p, ch);
+                            if (pl > 0) { byte[] pd = new byte[pl]; RNG.nextBytes(pd); fr.write(pd); }
+                            rawOut.write(fr.toByteArray()); txPads++; p += ch;
+                            if (sw) { txDirect = true; if (p < end) rawOut.write(b, p, end - p); break; }
+                        }
+                    }
+                }
+                @Override public void flush() throws IOException { synchronized (txLk) { rawOut.flush(); } }
+                @Override public void close() throws IOException { VisionSocket.this.close(); }
+            };
+
+            this.in = new InputStream() {
+                private boolean stripped = false, rxDirect = false, rxEndBlock = false, uuidChk = false;
+                private int remC = 0, remP = 0;
+                private void skipN(int n) throws IOException {
+                    byte[] tmp = new byte[Math.min(512, Math.max(1, n))];
+                    for (int left = n; left > 0; ) {
+                        int r = rawIn.read(tmp, 0, Math.min(tmp.length, left));
+                        if (r <= 0) throw new EOFException();
+                        left -= r;
+                    }
+                }
+                @Override public int read() throws IOException { byte[] o = new byte[1]; int r = read(o, 0, 1); return r == -1 ? -1 : (o[0] & 0xFF); }
+                @Override public int read(byte[] b, int off, int len) throws IOException {
+                    if (len <= 0) return 0;
+                    if (!stripped) {
+                        if (!hdrSent) { synchronized (txLk) { if (!hdrSent) { hdrSent = true; rawOut.write(hdr); rawOut.flush(); } } }
+                        int v = rawIn.read(); if (v != 0) return -1;
+                        int al = rawIn.read(); if (al < 0) return -1;
+                        for (int i = 0; i < al; i++) if (rawIn.read() < 0) return -1;
+                        stripped = true;
+                    }
+                    if (rxDirect && remC <= 0 && remP <= 0) return rawIn.read(b, off, len);
+                    while (remC <= 0) {
+                        if (remP > 0) { try { skipN(remP); } catch (EOFException e) { return -1; } remP = 0; }
+                        if (rxEndBlock) { rxDirect = true; return rawIn.read(b, off, len); }
+                        if (!uuidChk) {
+                            uuidChk = true; rawIn.mark(24);
+                            byte[] pr = new byte[16]; int g = 0;
+                            while (g < 16) { int r = rawIn.read(pr, g, 16 - g); if (r <= 0) break; g += r; }
+                            if (g != 16 || !Arrays.equals(pr, uuid)) { rawIn.reset(); rxDirect = true; return rawIn.read(b, off, len); }
+                        }
+                        byte[] h5 = new byte[5]; int g = 0;
+                        while (g < 5) { int r = rawIn.read(h5, g, 5 - g); if (r <= 0) return -1; g += r; }
+                        int cmd = h5[0] & 0xFF;
+                        remC = ((h5[1] & 0xFF) << 8) | (h5[2] & 0xFF);
+                        remP = ((h5[3] & 0xFF) << 8) | (h5[4] & 0xFF);
+                        if (cmd == 1 || cmd == 2) rxEndBlock = true;
+                    }
+                    int r = rawIn.read(b, off, Math.min(len, remC));
+                    if (r <= 0) return -1;
+                    remC -= r;
+                    if (remC == 0) {
+                        if (remP > 0) { try { skipN(remP); } catch (EOFException ignored) {} remP = 0; }
+                        if (rxEndBlock) rxDirect = true;
+                    }
+                    return r;
+                }
+                @Override public void close() throws IOException { VisionSocket.this.close(); }
+            };
+        }
+        @Override public InputStream getInputStream() { return in; }
+        @Override public OutputStream getOutputStream() { return out; }
+    }
+
     private static Socket openProxyChannel(String proto, String ip, int port, String auth,
                                            String sni, String wsHost, String wsPath, String net,
                                            String destHost, int destPort, int[] rttOut, boolean isNear) throws Exception {
@@ -1087,8 +1562,11 @@ public final class RealExitVerifier {
             rttOut[0] = (int) Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
             raw.setSoTimeout(rTo);
 
+            boolean isReality = "VLESS-REALITY".equals(proto) || "VLESS-REALITY-VISION".equals(proto);
             boolean outerTls = "TROJAN-TLS".equals(proto) || "VLESS-TLS".equals(proto) || "VMESS-TLS".equals(proto);
-            Socket carrier = outerTls ? wrapStrictTls(raw, sni, port, rTo) : raw;
+            Socket carrier = isReality ? wrapRealityTls13(raw, sni, wsHost, wsPath, rTo)
+                    : (outerTls ? wrapStrictTls(raw, sni, port, rTo) : raw);
+            if (carrier == null) { raw.close(); return null; }
 
             if ("ws".equals(net)) {
                 String path = (wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath);
@@ -1136,15 +1614,24 @@ public final class RealExitVerifier {
                 h.write('\r'); h.write('\n'); h.write(1); h.write(addr); h.write('\r'); h.write('\n');
                 return new DeferredSocket(carrier, h.toByteArray(), false);
             }
-            if ("VLESS-TLS".equals(proto)) {
+            if ("VLESS-TLS".equals(proto) || isReality) {
                 byte[] u = parseUuid(auth);
                 if (u == null) { carrier.close(); return null; }
+                boolean useVision = "VLESS-REALITY-VISION".equals(proto);
                 byte[] hb = destHost.getBytes(StandardCharsets.US_ASCII);
-                ByteArrayOutputStream h = new ByteArrayOutputStream(64);
-                h.write(0); h.write(u); h.write(0); h.write(1);
+                ByteArrayOutputStream h = new ByteArrayOutputStream(96);
+                h.write(0); h.write(u);
+                if (useVision) {
+                    byte[] fb = "xtls-rprx-vision".getBytes(StandardCharsets.US_ASCII);
+                    h.write((2 + fb.length) & 0xFF); h.write(0x0A); h.write(fb.length & 0xFF); h.write(fb);
+                } else {
+                    h.write(0);
+                }
+                h.write(1);
                 h.write((destPort >> 8) & 0xFF); h.write(destPort & 0xFF);
                 h.write(2); h.write(hb.length & 0xFF); h.write(hb);
-                return new DeferredSocket(carrier, h.toByteArray(), true);
+                return useVision ? new VisionSocket(carrier, u, h.toByteArray())
+                        : new DeferredSocket(carrier, h.toByteArray(), true);
             }
             if (proto.startsWith("VMESS-")) {
                 byte[] u = parseUuid(auth);
@@ -1794,11 +2281,39 @@ def parse_compatible_node(line: str):
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
             qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
-            if qs.get("security", "").lower().strip() != "tls":
-                return None
-            if "vision" in qs.get("flow", "").lower():
-                return None
+            sec = qs.get("security", "").lower().strip()
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
+            flow = qs.get("flow", "").lower().strip()
+
+            if sec == "reality":
+                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
+                    return None
+                pbk = sanitize_token(qs.get("pbk", ""))
+                sid = sanitize_token(qs.get("sid", ""))
+                sni = sanitize_token(qs.get("sni", ""))
+                if not pbk or not sni or IPV4_RE.match(sni):
+                    return None
+                try:
+                    pbk_pad = pbk.replace("+", "-").replace("/", "_")
+                    pbk_pad += "=" * (-len(pbk_pad) % 4)
+                    if len(base64.urlsafe_b64decode(pbk_pad)) != 32:
+                        return None
+                except Exception:
+                    return None
+                if sid and (len(sid) > 16 or (len(sid) & 1) != 0 or not re.fullmatch(r"[0-9a-fA-F]+", sid)):
+                    return None
+                j_proto = "VLESS-REALITY-VISION" if "vision" in flow else "VLESS-REALITY"
+                return {
+                    "proto": "VLESS-REALITY", "j_proto": j_proto, "host": host, "port": port,
+                    "auth": uuid, "outer_tls": True, "transport": "tcp",
+                    "sni": sni, "ws_host": pbk, "ws_path": sid, "uri": line,
+                    "direct": True,
+                }
+
+            if sec != "tls":
+                return None
+            if "vision" in flow:
+                return None
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
@@ -2077,7 +2592,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     raw_url_re = re.compile(r"https://(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net/gh)/[A-Za-z0-9_.\-/@%+]+")
     skip_kw = (
         ".yaml", ".yml", ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz",
-        "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic", "reality",
+        "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic",
         "/ssr", "ssr.txt", "archive", "broken", "dead", "readme", "license", "vip_clean.txt", "route_pool",
     )
 
@@ -2408,6 +2923,8 @@ def run_self_test() -> int:
     assert rewrite_clean_uri_tag("ss://abc@1.2.3.4:443#old", "AE", 88, True, True).endswith("#MW-AE-88ms|AI|CF")
     sample = parse_compatible_node("ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@1.1.1.1:443#AE")
     assert sample is not None and sample["j_proto"] == "SS-AES256"
+    r_sample = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=a1b2&sni=www.microsoft.com&flow=xtls-rprx-vision#DE")
+    assert r_sample is not None and r_sample["j_proto"] == "VLESS-REALITY-VISION"
 
     tmp_dir = tempfile.mkdtemp(prefix="mw_selftest_v6_")
     try:
@@ -2565,7 +3082,7 @@ def main() -> int:
     candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v7.1 Global Meta-Crawler verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v7.2 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -2700,7 +3217,7 @@ def main() -> int:
         else:
             _cnt_cloud += 1
 
-    proto_priority = {"SS-AEAD": 0, "TROJAN-TLS": 1, "VMESS-AEAD": 2, "VLESS-TLS": 3, "VMESS-TLS": 3}
+    proto_priority = {"VLESS-REALITY": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
         # Composite score: CF-Clean -> ISP/Non-Abuse ASN -> Source Rarity -> Direct VPS -> Speed -> Streak -> RTT
@@ -2757,11 +3274,14 @@ def main() -> int:
     cc_counts = {}
     ai_published = 0
     cf_published = 0
+    reality_published = 0
 
     def try_add(n, max_per_host, max_per_subnet):
-        nonlocal ai_published, cf_published
+        nonlocal ai_published, cf_published, reality_published
         nid = id(n)
         if nid in added_ids or len(final_nodes) >= MAX_FINAL_NODES:
+            return False
+        if n.get("proto") == "VLESS-REALITY" and reality_published >= 180:
             return False
         hk = n["host"].lower()
         if host_counts.get(hk, 0) >= max_per_host:
@@ -2777,6 +3297,8 @@ def main() -> int:
             ai_published += 1
         if n.get("cf_ok"):
             cf_published += 1
+        if n.get("proto") == "VLESS-REALITY":
+            reality_published += 1
         proto_counts[n["proto"]] = proto_counts.get(n["proto"], 0) + 1
         cc = n.get("real_cc", "UN")
         cc_counts[cc] = cc_counts.get(cc, 0) + 1
@@ -2964,7 +3486,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.1 Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.2 Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -2988,7 +3510,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.1",
+        "version": "7.2",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
