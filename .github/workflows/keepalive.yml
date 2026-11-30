@@ -15,19 +15,26 @@ concurrency:
 jobs:
   keepalive:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Refresh Keepalive & Prune Old Releases
+      - name: Refresh Keepalive, Prune Old Releases & Orphaned Ad Assets
         run: |
           date -u '+%Y-%m-%d %H:%M UTC' > .github/.keepalive
           python3 - << 'PY_HYGIENE'
-          import json, os, re, subprocess
+          import base64, json, os, re, subprocess
           active_apk = ""
+          active_assets = set()
           if os.path.isfile("update.json"):
               try:
                   man = json.load(open("update.json", encoding="utf-8"))
                   active_apk = os.path.basename(str(man.get("apk_url", "")).split("?")[0])
+                  ext_b64 = str(man.get("ext_b64", "")).strip()
+                  if ext_b64:
+                      pad = "=" * (-len(ext_b64) % 4)
+                      ext_txt = base64.urlsafe_b64decode(ext_b64 + pad).decode("utf-8", "ignore")
+                      for m in re.findall(r"ann_assets/([A-Za-z0-9_.\-]+)", ext_txt):
+                          active_assets.add(m)
               except Exception:
                   pass
           if os.path.isdir("releases"):
@@ -43,9 +50,22 @@ jobs:
                   if fn not in keep:
                       subprocess.run(["git", "rm", "-f", os.path.join("releases", fn)], check=False)
                       print(f"[HYGIENE] Pruned old release: {fn}")
+          if os.path.isdir("ann_assets"):
+              imgs = sorted(
+                  [f for f in os.listdir("ann_assets") if os.path.isfile(os.path.join("ann_assets", f))],
+                  reverse=True,
+              )
+              keep_imgs = set(imgs[:5]) | active_assets
+              for fn in imgs:
+                  if fn not in keep_imgs:
+                      subprocess.run(["git", "rm", "-f", os.path.join("ann_assets", fn)], check=False)
+                      print(f"[HYGIENE] Pruned orphaned ad asset: {fn}")
           PY_HYGIENE
           git config user.name "mw-vpn-keepalive"
           git config user.email "actions@users.noreply.github.com"
           git add .github/.keepalive
-          git diff --cached --quiet || git commit -m "Keepalive & Release Hygiene ($(date -u '+%Y-%m-%d'))"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Keepalive & Multi-Year Hygiene ($(date -u '+%Y-%m-%d'))"
+            git pull --rebase origin main || true
+            git push
+          fi
