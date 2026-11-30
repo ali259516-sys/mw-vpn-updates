@@ -15,32 +15,70 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-TARGETS = ["PL", "IN", "CA", "JP", "KR", "BR", "CL", "AR", "CO", "ZA", "EG", "MA", "KE", "NG"]
+TARGETS = [
+    # Priority Canada
+    "CA",
+    # Asia (10 countries)
+    "SG", "JP", "KR", "HK", "TW", "IN", "AE", "MY", "ID", "TH",
+    # Africa (6 countries)
+    "ZA", "EG", "MA", "KE", "NG", "TN",
+    # South America & LATAM (6 countries)
+    "BR", "CL", "AR", "CO", "PE", "MX",
+    # Global Clean & Fast Reserves (7 countries)
+    "PL", "AU", "US", "GB", "CH", "NL", "DE",
+]
 TARGET_SET = set(TARGETS)
-RARE_TARGETS = {"PL", "IN", "BR", "CL", "AR", "CO", "ZA", "EG", "MA", "KE", "NG"}
+RARE_TARGETS = {
+    "PL", "IN", "AE", "MY", "ID", "TH",
+    "ZA", "EG", "MA", "KE", "NG", "TN",
+    "BR", "CL", "AR", "CO", "PE", "MX",
+    "AU",
+}
 COUNTRY_NAMES = {
-    "PL": "Poland", "IN": "India", "CA": "Canada",
-    "JP": "Japan", "KR": "South Korea",
-    "BR": "Brazil", "CL": "Chile", "AR": "Argentina", "CO": "Colombia",
-    "ZA": "South Africa", "EG": "Egypt", "MA": "Morocco", "KE": "Kenya", "NG": "Nigeria",
+    "CA": "Canada",
+    "SG": "Singapore", "JP": "Japan", "KR": "South Korea", "HK": "Hong Kong", "TW": "Taiwan",
+    "IN": "India", "AE": "UAE", "MY": "Malaysia", "ID": "Indonesia", "TH": "Thailand",
+    "ZA": "South Africa", "EG": "Egypt", "MA": "Morocco", "KE": "Kenya", "NG": "Nigeria", "TN": "Tunisia",
+    "BR": "Brazil", "CL": "Chile", "AR": "Argentina", "CO": "Colombia", "PE": "Peru", "MX": "Mexico",
+    "PL": "Poland", "AU": "Australia", "US": "United States", "GB": "United Kingdom",
+    "CH": "Switzerland", "NL": "Netherlands", "DE": "Germany",
 }
 COUNTRY_HINTS = {
-    "PL": ("poland", "warsaw", "krakow", "gdansk", "wroclaw", "poznan", "🇵🇱", "波兰", "польш", "بولندا"),
-    "IN": ("india", "mumbai", "bangalore", "bengaluru", "chennai", "delhi", "hyderabad", "pune", "kolkata", "🇮🇳", "印度", "инди", "الهند"),
     "CA": ("canada", "montreal", "toronto", "vancouver", "quebec", "ottawa", "calgary", "🇨🇦", "加拿大", "канад", "كندا"),
+    "SG": ("singapore", "🇸🇬", "新加坡", "сингапур", "سنغافورة"),
     "JP": ("japan", "tokyo", "osaka", "saitama", "nagoya", "fukuoka", "sapporo", "🇯🇵", "日本", "япон", "اليابان"),
     "KR": ("korea", "seoul", "busan", "incheon", "chuncheon", "daegu", "🇰🇷", "韩国", "南韩", "коре", "كوريا"),
-    "BR": ("brazil", "brasil", "paulo", "rio de janeiro", "fortaleza", "curitiba", "vinhedo", "🇧🇷", "巴西", "бразил", "البرازيل"),
-    "CL": ("chile", "santiago", "valparaiso", "🇨🇱", "智利", "чили", "تشيلي"),
-    "AR": ("argentina", "buenos aires", "cordoba", "mendoza", "🇦🇷", "阿根廷", "аргентин", "الأرجنتين"),
-    "CO": ("colombia", "bogota", "medellin", "cali", "barranquilla", "🇨🇴", "哥伦比亚", "колумб", "كولومبيا"),
+    "HK": ("hong kong", "hongkong", "🇭🇰", "香港", "гонконг", "هونغ كونغ"),
+    "TW": ("taiwan", "taipei", "kaohsiung", "🇹🇼", "台湾", "тайван", "تايوان"),
+    "IN": ("india", "mumbai", "bangalore", "bengaluru", "chennai", "delhi", "hyderabad", "pune", "kolkata", "🇮🇳", "印度", "инди", "الهند"),
+    "AE": ("emirates", "dubai", "abudhabi", "abu dhabi", "sharjah", "🇦🇪", "阿联酋", "迪拜", "дубай", "الإمارات", "دبي"),
+    "MY": ("malaysia", "kuala lumpur", "penang", "johor", "🇲🇾", "马来西亚", "малайз", "ماليزيا"),
+    "ID": ("indonesia", "jakarta", "surabaya", "bandung", "batam", "🇮🇩", "印度尼西亚", "印尼", "индонез", "إندونيسيا"),
+    "TH": ("thailand", "bangkok", "chiang mai", "🇹🇭", "泰国", "таиланд", "تايلاند"),
     "ZA": ("south africa", "johannesburg", "cape town", "durban", "pretoria", "🇿🇦", "南非", "юар", "جنوب أفريقيا"),
     "EG": ("egypt", "cairo", "alexandria", "giza", "🇪🇬", "埃及", "егип", "مصر"),
     "MA": ("morocco", "casablanca", "rabat", "marrakech", "tangier", "🇲🇦", "摩洛哥", "марокк", "المغرب"),
     "KE": ("kenya", "nairobi", "mombasa", "🇰🇪", "肯尼亚", "кени", "كينيا"),
     "NG": ("nigeria", "lagos", "abuja", "🇳🇬", "尼日利亚", "нигер", "نيجيريا"),
+    "TN": ("tunisia", "tunis", "sfax", "🇹🇳", "突尼斯", "тунис", "تونس"),
+    "BR": ("brazil", "brasil", "paulo", "rio de janeiro", "fortaleza", "curitiba", "vinhedo", "🇧🇷", "巴西", "бразил", "البرازيل"),
+    "CL": ("chile", "santiago", "valparaiso", "🇨🇱", "智利", "чили", "تشيلي"),
+    "AR": ("argentina", "buenos aires", "cordoba", "mendoza", "🇦🇷", "阿根廷", "аргентин", "الأرجنتين"),
+    "CO": ("colombia", "bogota", "medellin", "cali", "barranquilla", "🇨🇴", "哥伦比亚", "колумб", "كولومبيا"),
+    "PE": ("peru", "lima", "arequipa", "🇵🇪", "秘鲁", "перу", "بيرو"),
+    "MX": ("mexico", "guadalajara", "monterrey", "queretaro", "🇲🇽", "墨西哥", "мексик", "المكسيك"),
+    "PL": ("poland", "warsaw", "krakow", "gdansk", "wroclaw", "poznan", "🇵🇱", "波兰", "польш", "بولندا"),
+    "AU": ("australia", "sydney", "melbourne", "brisbane", "perth", "🇦🇺", "澳大利亚", "澳洲", "австрал", "أستراليا"),
+    "US": ("united states", "america", "new york", "los angeles", "dallas", "chicago", "seattle", "miami", "silicon", "ashburn", "🇺🇸", "美国", "сша", "أمريكا"),
+    "GB": ("united kingdom", "britain", "london", "manchester", "england", "🇬🇧", "英国", "великобрит", "بريطانيا"),
+    "CH": ("switzerland", "zurich", "geneva", "basel", "🇨🇭", "瑞士", "швейцар", "سويسرا"),
+    "NL": ("netherlands", "holland", "amsterdam", "rotterdam", "🇳🇱", "荷兰", "нидерланд", "هولندا"),
+    "DE": ("germany", "frankfurt", "berlin", "munich", "nuremberg", "falkenstein", "🇩🇪", "德国", "герман", "ألمانيا"),
 }
-ISO_RE = re.compile(r"(?<![a-z])(pl|in|ca|jp|kr|br|cl|ar|co|za|eg|ma|ke|ng)(?![a-z])", re.I)
+ISO_RE = re.compile(
+    r"(?<![a-z])(ca|sg|jp|kr|hk|tw|in|ae|my|id|th|za|eg|ma|ke|ng|tn|br|cl|ar|co|pe|mx|pl|au|us|gb|uk|ch|nl|de)(?![a-z])",
+    re.I,
+)
 
 GENERIC_SNIS = {
     "", "cloudflare.com", "www.cloudflare.com", "google.com", "www.google.com",
@@ -79,6 +117,62 @@ META_DIRECTORIES = [
 
 # Layer 2: Curated Rare-Country & High-Yield 2026 Seeds (140+ direct endpoints)
 SEED_SOURCES = [
+    # === Global v5.0 Expansion Seeds (Asia, Africa, LATAM, Canada & Clean World) ===
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/SG.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/HK.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TW.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AE.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MY.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/ID.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TH.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TN.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/PE.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MX.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AU.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/US.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/GB.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CH.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/NL.txt",
+    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/DE.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-SG.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-HK.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-TW.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-AE.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-MY.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-ID.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-TH.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-MX.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-PE.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-AU.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-US.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-GB.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-CH.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-NL.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-DE.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SG.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/HK.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/TW.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/AE.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/MY.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/ID.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/TH.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/MX.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/AU.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/US.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/GB.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CH.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/NL.txt",
+    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DE.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Singapore.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Hong_Kong.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Taiwan.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/United_Arab_Emirates.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Malaysia.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Indonesia.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Thailand.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2go/main/Countries/Mexico.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Australia.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Switzerland.txt",
     # rtwo2/FastNodes (Global 2026 Aggregator — Country + Protocol + Top)
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/top.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/ss.txt",
@@ -247,8 +341,8 @@ ALLOWED_SS = {"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"}
 VALID_FPS = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "sing-box")
 OUT_DIR = os.environ.get("ROUTE_OUT_DIR", "/tmp/route_out")
-MAX_PER_COUNTRY = 8
-MAX_ACTIVE_SOURCES = 420
+MAX_PER_COUNTRY = 6
+MAX_ACTIVE_SOURCES = 480
 MAX_READ_BYTES = 2_800_000
 
 
@@ -582,7 +676,7 @@ def hint_country_from_text(text):
             return cc
     m = ISO_RE.search(low)
     if m:
-        return m.group(1).upper()
+        code = m.group(1).upper(); return "GB" if code == "UK" else code
     return ""
 
 
@@ -908,7 +1002,7 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
     for cc in TARGETS:
         arr = buckets[cc]
         is_rare = cc in RARE_TARGETS
-        max_cap = 800 if is_rare else 420
+        max_cap = 540 if (is_rare or cc == "CA") else 240
         cached_part = [x for x in arr if x["cached"]]
         fresh_by_p = {p: [] for p in proto_order}
         for x in arr:
@@ -1062,7 +1156,7 @@ def run_tunnel_batches(selected, ex_direct_ips, t_start):
     base_port = 24000
     for i in range(0, len(selected), batch_size):
         if (time.monotonic() - t_start) > 840:
-            print("[BUDGET] Reached safe time cap (14m); finalizing verified pool.")
+            print("[BUDGET] Reached safe time cap (18m); finalizing verified pool.")
             break
         chunk = selected[i:i + batch_size]
         valid = build_valid_batch(chunk, base_port)
