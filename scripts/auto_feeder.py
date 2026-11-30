@@ -231,6 +231,80 @@ SEED_FEEDS = [
     ("GLOBAL", "Soroush-Troj", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan", 180),
     ("GLOBAL", "Yebekhe-Mix", "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/mix", 200),
     ("GLOBAL", "Soli-All", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/all_configs.txt", 220),
+    # --- Tier 4: Dedicated Rare Countries Boost (Gulf + Latin America + Asia + Africa) ---
+    # Gulf & Near MENA
+    ("NEAR",   "Forge-SA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/sa/all.txt", 110),
+    ("NEAR",   "Forge-QA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/qa/all.txt", 100),
+    ("NEAR",   "Forge-KW",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kw/all.txt", 100),
+    ("NEAR",   "Forge-BH",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/bh/all.txt", 90),
+    ("NEAR",   "Forge-OM",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/om/all.txt", 90),
+    ("NEAR",   "Forge-JO",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/jo/all.txt", 90),
+    ("NEAR",   "Forge-EG",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/eg/all.txt", 100),
+    ("NEAR",   "Forge-GE",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ge/all.txt", 90),
+    ("NEAR",   "Forge-AM",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/am/all.txt", 90),
+    ("NEAR",   "Forge-AZ",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/az/all.txt", 90),
+    ("NEAR",   "Soli-QA",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Qatar.txt", 90),
+    ("NEAR",   "Soli-KW",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kuwait.txt", 90),
+    ("NEAR",   "Soli-BH",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Bahrain.txt", 80),
+    ("NEAR",   "Soli-OM",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Oman.txt", 80),
+    ("NEAR",   "Soli-CY",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Cyprus.txt", 90),
+    ("NEAR",   "Soli-GE",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Georgia.txt", 90),
+    ("NEAR",   "Soli-AZ",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Azerbaijan.txt", 90),
+    ("NEAR",   "OpenRay-SA",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SA.txt", 100),
+    ("NEAR",   "OpenRay-QA",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/QA.txt", 90),
+    ("NEAR",   "OpenRay-KW",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/KW.txt", 90),
+    ("NEAR",   "OpenRay-EG",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/EG.txt", 90),
+    ("NEAR",   "OpenRay-CY",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CY.txt", 90),
+    ("NEAR",   "Au1rxx-SA",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-SA.txt", 100),
+    ("NEAR",   "Au1rxx-EG",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-EG.txt", 100),
+    # Latin America
+    ("GLOBAL", "Soli-MX",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Mexico.txt", 100),
+    ("GLOBAL", "Soli-CL",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Chile.txt", 90),
+    ("GLOBAL", "Soli-AR",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Argentina.txt", 90),
+    ("GLOBAL", "Soli-CO",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Colombia.txt", 90),
+    ("GLOBAL", "Soli-PE",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Peru.txt", 80),
+    ("GLOBAL", "Soli-PA",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Panama.txt", 80),
+    ("GLOBAL", "Forge-MX",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/mx/all.txt", 100),
+    ("GLOBAL", "Forge-CL",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cl/all.txt", 90),
+    ("GLOBAL", "Forge-AR",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ar/all.txt", 90),
+    ("GLOBAL", "Forge-CO",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/co/all.txt", 90),
+    ("GLOBAL", "OpenRay-MX",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/MX.txt", 90),
+    ("GLOBAL", "OpenRay-CL",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CL.txt", 90),
+    ("GLOBAL", "OpenRay-AR",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AR.txt", 90),
+    ("GLOBAL", "OpenRay-CO",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CO.txt", 90),
+    ("GLOBAL", "v2go-CL",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CL.txt", 90),
+    ("GLOBAL", "v2go-AR",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/AR.txt", 90),
+    ("GLOBAL", "v2go-CO",       "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CO.txt", 90),
+    ("GLOBAL", "Au1rxx-BR",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-BR.txt", 100),
+    ("GLOBAL", "Au1rxx-MX",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-MX.txt", 90),
+    ("GLOBAL", "Au1rxx-CL",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-CL.txt", 90),
+    # Asia, Oceania & Africa Rare Hubs
+    ("GLOBAL", "Soli-MY",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Malaysia.txt", 100),
+    ("GLOBAL", "Soli-TH",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Thailand.txt", 100),
+    ("GLOBAL", "Soli-VN",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Vietnam.txt", 100),
+    ("GLOBAL", "Soli-PH",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Philippines.txt", 90),
+    ("GLOBAL", "Soli-ID",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Indonesia.txt", 100),
+    ("GLOBAL", "Soli-KZ",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kazakhstan.txt", 90),
+    ("GLOBAL", "Soli-NZ",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/New_Zealand.txt", 80),
+    ("GLOBAL", "Soli-MA",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Morocco.txt", 80),
+    ("GLOBAL", "Soli-KE",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kenya.txt", 80),
+    ("GLOBAL", "Soli-NG",       "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Nigeria.txt", 80),
+    ("GLOBAL", "Forge-MY",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/my/all.txt", 100),
+    ("GLOBAL", "Forge-TH",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/th/all.txt", 100),
+    ("GLOBAL", "Forge-VN",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vn/all.txt", 100),
+    ("GLOBAL", "Forge-PH",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ph/all.txt", 90),
+    ("GLOBAL", "Forge-TW",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tw/all.txt", 90),
+    ("GLOBAL", "Forge-KZ",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kz/all.txt", 90),
+    ("GLOBAL", "Forge-ZA",      "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/za/all.txt", 90),
+    ("GLOBAL", "OpenRay-MY",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/MY.txt", 90),
+    ("GLOBAL", "OpenRay-TH",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TH.txt", 90),
+    ("GLOBAL", "OpenRay-VN",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/VN.txt", 90),
+    ("GLOBAL", "OpenRay-ID",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ID.txt", 90),
+    ("GLOBAL", "OpenRay-ZA",    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ZA.txt", 90),
+    ("GLOBAL", "Au1rxx-MY",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-MY.txt", 90),
+    ("GLOBAL", "Au1rxx-TH",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TH.txt", 90),
+    ("GLOBAL", "Au1rxx-VN",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-VN.txt", 90),
+    ("GLOBAL", "Au1rxx-ZA",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-ZA.txt", 90),
 ]
 
 NEAR_LOW_PING_COUNTRIES = {
@@ -287,7 +361,7 @@ PREV_SOURCES_FILE = "prev_sources_state.json"
 MAX_PREV_CANDIDATES = 650
 MAX_NEAR_CANDIDATES = 1600
 MAX_EU_CANDIDATES = 1000
-MAX_GLOBAL_CANDIDATES = 2200
+MAX_GLOBAL_CANDIDATES = 2600
 
 MAX_FINAL_NODES = 480
 MIN_ACCEPTABLE_KBPS = 50
@@ -2624,7 +2698,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
             return False
         existing_urls.add(cdn_url)
         short_name = f"Meta-{rk.split('/')[-1][:10]}"
-        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro|sa|jo|eg|united_arab|turkey)\.", cdn_url, re.I) else "GLOBAL"
+        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro|sa|qa|kw|bh|om|jo|eg|ge|am|az|united_arab|saudi|qatar|kuwait|bahrain|oman|egypt|jordan|turkey)\.", cdn_url, re.I) else "GLOBAL"
         auto_map[cdn_url] = {
             "name": short_name,
             "bucket": bucket,
@@ -2672,7 +2746,8 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
         ]
         good_file_re = re.compile(
             r"(?:^|/)(?:all|sub\d*|best|merged|valid|verified|ss|shadowsocks|trojan|vmess|vless|configs?|"
-            r"ae|tr|cy|sa|jo|de|it|fr|nl|gb|us|ca|sg|jp|au|br|in|kr|gr|bg|ro)\.(?:txt|sub)$",
+            r"ae|sa|qa|kw|bh|om|jo|eg|tr|cy|ge|am|az|gr|bg|ro|de|it|fr|nl|gb|us|ca|sg|jp|au|nz|"
+            r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ma|ke|ng)\.(?:txt|sub)$",
             re.IGNORECASE,
         )
         for q in queries:
