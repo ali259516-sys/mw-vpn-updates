@@ -2,7 +2,11 @@ name: Sync Control Mirror (Cloudflare KV)
 on:
   push:
     branches: [ main ]
-    paths: [ 'update.json' ]
+    paths:
+      - 'update.json'
+      - 'push.json'
+      - 'ads.json'
+      - 'network.json'
   workflow_dispatch:
 
 jobs:
@@ -10,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Push signed update.json to Cloudflare Worker KV
+      - name: Push all 4 signed channels to Cloudflare Worker KV
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
@@ -23,4 +27,15 @@ jobs:
             -H "Content-Type: application/json" \
             -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
             --data-binary @update.json
-          echo "Mirror KV synced successfully."
+          echo "Synced update.json"
+          for fn in push.json ads.json network.json; do
+            if [ -f "$fn" ]; then
+              SEP="?"
+              echo "$CTRL_MIRROR_SYNC_URL" | grep -q "?" && SEP="&"
+              curl -sS --retry 2 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
+                -H "Content-Type: application/json" \
+                -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
+                --data-binary @"$fn" || true
+              echo "Synced $fn"
+            fi
+          done
