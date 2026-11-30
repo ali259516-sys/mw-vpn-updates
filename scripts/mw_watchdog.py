@@ -92,8 +92,9 @@ def main():
             alerts.append("❌ تعذّر قراءة القائمة السرية (route_pool.enc/.json)")
         else:
             ccs = rp.get("countries", {})
-            if len(ccs) < MIN_GHOST_COUNTRIES:
-                alerts.append(f"⚠️ انخفاض دول القائمة السرية إلى {len(ccs)} دول فقط.")
+            active_ccs = [k for k, v in ccs.items() if isinstance(v, list) and len(v) > 0]
+            if len(active_ccs) < MIN_GHOST_COUNTRIES:
+                alerts.append(f"⚠️ انخفاض دول القائمة السرية النشطة إلى {len(active_ccs)} دول فقط.")
     except Exception as e:
         alerts.append(f"❌ خطأ بفحص route-pool: {e}")
 
