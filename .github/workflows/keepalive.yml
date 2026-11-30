@@ -85,6 +85,6 @@ jobs:
           git add .github/.keepalive
           if ! git diff --cached --quiet; then
             git commit -m "Keepalive & Multi-Year Hygiene ($(date -u '+%Y-%m-%d'))"
-            git pull --rebase origin main || true
+            git pull --rebase origin main || { git rebase --abort 2>/dev/null || true; exit 1; }
             git push
           fi

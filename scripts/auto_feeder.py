@@ -1287,11 +1287,65 @@ public final class RealExitVerifier {
         o.write(d, off, len);
     }
 
-    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8) throws Exception {
+    private static boolean isAllZero32(byte[] a) {
+        if (a == null || a.length < 32) return true;
+        int acc = 0;
+        for (int i = 0; i < 32; i++) acc |= (a[i] & 0xFF);
+        return acc == 0;
+    }
+
+    private static int[] readDerElem(byte[] d, int pos, int lim) throws IOException {
+        if (pos + 2 > lim) throw new IOException("DER trunc");
+        int tag = d[pos++] & 0xFF, lb = d[pos++] & 0xFF, len;
+        if ((lb & 0x80) == 0) len = lb;
+        else {
+            int nOct = lb & 0x7F;
+            if (nOct == 0 || nOct > 3 || pos + nOct > lim) throw new IOException("DER len");
+            len = 0;
+            for (int i = 0; i < nOct; i++) len = (len << 8) | (d[pos++] & 0xFF);
+        }
+        if (len < 0 || pos + len > lim) throw new IOException("DER bounds");
+        return new int[]{tag, pos, len, pos + len};
+    }
+
+    private static boolean verifyRealityCert(byte[] hsAcc, int off, int len, byte[] authKey) {
+        try {
+            int end = off + len, p = off;
+            if (p + 4 > end) return false;
+            p += 1 + (hsAcc[p] & 0xFF);
+            if (p + 6 > end) return false;
+            int listLen = ((hsAcc[p] & 0xFF) << 16) | ((hsAcc[p + 1] & 0xFF) << 8) | (hsAcc[p + 2] & 0xFF); p += 3;
+            if (listLen < 64 || p + listLen > end) return false;
+            int certLen = ((hsAcc[p] & 0xFF) << 16) | ((hsAcc[p + 1] & 0xFF) << 8) | (hsAcc[p + 2] & 0xFF); p += 3;
+            if (certLen < 96 || p + certLen > end) return false;
+            byte[] cert = Arrays.copyOfRange(hsAcc, p, p + certLen);
+            int[] outer = readDerElem(cert, 0, cert.length);
+            if (outer[0] != 0x30) return false;
+            int[] tbs = readDerElem(cert, outer[1], outer[3]);
+            int[] sigAlg = readDerElem(cert, tbs[3], outer[3]);
+            int[] sigBits = readDerElem(cert, sigAlg[3], outer[3]);
+            if (sigBits[0] != 0x03 || sigBits[2] != 65 || cert[sigBits[1]] != 0) return false;
+            byte[] sig64 = Arrays.copyOfRange(cert, sigBits[1] + 1, sigBits[1] + 65);
+            final byte[] spki = {0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00};
+            int pubStart = -1;
+            for (int i = tbs[1], lim = tbs[3] - spki.length - 32; i <= lim; i++) {
+                boolean ok = true;
+                for (int j = 0; j < spki.length; j++) if (cert[i + j] != spki[j]) { ok = false; break; }
+                if (ok) { pubStart = i + spki.length; break; }
+            }
+            if (pubStart < 0) return false;
+            byte[] exp = hmacBytes("HmacSHA512", authKey, Arrays.copyOfRange(cert, pubStart, pubStart + 32));
+            return MessageDigest.isEqual(exp, sig64);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8, byte[] authKeyOut) throws Exception {
         byte[] rnd = new byte[32]; RNG.nextBytes(rnd);
         byte[] sh = x25519(ephPriv, pbk);
+        if (isAllZero32(sh)) throw new IOException("Zero X25519");
         byte[] prk = hkdfExtract("HmacSHA256", 32, Arrays.copyOfRange(rnd, 0, 20), sh);
         byte[] authKey = hkdfExpand("HmacSHA256", prk, "REALITY".getBytes(StandardCharsets.US_ASCII), 32);
+        if (authKeyOut != null && authKeyOut.length >= 32) System.arraycopy(authKey, 0, authKeyOut, 0, 32);
 
         ByteArrayOutputStream ex = new ByteArrayOutputStream(256);
         byte[] sb = sni.getBytes(StandardCharsets.US_ASCII);
@@ -1333,7 +1387,8 @@ public final class RealExitVerifier {
         raw.setSoTimeout(timeoutMs);
         byte[] ephPriv = new byte[32]; RNG.nextBytes(ephPriv);
         byte[] ephPub = x25519(ephPriv, X25519_BASE);
-        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid);
+        byte[] realityAuthKey = new byte[32];
+        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid, realityAuthKey);
 
         OutputStream rOut = raw.getOutputStream();
         DataInputStream rIn = new DataInputStream(new BufferedInputStream(raw.getInputStream(), 16384));
@@ -1383,6 +1438,7 @@ public final class RealExitVerifier {
         int hLen = is384 ? 48 : 32, kLen = (cs == 0x1301) ? 16 : 32;
 
         byte[] sharedTls = x25519(ephPriv, srvPub);
+        if (isAllZero32(sharedTls)) return null;
         MessageDigest tr = MessageDigest.getInstance(hAlg); tr.update(chHs); tr.update(shHs);
         byte[] chShH = ((MessageDigest) tr.clone()).digest();
         byte[] early = hkdfExtract(mAlg, hLen, null, null);
@@ -1396,7 +1452,7 @@ public final class RealExitVerifier {
         SecretKeySpec sHsKS = new SecretKeySpec(sHsK, isCC ? "ChaCha20" : "AES");
         long sHsSeq = 0L;
         ByteArrayOutputStream hsBuf = new ByteArrayOutputStream(4096);
-        boolean gotFin = false;
+        boolean gotFin = false, certOk = false;
         for (int recs = 0; !gotFin && recs < 32; recs++) {
             int rt = rIn.readUnsignedByte(), rv = rIn.readUnsignedShort(), rl = rIn.readUnsignedShort();
             if (rl <= 0 || rl > 18432) return null;
@@ -1416,7 +1472,12 @@ public final class RealExitVerifier {
                     int mt = acc[p] & 0xFF;
                     int ml = ((acc[p + 1] & 0xFF) << 16) | ((acc[p + 2] & 0xFF) << 8) | (acc[p + 3] & 0xFF);
                     if (p + 4 + ml > acc.length) break;
+                    if (mt == 11) {
+                        if (!verifyRealityCert(acc, p + 4, ml, realityAuthKey)) return null;
+                        certOk = true;
+                    }
                     if (mt == 20) {
+                        if (!certOk) return null;
                         byte[] bfH = ((MessageDigest) tr.clone()).digest();
                         byte[] expV = hmacBytes(mAlg, hkdfLabel(mAlg, sHsT, "finished", null, hLen), bfH);
                         if (!MessageDigest.isEqual(expV, Arrays.copyOfRange(acc, p + 4, p + 4 + ml))) return null;
@@ -2377,6 +2438,9 @@ def parse_compatible_node(line: str):
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
             qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
+            enc_v = qs.get("encryption", "none").lower().strip()
+            if enc_v and enc_v != "none":
+                return None
             sec = qs.get("security", "").lower().strip()
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
             flow = qs.get("flow", "").lower().strip()

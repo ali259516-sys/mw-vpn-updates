@@ -1,10 +1,7 @@
 name: MW Feeds AES-256-GCM Encryptor
 on:
-  workflow_run:
-    workflows: ["Auto Update Clean VPN Feed", "MW Ghost Route Pool Hunter (Isolated)"]
-    types: [completed]
   schedule:
-    - cron: '35 */2 * * *'
+    - cron: '35 */4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +14,7 @@ concurrency:
 jobs:
   encrypt:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,9 +23,13 @@ jobs:
       - name: Ensure cryptography available
         run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
 
-      - name: Encrypt feeds/vip_clean.txt -> vip_clean.enc
+      - name: Verify/Encrypt feeds/vip_clean.txt -> vip_clean.enc
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git clone --depth 1 --branch feeds "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" feeds_repo
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --depth 1 --branch feeds "https://github.com/${GITHUB_REPOSITORY}.git" feeds_repo
           python3 - << 'PY_E1'
           import os, sys
           sys.path.insert(0, "main_repo/scripts")
@@ -51,13 +53,17 @@ jobs:
             git config user.email "bot@maintenanceworld.sy"
             git add vip_clean.enc
             git commit -m "Auto-encrypt vip_clean.enc (AES-256-GCM)"
-            git push origin feeds
-            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@feeds/vip_clean.enc" || true
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" push origin feeds
+            curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/vip_clean.enc" || true
           fi
 
-      - name: Encrypt route-pool/route_pool.json -> route_pool.enc
+      - name: Verify/Encrypt route-pool/route_pool.json -> route_pool.enc
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git clone --depth 1 --branch route-pool "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" rp_repo
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --depth 1 --branch route-pool "https://github.com/${GITHUB_REPOSITORY}.git" rp_repo
           python3 - << 'PY_E2'
           import os, sys
           sys.path.insert(0, "main_repo/scripts")
@@ -81,6 +87,6 @@ jobs:
             git config user.email "bot@maintenanceworld.sy"
             git add route_pool.enc
             git commit -m "Auto-encrypt route_pool.enc (AES-256-GCM)"
-            git push origin route-pool
-            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@route-pool/route_pool.enc" || true
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" push origin route-pool
+            curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_pool.enc" || true
           fi

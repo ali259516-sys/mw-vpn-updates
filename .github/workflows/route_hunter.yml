@@ -25,16 +25,21 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download sing-box v1.10.7 (With Retry Resilience)
+      - name: Ensure cryptography available
+        run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
+
+      - name: Download & Validate sing-box v1.10.7
         run: |
           curl -fsSL --retry 4 --retry-delay 3 --max-time 60 \
             "https://github.com/SagerNet/sing-box/releases/download/v1.10.7/sing-box-1.10.7-linux-amd64.tar.gz" -o /tmp/sb.tar.gz
-          tar -xzf /tmp/sb.tar.gz -C /tmp
+          tar -tzf /tmp/sb.tar.gz | grep -q "^sing-box-1.10.7-linux-amd64/sing-box$"
+          tar -xzf /tmp/sb.tar.gz -C /tmp sing-box-1.10.7-linux-amd64/sing-box
           chmod +x /tmp/sing-box-1.10.7-linux-amd64/sing-box
           mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
+          sing-box version | grep -q "1.10.7"
           sing-box version
 
-      - name: "Run Ghost Route Hunter v5.0 (Global Clean - Asia, Africa, LATAM, Canada + World)"
+      - name: "Run Ghost Route Hunter v5.1 (Strict TLS + Gemini AI + Zero-Overlap)"
         env:
           SINGBOX_BIN: /usr/local/bin/sing-box
           ROUTE_OUT_DIR: /tmp/route_out
@@ -44,7 +49,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: python3 scripts/ghost_route_hunter.py
 
-      - name: Safety Floor & Publish ONLY to Isolated Branch (route-pool)
+      - name: Safety Floor, Encrypt Atomically & Publish to route-pool
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -67,18 +72,20 @@ jobs:
           rm -rf /tmp/mw_route_branch
           mkdir -p /tmp/mw_route_branch
           cp /tmp/route_out/route_pool.json /tmp/route_out/route_pool.txt /tmp/route_out/route_stats.txt /tmp/mw_route_branch/
+          python3 scripts/mw_feed_crypto.py enc /tmp/route_out/route_pool.json /tmp/mw_route_branch/route_pool.enc
           [ -s /tmp/route_out/ghost_sources_state.json ] && cp /tmp/route_out/ghost_sources_state.json /tmp/mw_route_branch/
           cd /tmp/mw_route_branch
           git init -b route-pool
           git config user.name "MW Ghost Route Hunter"
           git config user.email "ghost-route@mw-vpn.local"
           git add .
-          git commit -m "Ghost Route Pool v5.0 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
+          git commit -m "Ghost Route Pool v5.1 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
           AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" route-pool:route-pool
 
       - name: Purge jsDelivr CDN cache for route-pool
         run: |
+          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_pool.enc" || true
           curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_pool.json" || true
           curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_stats.txt" || true

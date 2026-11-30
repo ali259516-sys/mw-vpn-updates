@@ -22,11 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Checkout main (depth 2 for changed-file detection)
+      - name: Checkout main (depth 20 for multi-commit detection)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - name: Validate Isolated Channels, Purge CDN & Send High-Priority FCM Push
+          fetch-depth: 20
+      - name: Verify ECDSA, Purge CDN & Send High-Priority FCM Push
         env:
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: python3 scripts/send_fcm_push.py

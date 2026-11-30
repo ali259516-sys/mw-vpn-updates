@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-import base64
-import datetime
-import gzip
-import json
-import os
-import sys
-import urllib.error
-import urllib.parse
-import urllib.request
+import base64, datetime, gzip, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 EVENT_BRANCH = os.environ.get("EVENT_BRANCH", "main").strip()
 GL_PROJECT = os.environ.get("GITLAB_PROJECT", "").strip()
@@ -16,16 +8,11 @@ TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TG_CHAT_ID", "").strip()
 GH_REPO = os.environ.get("GITHUB_REPOSITORY", "mw-vpn-updates")
 
-
 def send_telegram(text: str) -> str:
     if not TG_TOKEN or not TG_CHAT:
         return "SKIPPED (TG_BOT_TOKEN / TG_CHAT_ID not configured)"
     url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
-    payload = json.dumps({
-        "chat_id": TG_CHAT,
-        "text": text,
-        "disable_web_page_preview": True,
-    }).encode("utf-8")
+    payload = json.dumps({"chat_id": TG_CHAT, "text": text[:3900], "disable_web_page_preview": True}).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
@@ -33,10 +20,9 @@ def send_telegram(text: str) -> str:
     except Exception as e:
         return f"FAILED ({e})"
 
-
 def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str, commit_msg: str) -> str:
     if not GL_PROJECT or not GL_TOKEN:
-        return "SKIPPED (GITLAB_PROJECT / GITLAB_TOKEN not configured)"
+        return "SKIPPED (GITLAB not configured)"
     if not os.path.isfile(local_path):
         return f"MISSING ({local_path})"
 
@@ -45,100 +31,95 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
     enc_proj = urllib.parse.quote(GL_PROJECT, safe="")
     enc_file = urllib.parse.quote(remote_path, safe="")
     base_url = f"https://gitlab.com/api/v4/projects/{enc_proj}/repository/files/{enc_file}"
-    headers = {
-        "PRIVATE-TOKEN": GL_TOKEN,
-        "Content-Type": "application/json",
-        "User-Agent": "MW-MirrorGuard/1.0",
-    }
+    headers = {"PRIVATE-TOKEN": GL_TOKEN, "Content-Type": "application/json", "User-Agent": "MW-MirrorGuard/2.0"}
 
-    exists = False
-    try:
-        req_get = urllib.request.Request(f"{base_url}?ref={urllib.parse.quote(target_branch, safe='')}", headers=headers)
-        with urllib.request.urlopen(req_get, timeout=15) as r:
-            if r.status == 200:
-                exists = True
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            return f"CHECK_ERR (HTTP {e.code})"
-    except Exception as e:
-        return f"NET_ERR ({e})"
-
-    if exists:
-        body = {
-            "branch": target_branch,
-            "content": b64,
-            "encoding": "base64",
-            "commit_message": commit_msg,
-        }
-        req = urllib.request.Request(base_url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
+    last_res = "ERR_UNKNOWN"
+    for attempt in range(1, 4):
+        exists = False
+        check_retry = False
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
-                return f"UPDATED ✓ ({len(raw)} B)"
+            req_get = urllib.request.Request(f"{base_url}?ref={urllib.parse.quote(target_branch, safe='')}", headers=headers)
+            with urllib.request.urlopen(req_get, timeout=15) as r:
+                if r.status == 200:
+                    exists = True
         except urllib.error.HTTPError as e:
-            return f"PUT_ERR (HTTP {e.code})"
+            if e.code == 404:
+                exists = False
+            elif e.code in (429, 500, 502, 503, 504):
+                last_res = f"CHECK_ERR (HTTP {e.code})"
+                check_retry = True
+            else:
+                return f"CHECK_ERR (HTTP {e.code})"
         except Exception as e:
-            return f"PUT_NET_ERR ({e})"
+            last_res = f"NET_ERR ({e})"
+            check_retry = True
 
-    # File or branch does not exist yet -> try POST with start_branch=main, then fallback without start_branch
-    for payload in (
-        {"branch": target_branch, "start_branch": "main", "content": b64, "encoding": "base64", "commit_message": commit_msg},
-        {"branch": target_branch, "content": b64, "encoding": "base64", "commit_message": commit_msg},
-    ):
-        req = urllib.request.Request(base_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=20) as r:
-                if r.status in (200, 201):
-                    return f"CREATED ✓ ({len(raw)} B)"
-        except urllib.error.HTTPError as e:
-            last_err = f"POST_ERR (HTTP {e.code})"
-        except Exception as e:
-            last_err = f"POST_NET_ERR ({e})"
-    return last_err
+        if check_retry:
+            if attempt < 3:
+                time.sleep(attempt * 2); continue
+            return last_res
 
+        if exists:
+            body = {"branch": target_branch, "content": b64, "encoding": "base64", "commit_message": commit_msg}
+            req = urllib.request.Request(base_url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
+            try:
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    return f"UPDATED ✓ ({len(raw)} B)"
+            except urllib.error.HTTPError as e:
+                last_res = f"PUT_ERR (HTTP {e.code})"
+                if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                    time.sleep(attempt * 2); continue
+                return last_res
+            except Exception as e:
+                last_res = f"PUT_NET_ERR ({e})"
+                if attempt < 3:
+                    time.sleep(attempt * 2); continue
+                return last_res
+
+        for payload in (
+            {"branch": target_branch, "start_branch": "main", "content": b64, "encoding": "base64", "commit_message": commit_msg},
+            {"branch": target_branch, "content": b64, "encoding": "base64", "commit_message": commit_msg},
+        ):
+            req = urllib.request.Request(base_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    if r.status in (200, 201):
+                        return f"CREATED ✓ ({len(raw)} B)"
+            except urllib.error.HTTPError as e:
+                last_res = f"POST_ERR (HTTP {e.code})"
+            except Exception as e:
+                last_res = f"POST_NET_ERR ({e})"
+        if attempt < 3:
+            time.sleep(attempt * 2)
+    return last_res
 
 def main():
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     print(f"=== MW Mirror & Telegram Alert ({EVENT_BRANCH} @ {now_utc}) ===")
 
     if EVENT_BRANCH == "admin-vault":
-        gl_res = mirror_file_to_gitlab(
-            "admin_vault.enc",
-            "admin_vault.enc",
-            "admin-vault",
-            f"Mirror encrypted admin_vault.enc ({now_utc})",
-        )
+        gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
         print(f"  * GitLab Vault Mirror : {gl_res}")
         sz = os.path.getsize("admin_vault.enc") if os.path.isfile("admin_vault.enc") else 0
-        msg = (
-            f"🔐 MW Admin Vault Sync ({GH_REPO})\n"
-            f"• الوقت: {now_utc}\n"
-            f"• حجم الخزنة المشفّرة: {sz} B\n"
-            f"• مرآة GitLab: {gl_res}"
-        )
-        tg_res = send_telegram(msg)
-        print(f"  * Telegram Alert      : {tg_res}")
+        msg = f"🔐 MW Admin Vault Sync ({GH_REPO})\n• الوقت: {now_utc}\n• حجم الخزنة المشفّرة: {sz} B\n• مرآة GitLab: {gl_res}"
+        print(f"  * Telegram Alert      : {send_telegram(msg)}")
         if "ERR" in gl_res or "FAILED" in gl_res:
             sys.exit(1)
         return
 
-    # Default: main branch (update.json)
-    gl_res = mirror_file_to_gitlab(
-        "update.json",
-        "update.json",
-        "main",
-        f"Mirror signed update.json ({now_utc})",
-    )
-    print(f"  * GitLab Policy Mirror: {gl_res}")
-    for sidecar in ("push.json", "ads.json", "network.json"):
-        if os.path.isfile(sidecar):
-            sc_res = mirror_file_to_gitlab(sidecar, sidecar, "main", f"Mirror signed {sidecar} ({now_utc})")
-            print(f"  * GitLab {sidecar:<12}: {sc_res}")
+    channel_results = {}
+    for fn in ("update.json", "push.json", "ads.json", "network.json"):
+        if os.path.isfile(fn):
+            res = mirror_file_to_gitlab(fn, fn, "main", f"Mirror signed {fn} ({now_utc})")
+            channel_results[fn] = res
+            print(f"  * GitLab {fn:<12}: {res}")
 
-    seq = 0
-    ver = "?"
-    kill_sw = False
-    fcm_gz = 0
-    grants_cnt = 0
+    failed_ch = [f"{k}:{v}" for k, v in channel_results.items() if ("ERR" in v or "FAILED" in v)]
+    gl_summary = ("الكل متزامن ✓ (" + str(len(channel_results)) + "/4)") if not failed_ch else ("فشل: " + ", ".join(failed_ch))
+    if all("SKIPPED" in v for v in channel_results.values()):
+        gl_summary = "SKIPPED"
+
+    seq, ver, kill_sw, fcm_gz, grants_cnt = 0, "?", False, 0, 0
     if os.path.isfile("update.json"):
         raw = open("update.json", "rb").read()
         fcm_gz = len(base64.b64encode(gzip.compress(raw, compresslevel=9)))
@@ -158,13 +139,11 @@ def main():
         f"• seq: {seq} | {ver}\n"
         f"• Kill Switch: {'🚨 مفعّل' if kill_sw else 'طبيعي ✓'} | الاشتراكات: {grants_cnt}\n"
         f"• حجم FCM: {fcm_gz}/3650 B ({fcm_flag})\n"
-        f"• مرآة GitLab: {gl_res}"
+        f"• مرآة GitLab: {gl_summary}"
     )
-    tg_res = send_telegram(msg)
-    print(f"  * Telegram Alert      : {tg_res}")
-    if "ERR" in gl_res or "FAILED" in gl_res:
+    print(f"  * Telegram Alert      : {send_telegram(msg)}")
+    if failed_ch:
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

@@ -1,8 +1,34 @@
 #!/usr/bin/env python3
 import base64, gzip, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
+PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
+VALID_CHANNELS = ("push.json", "ads.json", "network.json", "update.json")
+
 def b64u(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+def pub_pem_text() -> str:
+    lines = [PUB_X509_B64[i:i+64] for i in range(0, len(PUB_X509_B64), 64)]
+    return "-----BEGIN PUBLIC KEY-----\n" + "\n".join(lines) + "\n-----END PUBLIC KEY-----\n"
+
+def verify_ecdsa_sig(payload: str, sig_b64url: str, label: str) -> None:
+    if not sig_b64url:
+        raise ValueError(f"Missing ECDSA signature: {label}")
+    pad = sig_b64url + "=" * (-len(sig_b64url) % 4)
+    sig_der = base64.urlsafe_b64decode(pad.encode("ascii"))
+    with tempfile.TemporaryDirectory(prefix="mw_fcm_ecdsa_") as td:
+        pub_p = os.path.join(td, "pub.pem")
+        msg_p = os.path.join(td, "msg.bin")
+        sig_p = os.path.join(td, "sig.der")
+        open(pub_p, "w", encoding="ascii").write(pub_pem_text())
+        open(msg_p, "wb").write(payload.encode("utf-8"))
+        open(sig_p, "wb").write(sig_der)
+        r = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-verify", pub_p, "-signature", sig_p, msg_p],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+        if r.returncode != 0:
+            raise ValueError(f"ECDSA FAILED ({label}): {r.stderr.strip()}")
 
 def http_post_retry(url: str, data: bytes, headers: dict, label: str, attempts: int = 3) -> str:
     last_err = None
@@ -49,44 +75,68 @@ def get_oauth2_token(sa: dict) -> str:
 def detect_changed_targets() -> list:
     if os.environ.get("GITHUB_EVENT_NAME", "").strip().lower() == "workflow_dispatch":
         return ["update.json"] if os.path.isfile("update.json") else []
+    before = os.environ.get("GITHUB_EVENT_BEFORE", "").strip()
+    if before and len(before) == 40 and set(before) != {"0"}:
+        try:
+            out = subprocess.check_output(["git", "diff", "--name-only", before, "HEAD"], text=True, stderr=subprocess.DEVNULL)
+            changed = [ln.strip() for ln in out.splitlines() if ln.strip() in VALID_CHANNELS]
+            if changed:
+                return list(dict.fromkeys(changed))
+        except Exception:
+            pass
     try:
         out = subprocess.check_output(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], text=True)
-        changed = [ln.strip() for ln in out.splitlines() if ln.strip() in ("push.json", "ads.json", "network.json", "update.json")]
-        if changed: return changed
-    except Exception: pass
+        changed = [ln.strip() for ln in out.splitlines() if ln.strip() in VALID_CHANNELS]
+        if changed:
+            return list(dict.fromkeys(changed))
+    except Exception:
+        pass
     return ["update.json"] if os.path.isfile("update.json") else []
 
-def validate_file(fname: str, raw_bytes: bytes) -> dict:
+def validate_file_cryptographically(fname: str, raw_bytes: bytes) -> dict:
     obj = json.loads(raw_bytes.decode("utf-8"))
     if not isinstance(obj, dict) or int(obj.get("seq", 0)) <= 0:
         raise ValueError(f"{fname} invalid root or seq")
+    seq = int(obj["seq"])
     if fname == "push.json":
-        if not str(obj.get("sig_push", "")).strip(): raise ValueError("push.json missing sig_push")
+        p_id = int(obj.get("id", 0))
+        canon = f"MWVPN_PUSH_V1|{seq}|{p_id}|{str(obj.get('title', '')).strip()}|{str(obj.get('body', '')).strip()}|{str(obj.get('url', '')).strip()}|{str(obj.get('img_url', '')).strip()}"
+        verify_ecdsa_sig(canon, str(obj.get("sig_push", "")).strip(), "sig_push")
     elif fname == "ads.json":
-        if not str(obj.get("sig_ads", "")).strip(): raise ValueError("ads.json missing sig_ads")
         ab = str(obj.get("ads_b64", "")).strip()
-        json.loads(base64.urlsafe_b64decode(ab + "=" * ((4 - len(ab) % 4) % 4)).decode("utf-8"))
+        verify_ecdsa_sig(f"MWVPN_ADS_V1|{seq}|{ab}", str(obj.get("sig_ads", "")).strip(), "sig_ads")
+        json.loads(base64.urlsafe_b64decode(ab + "=" * (-len(ab) % 4)).decode("utf-8"))
     elif fname == "network.json":
-        if not str(obj.get("sig_net", "")).strip(): raise ValueError("network.json missing sig_net")
         nb = str(obj.get("net_b64", "")).strip()
-        json.loads(base64.urlsafe_b64decode(nb + "=" * ((4 - len(nb) % 4) % 4)).decode("utf-8"))
+        verify_ecdsa_sig(f"MWVPN_NET_V1|{seq}|{nb}", str(obj.get("sig_net", "")).strip(), "sig_net")
+        json.loads(base64.urlsafe_b64decode(nb + "=" * (-len(nb) % 4)).decode("utf-8"))
     else:
-        if not str(obj.get("sig_v2", "")).strip(): raise ValueError("update.json missing sig_v2")
+        rev_csv = ",".join(sorted({str(x).strip().upper() for x in (obj.get("revoked_devices") or []) if str(x).strip()}))
+        canon_v2 = (
+            f"MWVPN_CTRL_V2|{seq}|{int(obj.get('version_code', 0))}|{str(obj.get('version_name', '')).strip()}|"
+            f"{int(obj.get('min_version_code', 0))}|{str(obj.get('apk_url', '')).strip()}|"
+            f"{str(obj.get('apk_sha256', '')).strip().lower()}|{int(obj.get('apk_size', 0))}|"
+            f"{str(obj.get('changelog', '')).strip()}|{'1' if bool(obj.get('kill_switch', False)) else '0'}|"
+            f"{str(obj.get('kill_message', '')).strip()}|{rev_csv}"
+        )
+        verify_ecdsa_sig(canon_v2, str(obj.get("sig_v2", "")).strip(), "sig_v2")
         eb = str(obj.get("ext_b64", "")).strip()
-        if eb: json.loads(base64.urlsafe_b64decode(eb + "=" * ((4 - len(eb) % 4) % 4)).decode("utf-8"))
+        if eb:
+            verify_ecdsa_sig(f"MWVPN_EXT_V1|{seq}|{eb}", str(obj.get("sig_ext", "")).strip(), "sig_ext")
+            json.loads(base64.urlsafe_b64decode(eb + "=" * (-len(eb) % 4)).decode("utf-8"))
     return obj
 
 def purge_cdn_file(fname: str) -> None:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if not repo: return
     try:
-        req = urllib.request.Request(f"https://purge.jsdelivr.net/gh/{repo}@main/{fname}", headers={"User-Agent": "MW-FCM-Guard/3.1"})
+        req = urllib.request.Request(f"https://purge.jsdelivr.net/gh/{repo}@main/{fname}", headers={"User-Agent": "MW-FCM-Guard/3.2"})
         with urllib.request.urlopen(req, timeout=8) as resp: resp.read(256)
     except Exception: pass
 
 def send_fcm_for_file(project_id: str, access_token: str, commit_sha: str, fname: str) -> None:
     raw_bytes = open(fname, "rb").read()
-    obj = validate_file(fname, raw_bytes)
+    obj = validate_file_cryptographically(fname, raw_bytes)
     seq = str(obj.get("seq", 0))
     compressed = base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)).decode("ascii")
     raw_gz_len = len(compressed)
@@ -102,7 +152,7 @@ def send_fcm_for_file(project_id: str, access_token: str, commit_sha: str, fname
     payload = {"message": {"topic": "mw_all", "android": {"priority": "HIGH", "collapse_key": collapse_key, "ttl": "86400s"}, "data": data_payload}}
     body = http_post_retry(f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send", json.dumps(payload).encode("utf-8"),
                            {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"}, f"FCM({fname})", 3)
-    print(f"[OK] High-Priority FCM sent [{fname}] (seq={seq}, sha={commit_sha[:8]}, gz={gz_sent}/{raw_gz_len}B): {body}")
+    print(f"[OK] Verified & High-Priority FCM sent [{fname}] (seq={seq}, sha={commit_sha[:8]}, gz={gz_sent}/{raw_gz_len}B): {body}")
 
 def main() -> int:
     sa_raw = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()

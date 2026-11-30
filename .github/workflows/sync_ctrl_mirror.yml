@@ -9,11 +9,21 @@ on:
       - 'network.json'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: mw-sync-ctrl-mirror
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - name: Push all 4 signed channels to Cloudflare Worker KV
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
@@ -23,19 +33,19 @@ jobs:
             echo "Mirror sync secrets not configured — skipping KV push."
             exit 0
           fi
-          curl -fsS --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
+          curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
             -H "Content-Type: application/json" \
             -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
             --data-binary @update.json
-          echo "Synced update.json"
+          echo " -> Synced update.json"
           for fn in push.json ads.json network.json; do
             if [ -f "$fn" ]; then
               SEP="?"
               echo "$CTRL_MIRROR_SYNC_URL" | grep -q "?" && SEP="&"
-              curl -sS --retry 2 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
+              curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
                 -H "Content-Type: application/json" \
                 -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-                --data-binary @"$fn" || true
-              echo "Synced $fn"
+                --data-binary @"$fn"
+              echo " -> Synced $fn"
             fi
           done

@@ -19,7 +19,7 @@ TARGETS = [
     # Priority Canada
     "CA",
     # Asia (10 countries)
-    "SG", "JP", "KR", "HK", "TW", "IN", "AE", "MY", "ID", "TH",
+    "SG", "JP", "KR", "TW", "IN", "AE", "MY", "ID", "TH",
     # Africa (6 countries)
     "ZA", "EG", "MA", "KE", "NG", "TN",
     # South America & LATAM (6 countries)
@@ -36,7 +36,7 @@ RARE_TARGETS = {
 }
 COUNTRY_NAMES = {
     "CA": "Canada",
-    "SG": "Singapore", "JP": "Japan", "KR": "South Korea", "HK": "Hong Kong", "TW": "Taiwan",
+    "SG": "Singapore", "JP": "Japan", "KR": "South Korea", "TW": "Taiwan",
     "IN": "India", "AE": "UAE", "MY": "Malaysia", "ID": "Indonesia", "TH": "Thailand",
     "ZA": "South Africa", "EG": "Egypt", "MA": "Morocco", "KE": "Kenya", "NG": "Nigeria", "TN": "Tunisia",
     "BR": "Brazil", "CL": "Chile", "AR": "Argentina", "CO": "Colombia", "PE": "Peru", "MX": "Mexico",
@@ -48,7 +48,6 @@ COUNTRY_HINTS = {
     "SG": ("singapore", "🇸🇬", "新加坡", "сингапур", "سنغافورة"),
     "JP": ("japan", "tokyo", "osaka", "saitama", "nagoya", "fukuoka", "sapporo", "🇯🇵", "日本", "япон", "اليابان"),
     "KR": ("korea", "seoul", "busan", "incheon", "chuncheon", "daegu", "🇰🇷", "韩国", "南韩", "коре", "كوريا"),
-    "HK": ("hong kong", "hongkong", "🇭🇰", "香港", "гонконг", "هونغ كونغ"),
     "TW": ("taiwan", "taipei", "kaohsiung", "🇹🇼", "台湾", "тайван", "تايوان"),
     "IN": ("india", "mumbai", "bangalore", "bengaluru", "chennai", "delhi", "hyderabad", "pune", "kolkata", "🇮🇳", "印度", "инди", "الهند"),
     "AE": ("emirates", "dubai", "abudhabi", "abu dhabi", "sharjah", "🇦🇪", "阿联酋", "迪拜", "дубай", "الإمارات", "دبي"),
@@ -76,7 +75,7 @@ COUNTRY_HINTS = {
     "DE": ("germany", "frankfurt", "berlin", "munich", "nuremberg", "falkenstein", "🇩🇪", "德国", "герман", "ألمانيا"),
 }
 ISO_RE = re.compile(
-    r"(?<![a-z])(ca|sg|jp|kr|hk|tw|in|ae|my|id|th|za|eg|ma|ke|ng|tn|br|cl|ar|co|pe|mx|pl|au|us|gb|uk|ch|nl|de)(?![a-z])",
+    r"(?<![a-z])(ca|sg|jp|kr|tw|in|ae|my|id|th|za|eg|ma|ke|ng|tn|br|cl|ar|co|pe|mx|pl|au|us|gb|uk|ch|nl|de)(?![a-z])",
     re.I,
 )
 
@@ -133,7 +132,6 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/au/all.txt",
     # === Global v5.0 Expansion Seeds (Asia, Africa, LATAM, Canada & Clean World) ===
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/SG.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/HK.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TW.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AE.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MY.txt",
@@ -149,7 +147,6 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/NL.txt",
     "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/DE.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-SG.txt",
-    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-HK.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-TW.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-AE.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-MY.txt",
@@ -164,7 +161,6 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-NL.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-DE.txt",
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SG.txt",
-    "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/HK.txt",
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/TW.txt",
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/AE.txt",
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/MY.txt",
@@ -178,7 +174,6 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/NL.txt",
     "https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DE.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Singapore.txt",
-    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Hong_Kong.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Taiwan.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/United_Arab_Emirates.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Malaysia.txt",
@@ -358,6 +353,33 @@ OUT_DIR = os.environ.get("ROUTE_OUT_DIR", "/tmp/route_out")
 MAX_PER_COUNTRY = 6
 MAX_ACTIVE_SOURCES = 480
 MAX_READ_BYTES = 2_800_000
+
+
+IPV4_LIT_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$")
+
+
+def is_public_host(host: str) -> bool:
+    if not host or len(host) > 253 or " " in host or "[" in host or ":" in host:
+        return False
+    h = host.lower().strip()
+    if "." not in h or h in ("localhost", "0.0.0.0") or h.endswith(
+        (".localhost", ".local", ".lan", ".home", ".internal", ".nip.io", ".sslip.io", ".xip.io")
+    ):
+        return False
+    if IPV4_LIT_RE.match(h):
+        try:
+            p = [int(x) for x in h.split(".")]
+            if any(x < 0 or x > 255 for x in p): return False
+            b0, b1 = p[0], p[1]
+            if b0 in (0, 10, 127) or b0 >= 224: return False
+            if b0 == 192 and b1 == 168: return False
+            if b0 == 172 and 16 <= b1 <= 31: return False
+            if b0 == 169 and b1 == 254: return False
+            if b0 == 100 and 64 <= b1 <= 127: return False
+            if b0 == 198 and b1 in (18, 19): return False
+        except Exception:
+            return False
+    return True
 
 
 def is_cdn_anycast_ip(ip_str):
@@ -710,30 +732,42 @@ def parse_uri_to_outbound(uri, tag):
             host = str(j.get("add", "")).strip()
             port = int(str(j.get("port", 0)).strip())
             uuid = str(j.get("id", "")).strip()
-            if not host or not (1 <= port <= 65535) or len(uuid) < 8:
+            if not is_public_host(host) or not (1 <= port <= 65535) or not re.fullmatch(r"[0-9a-fA-F]{32}", uuid.replace("-", "")):
                 return None
             if int(str(j.get("aid", 0) or 0)) != 0:
                 return None
             scy = str(j.get("scy", "auto") or "auto").lower()
             if scy not in ("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"):
                 scy = "auto"
-            net = str(j.get("net", "tcp") or "tcp").lower()
-            if net not in ("tcp", "ws", "httpupgrade", ""):
+            net = str(j.get("net", "tcp") or "tcp").lower() or "tcp"
+            tls_val = str(j.get("tls", "") or "").lower().strip()
+            if tls_val not in ("", "none", "tls"):
+                return None
+            use_tls = (tls_val == "tls")
+            if net in ("ws", "httpupgrade"):
+                if not use_tls:
+                    return None
+            elif net == "tcp":
+                hdr_t = str(j.get("type", "none") or "none").lower().strip()
+                if hdr_t not in ("", "none"):
+                    return None
+            else:
                 return None
             out = {
                 "type": "vmess", "tag": tag, "server": host, "server_port": port,
                 "uuid": uuid, "alter_id": 0, "security": scy,
             }
-            tls_val = str(j.get("tls", "") or "").lower()
             host_hdr = str(j.get("host", "") or "").strip()
-            sni = str(j.get("sni", "") or "").strip() or host_hdr or host
+            sni = (str(j.get("sni", "") or "").strip() or host_hdr or host) if use_tls else ""
             proto_label = "vmess"
-            if tls_val == "tls":
+            if use_tls:
+                if not sni or IPV4_LIT_RE.match(sni):
+                    return None
                 fp = str(j.get("fp", "chrome") or "chrome").lower()
                 if fp not in VALID_FPS:
                     fp = "chrome"
                 out["tls"] = {
-                    "enabled": True, "server_name": sni, "insecure": True,
+                    "enabled": True, "server_name": sni,
                     "utls": {"enabled": True, "fingerprint": fp},
                 }
                 proto_label = "vmess-tls"
@@ -755,15 +789,18 @@ def parse_uri_to_outbound(uri, tag):
         u = urllib.parse.urlsplit(uri)
         host = (u.hostname or "").strip()
         port = u.port
-        if scheme != "ss" and (not host or not port or not (1 <= port <= 65535)):
+        if scheme != "ss" and (not is_public_host(host) or not port or not (1 <= port <= 65535)):
             return None
         q = {k.lower(): urllib.parse.unquote(v[0]) for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items()}
 
         if scheme == "vless":
             uuid = urllib.parse.unquote(u.username or "").strip()
-            if len(uuid) < 8:
+            if not re.fullmatch(r"[0-9a-fA-F]{32}", uuid.replace("-", "")):
                 return None
-            net = q.get("type", "tcp").lower()
+            enc_v = q.get("encryption", "none").lower().strip()
+            if enc_v and enc_v != "none":
+                return None
+            net = q.get("type", "tcp").lower() or "tcp"
             sec = q.get("security", "").lower()
             flow = q.get("flow", "").strip()
             fp = q.get("fp", "chrome").lower()
@@ -776,7 +813,13 @@ def parse_uri_to_outbound(uri, tag):
                 pbk = q.get("pbk", "").strip()
                 sid = q.get("sid", "").strip()
                 sni = (q.get("sni") or "").strip()
-                if not pbk or not sni:
+                if not pbk or not sni or IPV4_LIT_RE.match(sni):
+                    return None
+                pbk_pad = pbk.replace("+", "-").replace("/", "_")
+                pbk_pad += "=" * (-len(pbk_pad) % 4)
+                if len(base64.urlsafe_b64decode(pbk_pad)) != 32:
+                    return None
+                if sid and (len(sid) > 16 or (len(sid) & 1) != 0 or not re.fullmatch(r"[0-9a-fA-F]+", sid)):
                     return None
                 out = {
                     "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
@@ -792,10 +835,12 @@ def parse_uri_to_outbound(uri, tag):
 
             if net not in ("tcp", "ws", "httpupgrade", "") or sec != "tls" or flow:
                 return None
-            sni = q.get("sni") or q.get("host") or host
+            sni = (q.get("sni") or q.get("host") or host).strip()
+            if not sni or IPV4_LIT_RE.match(sni):
+                return None
             out = {
                 "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
-                "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
+                "tls": {"enabled": True, "server_name": sni, "utls": {"enabled": True, "fingerprint": fp}},
             }
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
@@ -811,28 +856,44 @@ def parse_uri_to_outbound(uri, tag):
 
         if scheme == "trojan":
             pwd = urllib.parse.unquote(u.username or "").strip()
-            if not pwd:
+            if not pwd or len(pwd) > 160:
                 return None
-            net = q.get("type", "tcp").lower()
-            if net not in ("tcp", "ws", ""):
+            sec = q.get("security", "tls").lower().strip()
+            if sec not in ("", "tls"):
                 return None
-            sni = q.get("sni") or q.get("host") or host
+            net = q.get("type", "tcp").lower() or "tcp"
+            if net not in ("tcp", "ws", "httpupgrade"):
+                return None
+            sni = (q.get("sni") or q.get("peer") or q.get("host") or host).strip()
+            if not sni or IPV4_LIT_RE.match(sni):
+                return None
             fp = q.get("fp", "chrome").lower()
             if fp not in VALID_FPS:
                 fp = "chrome"
             out = {
                 "type": "trojan", "tag": tag, "server": host, "server_port": int(port), "password": pwd,
-                "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
+                "tls": {"enabled": True, "server_name": sni, "utls": {"enabled": True, "fingerprint": fp}},
             }
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
                 if q.get("host"):
                     ws["headers"] = {"Host": q["host"]}
                 out["transport"] = ws
+            elif net == "httpupgrade":
+                hu = {"type": "httpupgrade", "path": q.get("path", "/") or "/"}
+                if q.get("host"):
+                    hu["host"] = q["host"]
+                out["transport"] = hu
             return out, host, int(port), "trojan-tls", remark, None, ("trojan", host.lower(), int(port), pwd.lower(), (q.get("host") or sni).lower())
 
         if scheme == "ss":
-            body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
+            raw_ss = uri.split("://", 1)[1].split("#", 1)[0]
+            if "?" in raw_ss:
+                body, sq = raw_ss.split("?", 1)
+                if "plugin=" in sq.lower():
+                    return None
+            else:
+                body = raw_ss
             if "@" in body:
                 user_part, hp = body.rsplit("@", 1)
                 if ":" not in user_part:
@@ -847,14 +908,13 @@ def parse_uri_to_outbound(uri, tag):
                 h2, p2 = hp.rsplit(":", 1)
                 host, port = h2.strip("[]"), int(p2)
             method = method.strip().lower()
-            if method not in ALLOWED_SS or not pwd or not host:
+            if method not in ALLOWED_SS or not pwd or len(pwd) > 160 or not is_public_host(host) or not (1 <= port <= 65535):
                 return None
             out = {"type": "shadowsocks", "tag": tag, "server": host, "server_port": int(port), "method": method, "password": pwd}
             return out, host, int(port), "ss-aead", remark, None, ("ss", host.lower(), int(port), pwd, "")
     except Exception:
         return None
     return None
-
 
 def format_labeled_uri(node, real_cc, ttfb_ms, speed_kbps):
     label = f"MW_GHOST_{real_cc}_{node['proto']}_{ttfb_ms}ms_{speed_kbps}KB"
@@ -1132,12 +1192,15 @@ def test_single_port(port, node, ex_direct_ips):
     ai_clean = False
     try:
         p3 = subprocess.run(
-            ["curl", "-sS", "--max-time", "5", "--proxy", proxy, "-o", "/dev/null",
-             "-w", "%{http_code}", "https://api.openai.com/v1/models"],
-            capture_output=True, text=True, timeout=7
+            ["curl", "-sS", "--max-time", "6", "--proxy", proxy,
+             "https://generativelanguage.googleapis.com/v1beta/models?key=MW_LOCATION_VERIFICATION"],
+            capture_output=True, text=True, timeout=8
         )
-        if p3.returncode == 0 and p3.stdout.strip() in ("401", "200"):
-            ai_clean = True
+        if p3.returncode == 0:
+            low3 = (p3.stdout or "").lower()
+            if (("api_key_invalid" in low3 or "api key not valid" in low3 or "invalid_argument" in low3)
+                    and "location" not in low3 and "failed_precondition" not in low3):
+                ai_clean = True
     except Exception:
         pass
 

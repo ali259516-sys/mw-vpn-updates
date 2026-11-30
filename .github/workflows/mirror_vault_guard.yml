@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mw-mirror-${{ github.event.inputs.target_branch || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   mirror-and-notify:
     runs-on: ubuntu-latest
@@ -40,9 +44,22 @@ jobs:
           ref: ${{ env.EVENT_BRANCH }}
           fetch-depth: 1
 
+      - name: Checkout main scripts (when mirroring admin-vault)
+        if: env.EVENT_BRANCH != 'main'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _main_scripts
+          fetch-depth: 1
+
       - name: Verify ECDSA Signatures (if main)
-        if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
+        if: env.EVENT_BRANCH == 'main'
         run: python3 scripts/verify_policy.py update.json
 
       - name: Mirror to GitLab & Send Telegram Notification
-        run: python3 scripts/mirror_and_alert.py
+        run: |
+          if [ "$EVENT_BRANCH" != "main" ] && [ -f "_main_scripts/scripts/mirror_and_alert.py" ]; then
+            python3 _main_scripts/scripts/mirror_and_alert.py
+          else
+            python3 scripts/mirror_and_alert.py
+          fi

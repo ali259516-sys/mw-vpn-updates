@@ -1,18 +1,29 @@
 name: MW VPN Fleet Watchdog
 on:
   schedule:
-    - cron: '17 */2 * * *'
+    - cron: '47 */2 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mw-vpn-watchdog
+  cancel-in-progress: true
 
 jobs:
   health:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - name: Ensure cryptography available
         run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
       - name: Run Silent Watchdog
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           CTRL_MIRROR_URL: ${{ secrets.CTRL_MIRROR_PUBLIC_URL }}

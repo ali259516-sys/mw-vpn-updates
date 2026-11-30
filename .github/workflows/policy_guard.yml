@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mw-policy-guard
+  cancel-in-progress: false
+
 jobs:
   verify-policy:
     runs-on: ubuntu-latest
