@@ -1,103 +1,53 @@
-name: MW Ghost Route Pool Hunter (Isolated)
+name: Global Zero-CF Route Pool Scanner
 
 on:
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '0 */3 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: route-pool-global-clean
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
-concurrency:
-  group: mw-ghost-route-pool
-  cancel-in-progress: true
-
 jobs:
-  hunt_route_pool:
+  build-route-pool:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 18
     steps:
-      - name: Checkout repository
+      - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Ensure cryptography available
-        run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
-
-      - name: Download & Validate sing-box v1.10.7
+      - name: Install Xray-core & cryptography
         run: |
-          curl -fsSL --retry 4 --retry-delay 3 --max-time 60 \
-            "https://github.com/SagerNet/sing-box/releases/download/v1.10.7/sing-box-1.10.7-linux-amd64.tar.gz" -o /tmp/sb.tar.gz
-          tar -tzf /tmp/sb.tar.gz | grep -q "^sing-box-1.10.7-linux-amd64/sing-box$"
-          tar -xzf /tmp/sb.tar.gz -C /tmp sing-box-1.10.7-linux-amd64/sing-box
-          chmod +x /tmp/sing-box-1.10.7-linux-amd64/sing-box
-          mv /tmp/sing-box-1.10.7-linux-amd64/sing-box /usr/local/bin/sing-box
-          sing-box version | grep -q "1.10.7"
-          sing-box version
+          python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet --break-system-packages cryptography || pip3 install --quiet cryptography
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -oq /tmp/xray.zip xray -d "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/xray"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Fetch Real-Time feeds & route-pool Heads (Zero-Lag Isolation)
+      - name: Run Global Zero-CF Scanner
+        run: python3 scripts/route_pool_global_clean.py
+
+      - name: Publish encrypted-only orphan route-pool branch
         run: |
-          if git fetch origin feeds --depth=1 2>/dev/null; then
-            git show FETCH_HEAD:vip_clean.txt > prev_vip_clean.txt 2>/dev/null || true
-          fi
-          if git fetch origin route-pool --depth=1 2>/dev/null; then
-            git show FETCH_HEAD:route_pool.txt > prev_route_pool.txt 2>/dev/null || true
-            git show FETCH_HEAD:ghost_sources_state.json > prev_ghost_sources_state.json 2>/dev/null || true
-          fi
-          echo "Main feed lines loaded: $(wc -l < prev_vip_clean.txt 2>/dev/null || echo 0)"
-          echo "Prev ghost lines loaded: $(wc -l < prev_route_pool.txt 2>/dev/null || echo 0)"
-
-      - name: "Run Ghost Route Hunter v5.2 (Strict Zero-Overlap + Fast Batch)"
-        env:
-          SINGBOX_BIN: /usr/local/bin/sing-box
-          ROUTE_OUT_DIR: /tmp/route_out
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-        run: python3 scripts/ghost_route_hunter.py
-
-      - name: Safety Floor, Encrypt Atomically & Publish to route-pool
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ ! -s /tmp/route_out/route_pool.json ]; then
-            echo "No output generated; preserving previous route-pool."
+          if [ ! -s route_pool.enc ] || [ ! -s meta.json ]; then
+            echo "[INFO] No new pool generated; preserving existing route-pool branch."
             exit 0
           fi
-          NEW_CNT=$(python3 -c 'import json; d=json.load(open("/tmp/route_out/route_pool.json")); print(sum(len(v) for v in (d.get("countries") or {}).values()))')
-          PREV_CNT=0
-          if git fetch origin route-pool --depth=1 2>/dev/null; then
-            if git show FETCH_HEAD:route_pool.json > /tmp/prev_route_pool.json 2>/dev/null; then
-              PREV_CNT=$(python3 -c 'import json; d=json.load(open("/tmp/prev_route_pool.json")); print(sum(len(v) for v in (d.get("countries") or {}).values()))' || echo 0)
-            fi
-          fi
-          echo "Ghost nodes: new=${NEW_CNT}, prev=${PREV_CNT}"
-          if [ "$NEW_CNT" -lt 6 ] && [ "$PREV_CNT" -ge 12 ]; then
-            echo "[SAFETY FLOOR] Too few new nodes (${NEW_CNT} vs prev ${PREV_CNT}); preserving healthy route-pool!"
-            exit 0
-          fi
-          rm -rf /tmp/mw_route_branch
-          mkdir -p /tmp/mw_route_branch
-          cp /tmp/route_out/route_pool.json /tmp/route_out/route_pool.txt /tmp/route_out/route_stats.txt /tmp/mw_route_branch/
-          python3 scripts/mw_feed_crypto.py enc /tmp/route_out/route_pool.json /tmp/mw_route_branch/route_pool.enc
-          [ -s /tmp/route_out/ghost_sources_state.json ] && cp /tmp/route_out/ghost_sources_state.json /tmp/mw_route_branch/
-          cd /tmp/mw_route_branch
-          git init -b route-pool
-          git config user.name "MW Ghost Route Hunter"
-          git config user.email "ghost-route@mw-vpn.local"
-          git add .
-          git commit -m "Ghost Route Pool v5.2 Global ($(date -u +'%Y-%m-%d %H:%M UTC') | ${NEW_CNT} nodes)"
-          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
-            push --force "https://github.com/${GITHUB_REPOSITORY}.git" route-pool:route-pool
-
-      - name: Purge jsDelivr CDN cache for route-pool
-        run: |
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_pool.enc" || true
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_pool.json" || true
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@route-pool/route_stats.txt" || true
+          mkdir -p /tmp/rp_out
+          cp -f route_pool.enc meta.json /tmp/rp_out/
+          git config user.name "mw-route-bot"
+          git config user.email "bot@maintenanceworld.local"
+          git checkout --orphan route-pool-stage
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx >/dev/null 2>&1 || true
+          cp -f /tmp/rp_out/route_pool.enc /tmp/rp_out/meta.json .
+          git add route_pool.enc meta.json
+          git commit -m "chore(route-pool): update global zero-cf clean pool"
+          git push -f origin HEAD:refs/heads/route-pool
+          curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc" >/dev/null || true
+          curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/meta.json" >/dev/null || true
