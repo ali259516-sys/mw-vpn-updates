@@ -40,8 +40,9 @@ def decode_if_v1(raw):
 def send_tg(msg):
     tok = os.environ.get("TG_BOT_TOKEN", "").strip()
     cid = os.environ.get("TG_CHAT_ID", "").strip()
+    print(msg, flush=True)
     if not tok or not cid:
-        print(msg); return
+        return
     data = urllib.parse.urlencode({"chat_id": cid, "text": msg[:3900]}).encode("utf-8")
     req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
     urllib.request.urlopen(req, timeout=15).read()
@@ -144,7 +145,7 @@ def main():
             base_m += "/"
         for ch in sig_keys.keys():
             try:
-                m_obj = json.loads(http_get(f"{base_m}{ch}"))
+                m_obj = json.loads(http_get(f"{base_m}{ch}?t={bust}"))
                 m_seq = int(m_obj.get("seq", 0))
                 gh_seq = ch_seqs.get(ch, 0)
                 if m_seq < gh_seq:
