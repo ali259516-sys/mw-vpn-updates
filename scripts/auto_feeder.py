@@ -2101,7 +2101,7 @@ public final class RealExitVerifier {
             InputStream in = ssl.getInputStream();
             long rdDeadline = System.currentTimeMillis() + 3600L;
             try {
-                while (baos.size() < 8192 && System.currentTimeMillis() < rdDeadline) {
+                while (baos.size() < 32768 && System.currentTimeMillis() < rdDeadline) {
                     int r = in.read(buf);
                     if (r <= 0) break;
                     baos.write(buf, 0, r);
@@ -2125,13 +2125,20 @@ public final class RealExitVerifier {
             }
             if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429")
                     || loc.contains("/faq") || loc.contains("unsupported") || loc.contains("sorry")
+                    || loc.contains("not-available") || loc.contains("not_available")
+                    || loc.contains("unavailable") || loc.contains("consent.google.com")
+                    || loc.contains("support.google.com") || loc.contains("/error")
                     || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
-                    || lower.contains("location is not supported")) {
+                    || lower.contains("location is not supported") || lower.contains("not available in your")
+                    || lower.contains("isn't supported in your") || lower.contains("isn't available in your")
+                    || lower.contains("gemini isn't currently supported") || lower.contains("consent.google.com")) {
                 return false;
             }
             return first.contains(" 200")
                     || ((first.contains(" 301") || first.contains(" 302") || first.contains(" 307"))
-                        && (loc.contains("gemini.google.com") || loc.contains("accounts.google.com") || loc.startsWith("/")));
+                        && (loc.contains("gemini.google.com/app") || loc.equals("https://gemini.google.com/")
+                            || loc.startsWith("https://gemini.google.com/?") || loc.contains("accounts.google.com")
+                            || loc.equals("/app") || loc.startsWith("/app?") || loc.equals("/") || loc.startsWith("/?")));
         } catch (Throwable ignored) {
             return false;
         } finally {
