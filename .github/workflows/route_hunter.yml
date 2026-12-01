@@ -51,3 +51,46 @@ jobs:
           git push -f origin HEAD:refs/heads/route-pool
           curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc" >/dev/null || true
           curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/meta.json" >/dev/null || true
+
+      - name: Notify Telegram (Secret Route Pool)
+        if: success()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          python3 - << 'PY_TG'
+          import json, os, time, urllib.parse, urllib.request
+
+          tok = os.environ.get("TG_BOT_TOKEN", "").strip()
+          cid = os.environ.get("TG_CHAT_ID", "").strip()
+          repo = os.environ.get("GITHUB_REPOSITORY", "ali259516-sys/mw-vpn-updates")
+          if not tok or not cid:
+              print("[TG] Missing TG_BOT_TOKEN or TG_CHAT_ID; skipping.")
+              raise SystemExit(0)
+
+          meta = {}
+          try:
+              url = f"https://raw.githubusercontent.com/{repo}/route-pool/meta.json?t={int(time.time())}"
+              with urllib.request.urlopen(url, timeout=15) as r:
+                  meta = json.loads(r.read().decode("utf-8"))
+          except Exception as e:
+              print("[TG] meta.json fetch warning:", e)
+
+          total_nodes = meta.get("total_nodes", "?")
+          total_countries = meta.get("total_countries", "?")
+          counts = meta.get("counts") or {}
+          top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+          top_str = " | ".join(f"{k}:{v}" for k, v in top) if top else "N/A"
+
+          msg = (
+              "🛰️ تحديث الراصد السري (v10 Global Clean)\n"
+              f"• العقد النظيفة: {total_nodes}\n"
+              f"• عدد الدول: {total_countries}\n"
+              f"• أبرز الدول: {top_str}"
+          )
+
+          data = urllib.parse.urlencode({"chat_id": cid, "text": msg}).encode("utf-8")
+          req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
+          with urllib.request.urlopen(req, timeout=15) as r:
+              print("[TG] Sent HTTP", r.status)
+          PY_TG
