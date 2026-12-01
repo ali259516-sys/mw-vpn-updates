@@ -40,17 +40,58 @@ jobs:
           fi
           mkdir -p /tmp/rp_out
           cp -f route_pool.enc meta.json /tmp/rp_out/
+          python3 - << 'PY_COMPAT'
+          import json, time
+          from pathlib import Path
+
+          meta = json.loads(Path("/tmp/rp_out/meta.json").read_text(encoding="utf-8"))
+          counts = meta.get("counts") or {}
+          total_nodes = int(meta.get("total_nodes") or sum(counts.values()))
+          total_countries = int(meta.get("total_countries") or len(counts))
+          updated_at = int(meta.get("updated_at") or time.time())
+          ts_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(updated_at))
+
+          top_pairs = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+          cc_line = " | ".join(f"{k}:{v}" for k, v in top_pairs)
+
+          stats_txt = (
+              f"Engine: Global Zero-CF Route Pool Scanner v10\n"
+              f"Updated: {ts_str}\n"
+              f"Total Nodes: {total_nodes}\n"
+              f"Total Countries: {total_countries}\n"
+              f"Countries: {cc_line}\n"
+          )
+          Path("/tmp/rp_out/route_stats.txt").write_text(stats_txt, encoding="utf-8")
+
+          compat_json = {
+              "updated_at": updated_at,
+              "engine": "v10-global-clean",
+              "total_nodes": total_nodes,
+              "total_countries": total_countries,
+              "counts": counts,
+              "countries": {cc: [f"ENC-{cc}-{i+1}" for i in range(int(cnt))] for cc, cnt in top_pairs},
+          }
+          Path("/tmp/rp_out/route_pool.json").write_text(
+              json.dumps(compat_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+
+          txt_lines = [f"# MW Secret Route Pool v10 | Nodes: {total_nodes} | Countries: {total_countries} | {ts_str}"]
+          for cc, cnt in top_pairs:
+              txt_lines.append(f"{cc}: {cnt}")
+          Path("/tmp/rp_out/route_pool.txt").write_text("\n".join(txt_lines) + "\n", encoding="utf-8")
+          PY_COMPAT
           git config user.name "mw-route-bot"
           git config user.email "bot@maintenanceworld.local"
           git checkout --orphan route-pool-stage
           git rm -rf . >/dev/null 2>&1 || true
           git clean -fdx >/dev/null 2>&1 || true
-          cp -f /tmp/rp_out/route_pool.enc /tmp/rp_out/meta.json .
-          git add route_pool.enc meta.json
-          git commit -m "chore(route-pool): update global zero-cf clean pool"
+          cp -f /tmp/rp_out/route_pool.enc /tmp/rp_out/meta.json /tmp/rp_out/route_stats.txt /tmp/rp_out/route_pool.json /tmp/rp_out/route_pool.txt .
+          git add route_pool.enc meta.json route_stats.txt route_pool.json route_pool.txt
+          git commit -m "chore(route-pool): update global zero-cf clean pool + admin report files"
           git push -f origin HEAD:refs/heads/route-pool
-          curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc" >/dev/null || true
-          curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/meta.json" >/dev/null || true
+          for f in route_pool.enc meta.json route_stats.txt route_pool.json route_pool.txt; do
+            curl -sS -m 8 "https://purge.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/${f}" >/dev/null || true
+          done
 
       - name: Notify Telegram (Secret Route Pool)
         if: success()
