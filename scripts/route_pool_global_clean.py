@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, concurrent.futures, hashlib, ipaddress, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import base64, concurrent.futures, hashlib, ipaddress, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 PUBLIC_KEY_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
@@ -125,7 +125,7 @@ def alloc_local_port() -> int:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
-def wait_port_open(port: int, proc, max_wait: float = 1.6) -> bool:
+def wait_port_open(port: int, proc, max_wait: float = 2.8) -> bool:
     deadline = time.monotonic() + max_wait
     while time.monotonic() < deadline:
         if proc.poll() is not None:
@@ -284,6 +284,30 @@ def classify_bucket(hcc) -> str:
         return "ASIA"
     return "GL"
 
+def is_public_resolved_host(host: str) -> bool:
+    if not is_public_host(host):
+        return False
+    try:
+        infos = socket.getaddrinfo(host, 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        if not infos:
+            return False
+        for info in infos:
+            addr = ipaddress.ip_address(info[4][0])
+            if not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_reserved:
+                return False
+        return True
+    except Exception:
+        return False
+
+class _SafeHttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        pu = urllib.parse.urlsplit(newurl)
+        if pu.scheme.lower() != "https" or not is_public_resolved_host(pu.hostname or ""):
+            raise urllib.error.URLError(f"Blocked unsafe redirect: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+_SAFE_OPENER = urllib.request.build_opener(_SafeHttpsRedirect())
+
 def fetch_text(url: str, timeout: int = 10, cache_bust: bool = False) -> str:
     try:
         req_url = url
@@ -293,7 +317,7 @@ def fetch_text(url: str, timeout: int = 10, cache_bust: bool = False) -> str:
             req_url,
             headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"}
         )
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _SAFE_OPENER.open(req, timeout=timeout) as r:
             return r.read(2_500_000).decode("utf-8", errors="ignore").lstrip("\ufeff")
     except Exception:
         return ""
@@ -338,6 +362,30 @@ def load_main_pool_hosts() -> set:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
         except Exception:
             continue
+    cdn_nets = (
+        ipaddress.ip_network("104.16.0.0/12"), ipaddress.ip_network("172.64.0.0/13"),
+        ipaddress.ip_network("162.158.0.0/15"), ipaddress.ip_network("188.114.96.0/20"),
+        ipaddress.ip_network("198.41.128.0/17"), ipaddress.ip_network("108.162.192.0/18"),
+        ipaddress.ip_network("141.101.64.0/18"), ipaddress.ip_network("151.101.0.0/16"),
+    )
+    def _res_main(h):
+        if IPV4_RE.match(h):
+            return h
+        try:
+            infos = socket.getaddrinfo(h, 443, socket.AF_INET, socket.SOCK_STREAM)
+            return infos[0][4][0] if infos else ""
+        except Exception:
+            return ""
+    if hosts:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=24) as _ex:
+            for ip in _ex.map(_res_main, list(hosts)):
+                if ip and IPV4_RE.match(ip):
+                    try:
+                        addr = ipaddress.IPv4Address(ip)
+                        if not any(addr in net for net in cdn_nets):
+                            hosts.add(ip)
+                    except Exception:
+                        pass
     return hosts
 
 def load_prev_route_pool_nodes():
@@ -592,7 +640,7 @@ def test_node_zero_cf(item, deadline_mono: float):
             json.dump(cfg, tf)
             cfg_path = tf.name
         proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if not wait_port_open(socks_port, proc, 1.6):
+        if not wait_port_open(socks_port, proc, 2.8):
             return None
 
         # 1) Cloudflare trace: real exit country + exit IP + WARP detection + raw TTFB
@@ -648,6 +696,23 @@ def test_node_zero_cf(item, deadline_mono: float):
         except Exception:
             return None
 
+        # 3.5) Real 64KB Throughput Probe (rejects throttled/unusable servers)
+        r_spd = subprocess.run(
+            base_curl + ["-m", "7", "-A", ua, "-o", os.devnull, "-w", "%{http_code}:%{size_download}:%{speed_download}", "https://speed.cloudflare.com/__down?bytes=65536"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=9
+        )
+        speed_kbps = 0
+        if r_spd.returncode != 0:
+            return None
+        try:
+            sc_s, sz_s, sp_s = (r_spd.stdout or "").strip().split(":")
+            speed_kbps = int(float(sp_s) / 1024.0)
+            min_req = 15 if cc in PRIORITY_CC else 25
+            if int(sc_s) != 200 or int(sz_s) < 32768 or speed_kbps < min_req:
+                return None
+        except Exception:
+            return None
+
         # 4) Bonus: Gemini GeoIP check for ai_clean (Non-EU only, non-blocking)
         ai_clean = False
         if cc not in EUROPE_CC and time.monotonic() < deadline_mono:
@@ -666,7 +731,7 @@ def test_node_zero_cf(item, deadline_mono: float):
             "cc": cc, "host": host, "exit_ip": exit_ip, "uri": uri,
             "cf_clean": True, "ai_clean": ai_clean,
             "is_warp": is_warp, "is_chacha": is_chacha_outbound(outbound),
-            "raw_ttfb": raw_ttfb, "tcp_ms": tcp_ms
+            "raw_ttfb": raw_ttfb, "tcp_ms": tcp_ms, "speed_kbps": speed_kbps
         }
     except Exception:
         return None
@@ -789,7 +854,7 @@ def main():
         to_verify.extend(leftovers[:520 - len(to_verify)])
 
     verified_all = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:
         futs = [ex.submit(test_node_zero_cf, item, scan_deadline) for item in to_verify]
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
@@ -806,17 +871,21 @@ def main():
         eip = res["exit_ip"]
         if h in seen_final_hosts:
             continue
-        if eip and eip in seen_final_ips:
+        if eip and (eip in seen_final_ips or eip in main_hosts):
             continue
         seen_final_hosts.add(h)
         if eip:
             seen_final_ips.add(eip)
-        by_cc.setdefault(res["cc"], []).append({
+        entry = {
             "uri": res["uri"],
             "cf_clean": True,
             "ai_clean": res["ai_clean"],
-            "ttfb_ms": min(res["raw_ttfb"], 900)
-        })
+            "ttfb_ms": res["raw_ttfb"],
+            "speed_kbps": res.get("speed_kbps", 0)
+        }
+        if eip:
+            entry["ip"] = eip
+        by_cc.setdefault(res["cc"], []).append(entry)
 
     final_countries = {}
     for cc, items in sorted(by_cc.items()):
@@ -829,8 +898,9 @@ def main():
         sys.exit(0)
 
     # Enforce strict <= 340 KB cap mathematically (MW VPN MAX_MANIFEST_BYTES = 384 KB)
+    now_ep = int(time.time())
     while True:
-        payload = json.dumps({"updated_at": int(time.time()), "countries": final_countries}, ensure_ascii=False, separators=(",", ":"))
+        payload = json.dumps({"updated_at": now_ep, "updated_epoch": now_ep, "countries": final_countries}, ensure_ascii=False, separators=(",", ":"))
         enc_payload = encrypt_v1(payload)
         if len(enc_payload.encode("utf-8")) <= MAX_ENC_BYTES:
             break
@@ -853,8 +923,11 @@ def main():
                 if len(final_countries[cc]) > 1:
                     final_countries[cc].pop()
                     trimmed = True
+        if not trimmed and len(final_countries) > 1:
+            final_countries.popitem()
+            trimmed = True
         if not trimmed:
-            break
+            raise RuntimeError("Encrypted route_pool exceeds MAX_ENC_BYTES even with 1 country")
 
     assert decrypt_v1(enc_payload) == payload, "AES-GCM self-check failed"
 

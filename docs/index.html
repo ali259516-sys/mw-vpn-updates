@@ -3,9 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://raw.githubusercontent.com https://cdn.jsdelivr.net https://fastly.jsdelivr.net https://mw-ctrl-mirror.ali259516.workers.dev; base-uri 'none'; form-action 'none'">
 <title>MW VPN — Official Release &amp; Privacy Policy | مركز عالم الصيانة</title>
 <style>
-  :root{--bg:#060B18;--card:#0C1832;--border:#1E3F7A;--cyan:#00E5FF;--green:#00E676;--gold:#FFD54F;--txt:#EAF2FF;--sub:#9BB5DC}
+  :root{--bg:#060B18;--card:#0C1832;--border:#1E3F7A;--cyan:#00E5FF;--green:#00E676;--gold:#FFD54F;--red:#FF5252;--txt:#EAF2FF;--sub:#9BB5DC}
   *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif}
   body{background:radial-gradient(circle at 15% 10%,#122A5C 0%,var(--bg) 52%,#030610 100%);color:var(--txt);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
   .wrap{width:100%;max-width:500px}
@@ -16,9 +18,11 @@
   .pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0}
   .pill{background:#112347;border:1px solid #244885;color:var(--cyan);font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px}
   .pill.g{color:var(--green);border-color:#1D6F4B}
+  .pill.r{color:var(--red);border-color:#7A2323}
   .btn{display:block;width:100%;text-align:center;text-decoration:none;font-weight:800;font-size:16px;padding:15px;border-radius:16px;margin-top:12px;transition:transform .15s}
   .btn:active{transform:scale(.98)}
   .btn-main{background:linear-gradient(90deg,var(--green),var(--cyan));color:#04101E;box-shadow:0 8px 24px rgba(0,229,255,.25)}
+  .btn-disabled{background:#1A2A4A;color:#7E99C2;pointer-events:none;box-shadow:none;opacity:.75}
   .btn-wa{background:#112447;border:1px solid var(--green);color:var(--green);font-size:14px;padding:12px}
   .box{background:#0A152C;border:1px solid #1C386A;border-radius:16px;padding:14px;margin-top:14px}
   .box h3{font-size:13px;color:var(--gold);margin-bottom:8px}
@@ -44,11 +48,11 @@
     <h1>MW VPN</h1>
     <div class="sub">الإصدار الرسمي الموقّع من مركز عالم الصيانة</div>
     <div class="pills">
-      <span class="pill" id="verPill">جاري جلب الإصدار...</span>
+      <span class="pill" id="verPill">جاري التحقق التشفيري...</span>
       <span class="pill g" id="sizePill">Android 7–15</span>
     </div>
-    <a id="dlBtn" class="btn btn-main" href="#">⬇ تحميل أحدث نسخة (APK رسمي)</a>
-    <a id="waBtn" class="btn btn-wa" href="https://api.whatsapp.com/send?phone=963936284207" target="_blank" rel="noopener">تواصل للتفعيل والدعم عبر واتساب</a>
+    <a id="dlBtn" class="btn btn-main btn-disabled" aria-disabled="true" rel="noopener noreferrer">⏳ جاري تجهيز الرابط الرسمي الموقّع...</a>
+    <a id="waBtn" class="btn btn-wa" href="https://api.whatsapp.com/send?phone=963936284207" target="_blank" rel="noopener noreferrer">تواصل للتفعيل والدعم عبر واتساب</a>
     <div class="feats">
       <div class="feat">⚡ ثبات فائق على 3G/4G</div>
       <div class="feat">🛡️ تشفير TLS 1.3 + AEAD</div>
@@ -77,57 +81,161 @@
 </div>
 <script>
 const OWNER="ali259516-sys", REPO="mw-vpn-updates", BR="main";
-const URLS=[
-  `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BR}/update.json?t=${Math.floor(Date.now()/30000)}`,
-  `https://cdn.jsdelivr.net/gh/${OWNER}/${REPO}@${BR}/update.json?t=${Math.floor(Date.now()/30000)}`,
-  `https://fastly.jsdelivr.net/gh/${OWNER}/${REPO}@${BR}/update.json`
+const PUB_SPKI_B64="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ==";
+const MIRROR_BASE="https://mw-ctrl-mirror.ali259516.workers.dev";
+const ALLOWED_APK_PREFIXES=[
+  `https://cdn.jsdelivr.net/gh/${OWNER}/${REPO}@`,
+  `https://fastly.jsdelivr.net/gh/${OWNER}/${REPO}@`,
+  `https://raw.githubusercontent.com/${OWNER}/${REPO}/`,
+  `https://github.com/${OWNER}/${REPO}/releases/`
 ];
-async function loadManifest(){
-  for(const u of URLS){
+
+function b64ToBytes(b64){
+  const s=String(b64||"").replace(/-/g,"+").replace(/_/g,"/");
+  const pad=s+"=".repeat((4-s.length%4)%4);
+  const bin=atob(pad);
+  const out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+
+function derToRawP256(der){
+  if(!der || der.length<8 || der[0]!==0x30) return null;
+  let off=2;
+  if(der[1]&0x80) off=2+(der[1]&0x7f);
+  if(off+2>der.length || der[off]!==0x02) return null;
+  const rLen=der[off+1]; off+=2;
+  if(off+rLen>der.length) return null;
+  let r=der.slice(off,off+rLen); off+=rLen;
+  if(off+2>der.length || der[off]!==0x02) return null;
+  const sLen=der[off+1]; off+=2;
+  if(off+sLen>der.length) return null;
+  let s=der.slice(off,off+sLen);
+  while(r.length>0 && r[0]===0) r=r.slice(1);
+  while(s.length>0 && s[0]===0) s=s.slice(1);
+  if(r.length>32 || s.length>32) return null;
+  const out=new Uint8Array(64);
+  out.set(r,32-r.length);
+  out.set(s,64-s.length);
+  return out;
+}
+
+let cachedPubKey=null;
+async function verifyEcdsa(payload, sigB64u){
+  try{
+    if(!window.crypto || !crypto.subtle || !sigB64u) return false;
+    if(!cachedPubKey){
+      cachedPubKey=await crypto.subtle.importKey(
+        "spki", b64ToBytes(PUB_SPKI_B64),
+        {name:"ECDSA", namedCurve:"P-256"}, false, ["verify"]
+      );
+    }
+    const rawSig=derToRawP256(b64ToBytes(sigB64u));
+    if(!rawSig) return false;
+    return await crypto.subtle.verify(
+      {name:"ECDSA", hash:"SHA-256"},
+      cachedPubKey, rawSig, new TextEncoder().encode(payload)
+    );
+  }catch(_){
+    return false;
+  }
+}
+
+async function fetchJsonWithTimeout(url, ms){
+  const ctrl=new AbortController();
+  const tid=setTimeout(()=>ctrl.abort(), ms);
+  try{
+    const r=await fetch(url, {cache:"no-store", signal:ctrl.signal});
+    if(!r.ok) return null;
+    return await r.json();
+  }catch(_){
+    return null;
+  }finally{
+    clearTimeout(tid);
+  }
+}
+
+function isTrustedApkUrl(u){
+  return typeof u==="string" && ALLOWED_APK_PREFIXES.some(p=>u.startsWith(p));
+}
+
+function buildUrls(file){
+  const bust=Math.floor(Date.now()/30000);
+  return [
+    `${MIRROR_BASE}/${file}?t=${bust}`,
+    `https://cdn.jsdelivr.net/gh/${OWNER}/${REPO}@${BR}/${file}?t=${bust}`,
+    `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BR}/${file}?t=${bust}`,
+    `https://fastly.jsdelivr.net/gh/${OWNER}/${REPO}@${BR}/${file}`
+  ];
+}
+
+async function loadSponsor(){
+  for(const u of buildUrls("ads.json")){
+    const a=await fetchJsonWithTimeout(u, 4500);
+    if(!a || !a.seq || !a.ads_b64 || !a.sig_ads) continue;
+    const ok=await verifyEcdsa(`MWVPN_ADS_V1|${Number(a.seq)}|${String(a.ads_b64).trim()}`, String(a.sig_ads).trim());
+    if(!ok) continue;
     try{
-      const r=await fetch(u,{cache:"no-store"});
-      if(!r.ok) continue;
-      const m=await r.json();
-      if(!m || !m.apk_url) continue;
-      document.getElementById("verPill").textContent="الإصدار v"+(m.version_name||"1.0");
-      if(m.apk_size > 0){
-        document.getElementById("sizePill").textContent=(m.apk_size/1048576).toFixed(2)+" MB • موقّع ✓";
-      }
-      const dl=document.getElementById("dlBtn");
-      if(typeof m.apk_url==="string" && m.apk_url.startsWith("https://")){
-        dl.href=m.apk_url;
-      }
-      dl.textContent="⬇ تحميل MW VPN v"+(m.version_name||"")+" الآن";
-      document.getElementById("notesBox").textContent=m.changelog||"تحسينات في السرعة والاستقرار والأمان.";
-      if(m.apk_sha256){
-        document.getElementById("shaBox").textContent="APK SHA-256: "+m.apk_sha256;
-      }
-      if(m.ext_b64){
-        try{
-          const b64=m.ext_b64.replace(/-/g,"+").replace(/_/g,"/");
-          const pad=b64+"=".repeat((4-b64.length%4)%4);
-          const bytes=Uint8Array.from(atob(pad),function(c){return c.charCodeAt(0);});
-          const ext=JSON.parse(new TextDecoder().decode(bytes));
-          if(ext.sponsor){
-            if(ext.sponsor.wa_phone){
-              document.getElementById("waBtn").href="https://api.whatsapp.com/send?phone="+String(ext.sponsor.wa_phone).replace(/\D/g,"");
-            }
-            if(ext.sponsor.footer){
-              const foot=document.getElementById("footBox");
-              foot.textContent="";
-              foot.appendChild(document.createTextNode("جميع الحقوق محفوظة © "+(ext.sponsor.title||"مركز عالم الصيانة")));
-              foot.appendChild(document.createElement("br"));
-              foot.appendChild(document.createTextNode(String(ext.sponsor.footer)));
-            }
-          }
-        }catch(e){}
+      const dec=JSON.parse(new TextDecoder().decode(b64ToBytes(a.ads_b64)));
+      if(dec && dec.sponsor){
+        if(dec.sponsor.wa_phone){
+          document.getElementById("waBtn").href="https://api.whatsapp.com/send?phone="+String(dec.sponsor.wa_phone).replace(/\D/g,"");
+        }
+        if(dec.sponsor.footer){
+          const foot=document.getElementById("footBox");
+          foot.textContent="";
+          foot.appendChild(document.createTextNode("جميع الحقوق محفوظة © "+(dec.sponsor.title||"مركز عالم الصيانة")));
+          foot.appendChild(document.createElement("br"));
+          foot.appendChild(document.createTextNode(String(dec.sponsor.footer)));
+        }
       }
       return;
-    }catch(e){}
+    }catch(_){}
   }
-  document.getElementById("notesBox").textContent="تعذّر تحميل بيانات الإصدار تلقائياً — تواصل معنا عبر واتساب للحصول على الرابط المباشر.";
 }
+
+async function loadManifest(){
+  const dl=document.getElementById("dlBtn");
+  for(const u of buildUrls("update.json")){
+    const m=await fetchJsonWithTimeout(u, 4500);
+    if(!m || !m.sig_v2) continue;
+    const revSet=new Set((Array.isArray(m.revoked_devices)?m.revoked_devices:[]).map(x=>String(x||"").trim().toUpperCase()).filter(Boolean));
+    const revCsv=[...revSet].sort().join(",");
+    const canonV2=`MWVPN_CTRL_V2|${Number(m.seq||0)}|${Number(m.version_code||0)}|${String(m.version_name||"").trim()}|${Number(m.min_version_code||0)}|${String(m.apk_url||"").trim()}|${String(m.apk_sha256||"").trim().toLowerCase()}|${Number(m.apk_size||0)}|${String(m.changelog||"").trim()}|${m.kill_switch?"1":"0"}|${String(m.kill_message||"").trim()}|${revCsv}`;
+    const valid=await verifyEcdsa(canonV2, String(m.sig_v2).trim());
+    if(!valid) continue;
+
+    document.getElementById("verPill").textContent="الإصدار v"+(m.version_name||"1.0");
+    if(m.kill_switch){
+      const sp=document.getElementById("sizePill");
+      sp.textContent="التطبيق في وضع الصيانة";
+      sp.className="pill r";
+      dl.textContent="⏸ التحميل متوقف مؤقتاً للصيانة";
+      document.getElementById("notesBox").textContent=m.kill_message||"تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.";
+      return;
+    }
+
+    if(!isTrustedApkUrl(m.apk_url)) continue;
+    if(m.apk_size>0){
+      document.getElementById("sizePill").textContent=(m.apk_size/1048576).toFixed(2)+" MB • موقّع ECDSA ✓";
+    }
+    dl.href=m.apk_url;
+    dl.classList.remove("btn-disabled");
+    dl.removeAttribute("aria-disabled");
+    dl.textContent="⬇ تحميل MW VPN v"+(m.version_name||"")+" الآن";
+    document.getElementById("notesBox").textContent=m.changelog||"تحسينات في السرعة والاستقرار والأمان.";
+    if(m.apk_sha256){
+      document.getElementById("shaBox").textContent="APK SHA-256: "+m.apk_sha256;
+    }
+    return;
+  }
+  document.getElementById("verPill").textContent="تعذّر التحقق";
+  dl.textContent="❌ تعذّر التحقق من رابط التحميل";
+  document.getElementById("notesBox").textContent="تعذّر تحميل بيانات الإصدار الموقّعة تلقائياً — تواصل معنا عبر واتساب للحصول على الرابط المباشر.";
+}
+
 loadManifest();
+loadSponsor();
 </script>
 </body>
 </html>

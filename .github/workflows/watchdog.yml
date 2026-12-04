@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: mw-vpn-watchdog
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   health:

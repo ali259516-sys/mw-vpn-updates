@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout main
+      - name: Checkout main (depth 2 for anti-rollback seq check)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 2
 
-      - name: Verify ECDSA P-256 Signatures & FCM Budget
+      - name: Verify ECDSA P-256 Signatures, APK & Anti-Rollback
         run: python3 scripts/verify_policy.py update.json

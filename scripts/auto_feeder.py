@@ -361,7 +361,7 @@ MAX_PER_HOST_GLOBAL = 3
 
 MAX_AUTO_DISCOVERED_SOURCES = 260
 DISCOVERY_INTERVAL_SEC = 3 * 3600
-PREV_GHOST_POOL_FILE = "prev_route_pool.json"
+PREV_GHOST_POOL_FILE = "prev_route_pool.enc"
 META_DIRECTORIES_V7 = [
     "https://raw.githubusercontent.com/mehdirzfx/v2ray-sub/main/README.md",
     "https://raw.githubusercontent.com/Kolandone/v2raycollector/main/Sources.json",
@@ -1355,7 +1355,7 @@ public final class RealExitVerifier {
         hs[0] = 1; hs[1] = (byte) (bArr.length >>> 16); hs[2] = (byte) (bArr.length >>> 8); hs[3] = (byte) bArr.length;
         System.arraycopy(bArr, 0, hs, 4, bArr.length);
 
-        byte[] pl = new byte[16]; pl[0] = 1; pl[1] = 8;
+        byte[] pl = new byte[16]; pl[0] = 25; pl[1] = 1;
         long sec = System.currentTimeMillis() / 1000L;
         pl[4] = (byte) (sec >>> 24); pl[5] = (byte) (sec >>> 16); pl[6] = (byte) (sec >>> 8); pl[7] = (byte) sec;
         if (sid8 != null) System.arraycopy(sid8, 0, pl, 8, Math.min(8, sid8.length));
@@ -1712,7 +1712,7 @@ public final class RealExitVerifier {
             if (carrier == null) { raw.close(); return null; }
 
             if ("ws".equals(net)) {
-                String path = (wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath);
+                String path = ((wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath)).replace(" ", "%20");
                 byte[] kb = new byte[16]; RNG.nextBytes(kb);
                 String wsKey = Base64.getEncoder().encodeToString(kb);
                 String expAcc = Base64.getEncoder().encodeToString(
@@ -1735,7 +1735,7 @@ public final class RealExitVerifier {
                 if (!okAcc) { carrier.close(); return null; }
                 carrier = new WsSocket(carrier, bis, os);
             } else if ("httpupgrade".equals(net)) {
-                String path = (wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath);
+                String path = ((wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath)).replace(" ", "%20");
                 String req = "GET " + path + " HTTP/1.1\r\nHost: " + wsHost + "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nUser-Agent: Mozilla/5.0\r\n\r\n";
                 OutputStream os = carrier.getOutputStream();
                 os.write(req.getBytes(StandardCharsets.US_ASCII)); os.flush();
@@ -1819,7 +1819,7 @@ public final class RealExitVerifier {
             int sep = full.indexOf("\r\n\r\n");
             if (sep < 0) return null;
             String hdr = full.substring(0, sep);
-            if (!hdr.contains(" 200")) return null;
+            if (!hdr.split("\r?\n", 2)[0].contains(" 200")) return null;
             String body = full.substring(sep + 4);
             if (hdr.toLowerCase(Locale.ROOT).contains("transfer-encoding: chunked")) {
                 body = decodeChunkedBody(body);
@@ -1904,7 +1904,6 @@ public final class RealExitVerifier {
                             || first.contains(" 451")) {
                         cfExplicitBlocked = true;
                     } else if (first.contains(" 200")) {
-                        tStart = System.nanoTime();
                         byte[] buf = new byte[8192];
                         int total = 0;
                         long deadline = System.currentTimeMillis() + (isNear ? 4000L : 3600L);
@@ -1953,7 +1952,6 @@ public final class RealExitVerifier {
                 BufferedInputStream bis = new BufferedInputStream(ssl.getInputStream(), 16384);
                 String hdr = readHeaderBlock(bis);
                 if (hdr != null && hdr.split("\r?\n", 2)[0].contains(" 200")) {
-                    tStart = System.nanoTime();
                     byte[] buf = new byte[8192];
                     int total = 0;
                     long deadline = System.currentTimeMillis() + (isNear ? 3600L : 2800L);
@@ -2271,32 +2269,73 @@ def b64_decode_flex(raw: str) -> str:
 def is_public_host(host: str) -> bool:
     if not host or len(host) > 253 or " " in host or "[" in host or ":" in host:
         return False
-    h = host.lower().strip()
+    h = host.lower().strip().rstrip(".")
     if "." not in h or h in ("localhost", "0.0.0.0") or h.endswith(
         (".localhost", ".local", ".lan", ".home", ".internal", ".nip.io", ".sslip.io", ".xip.io")
     ):
         return False
-    if IPV4_RE.match(h):
+    if h.isdigit() or h.startswith("0x") or ".0x" in h:
+        return False
+    parts = h.split(".")
+    if all(re.fullmatch(r"(?:0x[0-9a-f]+|\d+)", x) for x in parts):
+        if len(parts) != 4 or any(len(x) > 1 and x.startswith("0") for x in parts) or any(not x.isdigit() for x in parts):
+            return False
         try:
-            p = [int(x) for x in h.split(".")]
-            if any(x < 0 or x > 255 for x in p):
+            ip = ipaddress.IPv4Address(h)
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
                 return False
-            b0, b1 = p[0], p[1]
-            if b0 in (0, 10, 127) or b0 >= 224:
+            b0, b1 = int(parts[0]), int(parts[1])
+            if (b0 == 100 and 64 <= b1 <= 127) or (b0 == 198 and b1 in (18, 19)):
                 return False
-            if b0 == 192 and b1 == 168:
-                return False
-            if b0 == 172 and 16 <= b1 <= 31:
-                return False
-            if b0 == 169 and b1 == 254:
-                return False
-            if b0 == 100 and 64 <= b1 <= 127:
-                return False
-            if b0 == 198 and b1 in (18, 19):
-                return False
+            return True
         except Exception:
             return False
     return True
+
+
+def is_public_resolved_host(host: str) -> bool:
+    if not is_public_host(host):
+        return False
+    try:
+        infos = socket.getaddrinfo(host, 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        if not infos:
+            return False
+        for info in infos:
+            addr = ipaddress.ip_address(info[4][0])
+            if not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_reserved:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+class _SafeHttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        pu = urllib.parse.urlsplit(newurl)
+        if pu.scheme.lower() != "https" or not is_public_resolved_host(pu.hostname or ""):
+            raise urllib.error.URLError(f"Blocked unsafe redirect: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(_SafeHttpsRedirect())
+
+
+def safe_urlopen(req, timeout=14):
+    return _SAFE_OPENER.open(req, timeout=timeout)
+
+
+def parse_query_raw(qs: str) -> dict:
+    out = {}
+    if not qs:
+        return out
+    for part in qs.split("&"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        kl = k.strip().lower()
+        if kl and kl not in out:
+            out[kl] = urllib.parse.unquote(v)
+    return out
 
 
 def sanitize_token(val: str) -> str:
@@ -2305,7 +2344,7 @@ def sanitize_token(val: str) -> str:
 
 def node_fingerprint(n: dict) -> str:
     ah = hashlib.sha256(n.get("auth", "").encode("utf-8", errors="ignore")).hexdigest()[:8]
-    return f"{n['j_proto']}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n.get('ws_host', '').lower()}|{n['ws_path']}|{ah}"
+    return f"{n['j_proto']}|{n.get('transport', 'tcp')}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n.get('ws_host', '').lower()}|{n['ws_path']}|{ah}"
 
 
 def subnet24_key(host: str) -> str:
@@ -2404,11 +2443,13 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
+            qs = parse_query_raw(q)
+            if qs.get("allowinsecure", "0").lower().strip() in ("1", "true"): return None
             sec = qs.get("security", "tls").lower().strip()
             if sec not in ("", "tls"):
                 return None
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
+            if typ == "raw": typ = "tcp"
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
@@ -2442,7 +2483,8 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
+            qs = parse_query_raw(q)
+            if qs.get("allowinsecure", "0").lower().strip() in ("1", "true"): return None
             enc_v = qs.get("encryption", "none").lower().strip()
             if enc_v and enc_v != "none":
                 return None
@@ -2451,7 +2493,7 @@ def parse_compatible_node(line: str):
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
+                if typ not in ("tcp", "raw", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
                 sid = sanitize_token(qs.get("sid", ""))
@@ -2479,6 +2521,7 @@ def parse_compatible_node(line: str):
                 return None
             if "vision" in flow:
                 return None
+            if typ == "raw": typ = "tcp"
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
@@ -2661,22 +2704,46 @@ def _extract_uri_id_v7(uri: str):
 
 
 def load_ghost_route_exclusions() -> dict:
-    """Bidirectional Zero-Overlap Link: loads isolated route-pool/route_pool.json so main feeds NEVER overlap."""
+    """Bidirectional Zero-Overlap Link: decrypts isolated route-pool/route_pool.enc so main feeds NEVER overlap."""
     ex = {"uris": set(), "exact": set(), "all_hosts": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import mw_feed_crypto as _mfc
+    except Exception:
+        _mfc = None
+
+    def _decode_pool_raw(txt: str):
+        s = (txt or "").strip()
+        if not s:
+            return None
+        if s.startswith("V1:") and _mfc is not None:
+            try:
+                s = _mfc.decrypt_text(s)
+            except Exception:
+                return None
+        try:
+            obj = json.loads(s)
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            return None
+
     pool_obj = None
     if os.path.isfile(PREV_GHOST_POOL_FILE):
-        pool_obj = load_json_safe(PREV_GHOST_POOL_FILE, None)
+        try:
+            pool_obj = _decode_pool_raw(open(PREV_GHOST_POOL_FILE, "r", encoding="utf-8", errors="ignore").read())
+        except Exception:
+            pool_obj = None
     if not isinstance(pool_obj, dict):
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
         if repo:
             for u in (
-                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json",
-                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.json",
+                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc",
+                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
             ):
                 try:
-                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.0"})
-                    with urllib.request.urlopen(req, timeout=12) as r:
-                        pool_obj = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.6"})
+                    with safe_urlopen(req, timeout=12) as r:
+                        pool_obj = _decode_pool_raw(r.read(1_500_000).decode("utf-8", errors="ignore"))
                     if isinstance(pool_obj, dict):
                         break
                 except Exception:
@@ -2819,7 +2886,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     def _pull_meta(murl):
         try:
             req = urllib.request.Request(murl, headers={"User-Agent": "MW-CloudHunter/7.0"})
-            with urllib.request.urlopen(req, timeout=12) as r:
+            with safe_urlopen(req, timeout=12) as r:
                 txt = r.read(1_800_000).decode("utf-8", errors="ignore")
             return raw_url_re.findall(txt)
         except Exception:
@@ -2908,7 +2975,7 @@ def fetch_feed(feed_tuple):
                 "Accept-Encoding": "identity",
             },
         )
-        with urllib.request.urlopen(req, timeout=14) as resp:
+        with safe_urlopen(req, timeout=14) as resp:
             raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
         if "://" not in raw:
             raw = b64_decode_flex(raw)
@@ -3088,9 +3155,22 @@ def verify_node_python_fallback(node: dict):
 def rewrite_clean_uri_tag(uri: str, real_cc: str, rtt_ms: int, ai_ok: bool, cf_ok: bool = False) -> str:
     if not real_cc or len(real_cc) != 2 or real_cc == "UN":
         return uri
-    base = uri.split("#", 1)[0] if "#" in uri else uri
     suffix = ("|AI" if ai_ok else "") + ("|CF" if cf_ok else "")
-    return f"{base}#MW-{real_cc}-{rtt_ms}ms{suffix}"
+    label = f"MW-{real_cc}-{rtt_ms}ms{suffix}"
+    if uri.lower().startswith("vmess://"):
+        try:
+            b64 = uri[8:].split("#", 1)[0].strip()
+            dec = b64_decode_flex(b64)
+            if dec:
+                obj = json.loads(dec)
+                if isinstance(obj, dict):
+                    obj["ps"] = label
+                    enc = base64.b64encode(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).decode("ascii")
+                    return f"vmess://{enc}"
+        except Exception:
+            pass
+    base = uri.split("#", 1)[0] if "#" in uri else uri
+    return f"{base}#{label}"
 
 
 def run_self_test() -> int:
@@ -3243,10 +3323,10 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 6:
+                    if m["zero_runs"] >= 3:
                         del auto_sources[url]
-                    elif m["zero_runs"] >= 3:
-                        m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
+                    elif m["zero_runs"] >= 2:
+                        m["quarantine_until"] = now_ts + (6 * 3600)
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
                 if len(items) > 0:
@@ -3295,7 +3375,13 @@ def main() -> int:
     def _tcp_alive(n):
         to = 2.0 if (n.get("is_prev") or n.get("hint_bucket") == "NEAR") else 1.4
         try:
-            with socket.create_connection((n["host"], n["port"]), timeout=to):
+            infos = socket.getaddrinfo(n["host"], n["port"], socket.AF_INET, socket.SOCK_STREAM)
+            if not infos:
+                return False
+            ipv4 = infos[0][4][0]
+            if not is_public_host(ipv4):
+                return False
+            with socket.create_connection((ipv4, n["port"]), timeout=to):
                 return True
         except Exception:
             return False
@@ -3388,13 +3474,8 @@ def main() -> int:
                     newly_verified += 1
                 verified.append(node)
     else:
-        mode_label = "Python Fallback (TCP+TLS)"
-        with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
-            for res in ex.map(verify_node_python_fallback, candidates):
-                if res is not None:
-                    res["fp"] = node_fingerprint(res)
-                    res["streak"] = 1
-                    verified.append(res)
+        print("[ERROR] Java real-exit verifier unavailable; preserving previous healthy feed.")
+        return 0
 
     # Anti-Turnstile v6.7: Batch ISP/ASN classification + Real Exit-IP deduplication
     _HIGH_ABUSE_DC_RE = re.compile(

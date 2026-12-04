@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, datetime, gzip, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, gzip, hashlib, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 EVENT_BRANCH = os.environ.get("EVENT_BRANCH", "main").strip()
 GL_PROJECT = os.environ.get("GITLAB_PROJECT", "").strip()
@@ -20,6 +20,9 @@ def send_telegram(text: str) -> str:
     except Exception as e:
         return f"FAILED ({e})"
 
+def is_mirror_failure(res: str) -> bool:
+    return any(k in res for k in ("ERR", "FAILED", "MISSING"))
+
 def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str, commit_msg: str) -> str:
     if not GL_PROJECT or not GL_TOKEN:
         return "SKIPPED (GITLAB not configured)"
@@ -27,11 +30,12 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
         return f"MISSING ({local_path})"
 
     raw = open(local_path, "rb").read()
+    local_sha256 = hashlib.sha256(raw).hexdigest()
     b64 = base64.b64encode(raw).decode("ascii")
     enc_proj = urllib.parse.quote(GL_PROJECT, safe="")
     enc_file = urllib.parse.quote(remote_path, safe="")
     base_url = f"https://gitlab.com/api/v4/projects/{enc_proj}/repository/files/{enc_file}"
-    headers = {"PRIVATE-TOKEN": GL_TOKEN, "Content-Type": "application/json", "User-Agent": "MW-MirrorGuard/2.0"}
+    headers = {"PRIVATE-TOKEN": GL_TOKEN, "Content-Type": "application/json", "User-Agent": "MW-MirrorGuard/3.0"}
 
     last_res = "ERR_UNKNOWN"
     for attempt in range(1, 4):
@@ -42,6 +46,10 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
             with urllib.request.urlopen(req_get, timeout=15) as r:
                 if r.status == 200:
                     exists = True
+                    meta = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    remote_sha256 = str(meta.get("content_sha256", "")).strip().lower()
+                    if remote_sha256 and remote_sha256 == local_sha256:
+                        return f"UNCHANGED ✓ ({len(raw)} B)"
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 exists = False
@@ -56,7 +64,8 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
 
         if check_retry:
             if attempt < 3:
-                time.sleep(attempt * 2); continue
+                time.sleep(attempt * 2)
+                continue
             return last_res
 
         if exists:
@@ -68,12 +77,14 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
             except urllib.error.HTTPError as e:
                 last_res = f"PUT_ERR (HTTP {e.code})"
                 if e.code in (429, 500, 502, 503, 504) and attempt < 3:
-                    time.sleep(attempt * 2); continue
+                    time.sleep(attempt * 2)
+                    continue
                 return last_res
             except Exception as e:
                 last_res = f"PUT_NET_ERR ({e})"
                 if attempt < 3:
-                    time.sleep(attempt * 2); continue
+                    time.sleep(attempt * 2)
+                    continue
                 return last_res
 
         for payload in (
@@ -100,21 +111,21 @@ def main():
     if EVENT_BRANCH == "admin-vault":
         gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
         print(f"  * GitLab Vault Mirror : {gl_res}")
-        sz = os.path.getsize("admin_vault.enc") if os.path.isfile("admin_vault.enc") else 0
-        msg = f"🔐 MW Admin Vault Sync ({GH_REPO})\n• الوقت: {now_utc}\n• حجم الخزنة المشفّرة: {sz} B\n• مرآة GitLab: {gl_res}"
-        print(f"  * Telegram Alert      : {send_telegram(msg)}")
-        if "ERR" in gl_res or "FAILED" in gl_res:
+        if not gl_res.startswith("UNCHANGED"):
+            sz = os.path.getsize("admin_vault.enc") if os.path.isfile("admin_vault.enc") else 0
+            msg = f"🔐 MW Admin Vault Sync ({GH_REPO})\n• الوقت: {now_utc}\n• حجم الخزنة المشفّرة: {sz} B\n• مرآة GitLab: {gl_res}"
+            print(f"  * Telegram Alert      : {send_telegram(msg)}")
+        if is_mirror_failure(gl_res):
             sys.exit(1)
         return
 
     channel_results = {}
     for fn in ("update.json", "push.json", "ads.json", "network.json"):
-        if os.path.isfile(fn):
-            res = mirror_file_to_gitlab(fn, fn, "main", f"Mirror signed {fn} ({now_utc})")
-            channel_results[fn] = res
-            print(f"  * GitLab {fn:<12}: {res}")
+        res = mirror_file_to_gitlab(fn, fn, "main", f"Mirror signed {fn} ({now_utc})")
+        channel_results[fn] = res
+        print(f"  * GitLab {fn:<12}: {res}")
 
-    failed_ch = [f"{k}:{v}" for k, v in channel_results.items() if ("ERR" in v or "FAILED" in v)]
+    failed_ch = [f"{k}:{v}" for k, v in channel_results.items() if is_mirror_failure(v)]
     gl_summary = ("الكل متزامن ✓ (" + str(len(channel_results)) + "/4)") if not failed_ch else ("فشل: " + ", ".join(failed_ch))
     if all("SKIPPED" in v for v in channel_results.values()):
         gl_summary = "SKIPPED"

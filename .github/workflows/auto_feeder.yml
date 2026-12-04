@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: mw-vpn-cloud-feeds
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-clean-feed:
@@ -34,7 +34,7 @@ jobs:
       - name: Ensure cryptography available
         run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
 
-      - name: Load Persistent Registry, Source Health & Linked Ghost Pool
+      - name: Load Persistent Registry, Source Health & Linked Encrypted Ghost Pool
         run: |
           if git fetch origin feeds --depth=1 2>/dev/null; then
             git show FETCH_HEAD:vip_clean.txt > prev_vip_clean.txt 2>/dev/null || true
@@ -42,12 +42,12 @@ jobs:
             git show FETCH_HEAD:sources_state.json > prev_sources_state.json 2>/dev/null || true
           fi
           if git fetch origin route-pool --depth=1 2>/dev/null; then
-            git show FETCH_HEAD:route_pool.json > prev_route_pool.json 2>/dev/null || true
+            git show FETCH_HEAD:route_pool.enc > prev_route_pool.enc 2>/dev/null || true
           fi
           echo "Prev feed lines: $(wc -l < prev_vip_clean.txt 2>/dev/null || echo 0)"
-          echo "Linked Ghost Pool bytes: $(wc -c < prev_route_pool.json 2>/dev/null || echo 0)"
+          echo "Linked Encrypted Ghost Pool bytes: $(wc -c < prev_route_pool.enc 2>/dev/null || echo 0)"
 
-      - name: Run Autonomous Cloud Hunter v7.5 (REALITY Auth + Zero-Overlap)
+      - name: Run Autonomous Cloud Hunter v7.6 (Hardened + Zero-Overlap)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -56,34 +56,51 @@ jobs:
         run: python3 scripts/auto_feeder.py
 
       - name: Encrypt Atomically & Publish to Isolated feeds Branch
+        id: publish_feeds
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           LINES=$(wc -l < vip_clean.txt 2>/dev/null || echo 0)
           if [ ! -s vip_clean.txt ] || [ "$LINES" -lt 15 ]; then
             echo "Safety Floor: too few nodes ($LINES); preserving previous healthy feed."
+            echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           rm -rf /tmp/mw_feeds_branch
           mkdir -p /tmp/mw_feeds_branch
           cp vip_clean.txt stats.txt /tmp/mw_feeds_branch/
           python3 scripts/mw_feed_crypto.py enc vip_clean.txt /tmp/mw_feeds_branch/vip_clean.enc
-          [ -s feeds_meta.json ] && cp feeds_meta.json /tmp/mw_feeds_branch/
-          [ -s registry.json ] && cp registry.json /tmp/mw_feeds_branch/
-          [ -s sources_state.json ] && cp sources_state.json /tmp/mw_feeds_branch/
+          if [ -s feeds_meta.json ]; then cp feeds_meta.json /tmp/mw_feeds_branch/; fi
+          if [ -s registry.json ]; then cp registry.json /tmp/mw_feeds_branch/; fi
+          if [ -s sources_state.json ]; then cp sources_state.json /tmp/mw_feeds_branch/; fi
           cd /tmp/mw_feeds_branch
           git init -b feeds
           git config user.name "mw-vpn-hunter"
           git config user.email "actions@users.noreply.github.com"
           git add .
-          git commit -m "Cloud Hunter v7.5 ($(date -u '+%Y-%m-%d %H:%M UTC') | ${LINES} nodes)"
+          git commit -m "Cloud Hunter v7.6 ($(date -u '+%Y-%m-%d %H:%M UTC') | ${LINES} nodes)"
           AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          echo "::add-mask::$AUTH_B64"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" feeds:feeds
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
-      - name: Purge jsDelivr CDN Cache
+      - name: Purge jsDelivr CDN Cache & Sync Cloudflare KV Mirror
+        if: steps.publish_feeds.outputs.published == 'true'
+        env:
+          CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/vip_clean.enc" || true
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/vip_clean.txt" || true
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/stats.txt" || true
-          curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/feeds_meta.json" || true
+          for f in vip_clean.enc vip_clean.txt stats.txt feeds_meta.json; do
+            curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/${f}" || true
+          done
+          if [ -n "$CTRL_MIRROR_SYNC_URL" ] && [ -n "$MIRROR_SYNC_TOKEN" ] && [ -s /tmp/mw_feeds_branch/vip_clean.enc ]; then
+            case "$CTRL_MIRROR_SYNC_URL" in
+              *\?*) SEP="&" ;;
+              *) SEP="?" ;;
+            esac
+            curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=vip_clean.enc" \
+              -H "Content-Type: text/plain; charset=utf-8" \
+              -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
+              --data-binary @/tmp/mw_feeds_branch/vip_clean.enc || echo "::warning::KV sync for vip_clean.enc failed"
+          fi

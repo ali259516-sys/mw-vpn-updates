@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-import base64, gzip, json, os, re, subprocess, sys, tempfile, time
+import base64, gzip, hashlib, json, os, re, subprocess, sys, tempfile, time, urllib.parse
 
 PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
 FCM_INLINE_LIMIT = 3650
 POLICY_FILE = sys.argv[1] if len(sys.argv) > 1 else "update.json"
+BASE_DIR = os.path.dirname(os.path.abspath(POLICY_FILE)) or "."
 
 def pub_pem_text():
     lines = [PUB_X509_B64[i:i+64] for i in range(0, len(PUB_X509_B64), 64)]
@@ -16,8 +17,10 @@ def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, tmp_dir: str,
     sig_der = base64.urlsafe_b64decode(pad.encode("ascii"))
     msg_p = os.path.join(tmp_dir, f"{label}.msg")
     sig_p = os.path.join(tmp_dir, f"{label}.sig")
-    with open(msg_p, "wb") as f: f.write(payload.encode("utf-8"))
-    with open(sig_p, "wb") as f: f.write(sig_der)
+    with open(msg_p, "wb") as f:
+        f.write(payload.encode("utf-8"))
+    with open(sig_p, "wb") as f:
+        f.write(sig_der)
     r = subprocess.run(
         ["openssl", "dgst", "-sha256", "-verify", pub_pem_path, "-signature", sig_p, msg_p],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
@@ -25,9 +28,12 @@ def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, tmp_dir: str,
     if r.returncode != 0:
         raise ValueError(f"ECDSA verification FAILED for {label}: {r.stdout.strip()} {r.stderr.strip()}")
 
-def b64u_json(s: str, label: str) -> dict:
+def b64u_decode_bytes(s: str) -> bytes:
     pad = s + "=" * (-len(s) % 4)
-    obj = json.loads(base64.urlsafe_b64decode(pad.encode("ascii")).decode("utf-8"))
+    return base64.urlsafe_b64decode(pad.encode("ascii"))
+
+def b64u_json(s: str, label: str) -> dict:
+    obj = json.loads(b64u_decode_bytes(s).decode("utf-8"))
     if not isinstance(obj, dict):
         raise ValueError(f"{label} decoded payload is not a JSON object")
     return obj
@@ -35,9 +41,27 @@ def b64u_json(s: str, label: str) -> dict:
 def gz_b64_size(raw_bytes: bytes) -> int:
     return len(base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)))
 
+def check_prev_seq(fname: str, new_seq: int):
+    try:
+        prev_raw = subprocess.check_output(
+            ["git", "show", f"HEAD~1:{fname}"],
+            cwd=BASE_DIR, stderr=subprocess.DEVNULL, text=True
+        )
+        prev_obj = json.loads(prev_raw)
+        prev_seq = int(prev_obj.get("seq", 0))
+        if prev_seq > 0 and new_seq < prev_seq:
+            raise ValueError(f"Anti-rollback FAILED for {fname}: seq {new_seq} < prev {prev_seq}")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        pass
+
 def main():
     if not os.path.isfile(POLICY_FILE):
         sys.exit(f"[FAIL] Policy file not found: {POLICY_FILE}")
+
+    for req_ch in ("push.json", "ads.json", "network.json"):
+        req_p = os.path.join(BASE_DIR, req_ch)
+        if not os.path.isfile(req_p):
+            sys.exit(f"[FAIL] Required signed channel missing: {req_ch}")
 
     raw_bytes = open(POLICY_FILE, "rb").read()
     m = json.loads(raw_bytes.decode("utf-8"))
@@ -55,9 +79,30 @@ def main():
     rev_list = sorted({str(x).strip().upper() for x in (m.get("revoked_devices") or []) if str(x).strip()})
     rev_csv = ",".join(rev_list)
 
-    if seq <= 0: sys.exit("[FAIL] seq must be > 0")
-    if apk_url and not apk_url.startswith("https://"): sys.exit(f"[FAIL] apk_url must start with https://")
-    if apk_sha and not re.fullmatch(r"[0-9a-f]{64}", apk_sha): sys.exit("[FAIL] apk_sha256 is not valid 64-hex SHA-256")
+    if seq <= 0:
+        sys.exit("[FAIL] seq must be > 0")
+    if ver_code <= 0 or min_ver <= 0 or min_ver > ver_code:
+        sys.exit(f"[FAIL] Invalid version bounds: version_code={ver_code}, min_version_code={min_ver}")
+    if not apk_url or not apk_url.startswith("https://"):
+        sys.exit("[FAIL] apk_url must start with https://")
+    if not re.fullmatch(r"[0-9a-f]{64}", apk_sha):
+        sys.exit("[FAIL] apk_sha256 is not valid 64-hex SHA-256")
+    if apk_size <= 0:
+        sys.exit("[FAIL] apk_size must be > 0")
+
+    apk_fname = urllib.parse.unquote(os.path.basename(apk_url.split("?")[0]))
+    local_apk = os.path.join(BASE_DIR, "releases", apk_fname)
+    if os.path.isfile(local_apk):
+        real_size = os.path.getsize(local_apk)
+        real_sha = hashlib.sha256(open(local_apk, "rb").read()).hexdigest()
+        if real_size != apk_size:
+            sys.exit(f"[FAIL] Local APK size mismatch: manifest={apk_size}, file={real_size}")
+        if real_sha != apk_sha:
+            sys.exit(f"[FAIL] Local APK SHA-256 mismatch: manifest={apk_sha}, file={real_sha}")
+    else:
+        sys.exit(f"[FAIL] Referenced APK not found in releases/: {apk_fname}")
+
+    check_prev_seq("update.json", seq)
 
     canon_v1 = f"MWVPN_OTA_V1|{seq}|{ver_code}|{ver_name}|{min_ver}|{apk_url}|{apk_sha}|{apk_size}|{changelog}"
     canon_v2 = f"MWVPN_CTRL_V2|{seq}|{ver_code}|{ver_name}|{min_ver}|{apk_url}|{apk_sha}|{apk_size}|{changelog}|{'1' if kill_sw else '0'}|{kill_msg}|{rev_csv}"
@@ -69,12 +114,11 @@ def main():
 
     ch_sizes = {"update.json": gz_b64_size(raw_bytes)}
     ch_sigs = []
-    ads_items_cnt = 0
-    push_active = False
 
     with tempfile.TemporaryDirectory(prefix="mw_guard_") as td:
         pub_p = os.path.join(td, "pub.pem")
-        with open(pub_p, "w", encoding="ascii") as f: f.write(pub_pem_text())
+        with open(pub_p, "w", encoding="ascii") as f:
+            f.write(pub_pem_text())
 
         verify_ecdsa(canon_v1, sig_v1, pub_p, td, "sig_v1")
         verify_ecdsa(canon_v2, sig_v2, pub_p, td, "sig_v2")
@@ -82,42 +126,66 @@ def main():
         if ext_b64:
             verify_ecdsa(f"MWVPN_EXT_V1|{seq}|{ext_b64}", sig_ext, pub_p, td, "sig_ext")
             ext_obj = b64u_json(ext_b64, "ext_b64")
+            for mu in (ext_obj.get("ctrl_mirrors") or []):
+                if not isinstance(mu, str) or not mu.startswith("https://"):
+                    raise ValueError(f"Invalid ctrl_mirror URL: {mu}")
         ch_sigs.append(f"update(v1+v2{'+ext' if ext_b64 else ''})=VALID")
 
-        if os.path.isfile("push.json"):
-            pb = open("push.json", "rb").read()
-            po = json.loads(pb.decode("utf-8"))
-            p_seq = int(po.get("seq", 0))
-            if p_seq <= 0: raise ValueError("push.json seq must be > 0")
-            p_id = int(po.get("id", 0))
-            p_canon = f"MWVPN_PUSH_V1|{p_seq}|{p_id}|{str(po.get('title', '')).strip()}|{str(po.get('body', '')).strip()}|{str(po.get('url', '')).strip()}|{str(po.get('img_url', '')).strip()}"
-            verify_ecdsa(p_canon, str(po.get("sig_push", "")).strip(), pub_p, td, "sig_push")
-            ch_sizes["push.json"] = gz_b64_size(pb)
-            ch_sigs.append("push=VALID")
-            push_active = p_id > 0
+        pb = open(os.path.join(BASE_DIR, "push.json"), "rb").read()
+        po = json.loads(pb.decode("utf-8"))
+        p_seq = int(po.get("seq", 0))
+        if p_seq <= 0:
+            raise ValueError("push.json seq must be > 0")
+        check_prev_seq("push.json", p_seq)
+        p_id = int(po.get("id", 0))
+        p_canon = f"MWVPN_PUSH_V1|{p_seq}|{p_id}|{str(po.get('title', '')).strip()}|{str(po.get('body', '')).strip()}|{str(po.get('url', '')).strip()}|{str(po.get('img_url', '')).strip()}"
+        verify_ecdsa(p_canon, str(po.get("sig_push", "")).strip(), pub_p, td, "sig_push")
+        ch_sizes["push.json"] = gz_b64_size(pb)
+        ch_sigs.append("push=VALID")
+        push_active = p_id > 0
 
-        if os.path.isfile("ads.json"):
-            ab_raw = open("ads.json", "rb").read()
-            ao = json.loads(ab_raw.decode("utf-8"))
-            a_seq = int(ao.get("seq", 0))
-            a_b64 = str(ao.get("ads_b64", "")).strip()
-            if a_seq <= 0 or not a_b64: raise ValueError("ads.json invalid seq or ads_b64")
-            verify_ecdsa(f"MWVPN_ADS_V1|{a_seq}|{a_b64}", str(ao.get("sig_ads", "")).strip(), pub_p, td, "sig_ads")
-            ads_obj = b64u_json(a_b64, "ads_b64")
-            ads_items_cnt = len(((ads_obj.get("ads") or {}).get("items") or []))
-            ch_sizes["ads.json"] = gz_b64_size(ab_raw)
-            ch_sigs.append("ads=VALID")
+        ab_raw = open(os.path.join(BASE_DIR, "ads.json"), "rb").read()
+        ao = json.loads(ab_raw.decode("utf-8"))
+        a_seq = int(ao.get("seq", 0))
+        a_b64 = str(ao.get("ads_b64", "")).strip()
+        if a_seq <= 0 or not a_b64:
+            raise ValueError("ads.json invalid seq or ads_b64")
+        check_prev_seq("ads.json", a_seq)
+        verify_ecdsa(f"MWVPN_ADS_V1|{a_seq}|{a_b64}", str(ao.get("sig_ads", "")).strip(), pub_p, td, "sig_ads")
+        ads_obj = b64u_json(a_b64, "ads_b64")
+        ads_items = (ads_obj.get("ads") or {}).get("items") or []
+        for it in ads_items:
+            if isinstance(it, dict):
+                iu = str(it.get("img_url", "")).strip()
+                lu = str(it.get("url", "")).strip()
+                if iu and not iu.startswith("https://"):
+                    raise ValueError(f"Invalid ad img_url: {iu}")
+                if lu and not lu.startswith("https://"):
+                    raise ValueError(f"Invalid ad url: {lu}")
+        ads_items_cnt = len(ads_items)
+        ch_sizes["ads.json"] = gz_b64_size(ab_raw)
+        ch_sigs.append("ads=VALID")
 
-        if os.path.isfile("network.json"):
-            nb_raw = open("network.json", "rb").read()
-            no = json.loads(nb_raw.decode("utf-8"))
-            n_seq = int(no.get("seq", 0))
-            n_b64 = str(no.get("net_b64", "")).strip()
-            if n_seq <= 0 or not n_b64: raise ValueError("network.json invalid seq or net_b64")
-            verify_ecdsa(f"MWVPN_NET_V1|{n_seq}|{n_b64}", str(no.get("sig_net", "")).strip(), pub_p, td, "sig_net")
-            b64u_json(n_b64, "net_b64")
-            ch_sizes["network.json"] = gz_b64_size(nb_raw)
-            ch_sigs.append("network=VALID")
+        nb_raw = open(os.path.join(BASE_DIR, "network.json"), "rb").read()
+        no = json.loads(nb_raw.decode("utf-8"))
+        n_seq = int(no.get("seq", 0))
+        n_b64 = str(no.get("net_b64", "")).strip()
+        if n_seq <= 0 or not n_b64:
+            raise ValueError("network.json invalid seq or net_b64")
+        check_prev_seq("network.json", n_seq)
+        verify_ecdsa(f"MWVPN_NET_V1|{n_seq}|{n_b64}", str(no.get("sig_net", "")).strip(), pub_p, td, "sig_net")
+        net_obj = b64u_json(n_b64, "net_b64")
+        vip_enc = str(net_obj.get("vip_enc", "")).strip()
+        if vip_enc:
+            parts = vip_enc.split(":")
+            if len(parts) != 3 or parts[0] not in ("V1", "V2"):
+                raise ValueError("network.json vip_enc malformed envelope")
+            iv_bytes = b64u_decode_bytes(parts[1])
+            ct_bytes = b64u_decode_bytes(parts[2])
+            if len(iv_bytes) != 12 or len(ct_bytes) < 17:
+                raise ValueError("network.json vip_enc invalid AES-GCM iv/ct length")
+        ch_sizes["network.json"] = gz_b64_size(nb_raw)
+        ch_sigs.append("network=VALID")
 
     now_ms = int(time.time() * 1000)
     grants = ext_obj.get("grants") if isinstance(ext_obj.get("grants"), dict) else {}
@@ -125,19 +193,17 @@ def main():
     for g in grants.values():
         if isinstance(g, dict):
             exp = int(g.get("exp", 0) or 0)
-            if exp == 0 or exp > now_ms: g_active += 1
-            else: g_expired += 1
-    if not os.path.isfile("ads.json") and isinstance(ext_obj.get("ads"), dict):
-        ads_items_cnt = len(ext_obj["ads"].get("items") or [])
-    if not os.path.isfile("push.json") and isinstance(ext_obj.get("push_ad"), dict):
-        push_active = int(ext_obj["push_ad"].get("id", 0) or 0) > 0
+            if exp == 0 or exp > now_ms:
+                g_active += 1
+            else:
+                g_expired += 1
 
     over_budget = [f"{k}={v}B" for k, v in ch_sizes.items() if v > FCM_INLINE_LIMIT]
     sizes_str = " | ".join(f"{k}={v}B" for k, v in ch_sizes.items())
     lines = [
-        "=== MW VPN CI Policy Guard (4-Channel Zero-Trust) ===",
+        "=== MW VPN CI Policy Guard (4-Channel Zero-Trust v2) ===",
         f"  [OK] ECDSA P-256 Signatures : {' | '.join(ch_sigs)}",
-        f"  [OK] Policy Release         : seq={seq} | v{ver_name} (code={ver_code}, min={min_ver}) | kill_switch={kill_sw}",
+        f"  [OK] Policy & APK Match     : seq={seq} | v{ver_name} (code={ver_code}, min={min_ver}) | {apk_fname} ({apk_size}B) ✓",
         f"  [OK] Content Stats          : grants={g_active} active / {g_expired} expired | revoked={len(rev_list)} | banners={ads_items_cnt} | top_push={'ON' if push_active else 'OFF'}",
         f"  [{'WARN' if over_budget else 'OK'}] FCM Inline GZIP Sizes  : {sizes_str} (limit {FCM_INLINE_LIMIT}B)",
     ]

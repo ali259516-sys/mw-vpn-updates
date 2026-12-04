@@ -1,12 +1,5 @@
-name: Sync Control Mirror (Cloudflare KV)
+name: Manual Sync Control Mirror (Cloudflare KV)
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'update.json'
-      - 'push.json'
-      - 'ads.json'
-      - 'network.json'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 2
       - name: Verify ECDSA P-256 Signatures (Zero-Trust Gate)
         run: python3 scripts/verify_policy.py update.json
       - name: Push all 4 signed channels to Cloudflare Worker KV
@@ -32,18 +25,20 @@ jobs:
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
           if [ -z "$CTRL_MIRROR_SYNC_URL" ] || [ -z "$MIRROR_SYNC_TOKEN" ]; then
-            echo "Mirror sync secrets not configured — skipping KV push."
-            exit 0
+            echo "::error::CTRL_MIRROR_SYNC_URL or MIRROR_SYNC_TOKEN secret is missing!"
+            exit 1
           fi
           curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
             -H "Content-Type: application/json" \
             -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
             --data-binary @update.json
           echo " -> Synced update.json"
+          case "$CTRL_MIRROR_SYNC_URL" in
+            *\?*) SEP="&" ;;
+            *) SEP="?" ;;
+          esac
           for fn in push.json ads.json network.json; do
             if [ -f "$fn" ]; then
-              SEP="?"
-              echo "$CTRL_MIRROR_SYNC_URL" | grep -q "?" && SEP="&"
               curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
                 -H "Content-Type: application/json" \
                 -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \

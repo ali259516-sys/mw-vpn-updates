@@ -1,4 +1,4 @@
-name: Instant FCM Push Wakeup
+name: Atomic KV Sync + Instant FCM Push Wakeup
 
 on:
   push:
@@ -18,15 +18,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  notify:
+  sync-and-notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Checkout main (depth 20 for multi-commit detection)
+      - name: Checkout main (depth 30 for multi-commit detection)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 20
-      - name: Verify ECDSA, Purge CDN & Send High-Priority FCM Push
+          fetch-depth: 30
+
+      - name: Verify ECDSA P-256 Policy Integrity (Zero-Trust Gate)
+        run: python3 scripts/verify_policy.py update.json
+
+      - name: Sync Signed Channels to Cloudflare Worker KV BEFORE FCM Wakeup
+        env:
+          CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
+        run: |
+          if [ -z "$CTRL_MIRROR_SYNC_URL" ] || [ -z "$MIRROR_SYNC_TOKEN" ]; then
+            echo "::warning::Mirror sync secrets not configured — skipping pre-FCM KV sync."
+            exit 0
+          fi
+          curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
+            --data-binary @update.json
+          echo " -> Synced update.json"
+          case "$CTRL_MIRROR_SYNC_URL" in
+            *\?*) SEP="&" ;;
+            *) SEP="?" ;;
+          esac
+          for fn in push.json ads.json network.json; do
+            if [ -f "$fn" ]; then
+              curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
+                -H "Content-Type: application/json" \
+                -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
+                --data-binary @"$fn"
+              echo " -> Synced $fn"
+            fi
+          done
+
+      - name: Verify ECDSA, Purge CDN, Wait 3s & Send High-Priority FCM Push
         env:
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}

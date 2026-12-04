@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Refresh Keepalive, Prune Old Releases & Orphaned Ad Assets
         run: |
           date -u '+%Y-%m-%d %H:%M UTC' > .github/.keepalive
@@ -27,7 +29,8 @@ jobs:
           active_assets = set()
 
           def collect_assets(txt):
-              for m in re.findall(r"ann_assets/([A-Za-z0-9_.\-]+)", txt or ""):
+              cleaned = (txt or "").replace("\\/", "/")
+              for m in re.findall(r"ann_assets/([A-Za-z0-9_.\-]+)", cleaned):
                   active_assets.add(m)
 
           def decode_b64u(s):
@@ -39,7 +42,7 @@ jobs:
           if os.path.isfile("update.json"):
               try:
                   man = json.load(open("update.json", encoding="utf-8"))
-                  active_apk = os.path.basename(str(man.get("apk_url", "")).split("?")[0])
+                  active_apk = os.path.basename(str(man.get("apk_url", "")).replace("\\/", "/").split("?")[0])
                   collect_assets(decode_b64u(man.get("ext_b64", "")))
               except Exception:
                   pass
@@ -56,6 +59,13 @@ jobs:
               except Exception:
                   pass
 
+          def git_commit_ts(path):
+              try:
+                  out = subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip()
+                  return int(out) if out.isdigit() else int(os.path.getmtime(path))
+              except Exception:
+                  return int(os.path.getmtime(path)) if os.path.exists(path) else 0
+
           if os.path.isdir("releases"):
               apks = [f for f in os.listdir("releases") if f.endswith(".apk")]
               def ver_key(name):
@@ -69,12 +79,12 @@ jobs:
                   if fn not in keep:
                       subprocess.run(["git", "rm", "-f", os.path.join("releases", fn)], check=False)
                       print(f"[HYGIENE] Pruned old release: {fn}")
+
           if os.path.isdir("ann_assets"):
-              imgs = sorted(
-                  [f for f in os.listdir("ann_assets") if os.path.isfile(os.path.join("ann_assets", f))],
-                  reverse=True,
-              )
+              imgs = [f for f in os.listdir("ann_assets") if os.path.isfile(os.path.join("ann_assets", f))]
+              imgs.sort(key=lambda fn: git_commit_ts(os.path.join("ann_assets", fn)), reverse=True)
               keep_imgs = set(imgs[:5]) | active_assets
+              print(f"[HYGIENE] Protected active ad assets: {sorted(active_assets)}")
               for fn in imgs:
                   if fn not in keep_imgs:
                       subprocess.run(["git", "rm", "-f", os.path.join("ann_assets", fn)], check=False)

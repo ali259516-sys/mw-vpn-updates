@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, gzip, json, os, sys, urllib.parse, urllib.request
+import base64, gzip, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,19 +10,39 @@ except Exception:
 
 OWNER = "ali259516-sys"
 REPO = "mw-vpn-updates"
+PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
+DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
+VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
+GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
+
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
 FCM_WARN_B64_BYTES = 3400
 MAX_FEED_AGE_HOURS = 8.0
 MAX_ROUTE_POOL_AGE_HOURS = 12.0
 
+BLOCKED_CCS = {
+    "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SD", "SS",
+    "VE", "YE", "IQ", "LY", "SO", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
+}
+
 def http_get(url, timeout=15, extra_headers=None):
-    hdrs = {"User-Agent": "MW-Watchdog/3.0"}
+    hdrs = {"User-Agent": "MW-Watchdog/4.1"}
     if extra_headers:
         hdrs.update(extra_headers)
     req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", errors="replace")
+
+def http_status(url, method="HEAD", timeout=12):
+    req = urllib.request.Request(url, headers={"User-Agent": "MW-Watchdog/4.1"}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return 0
 
 def gh_api_headers():
     tok = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -37,52 +57,138 @@ def decode_if_v1(raw):
         return mfc.decrypt_text(s)
     return s
 
+def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, td: str, label: str):
+    if not sig_b64url:
+        raise ValueError(f"missing {label}")
+    pad = sig_b64url + "=" * (-len(sig_b64url) % 4)
+    sig_der = base64.urlsafe_b64decode(pad.encode("ascii"))
+    mp = os.path.join(td, f"{label}.msg")
+    sp = os.path.join(td, f"{label}.sig")
+    open(mp, "wb").write(payload.encode("utf-8"))
+    open(sp, "wb").write(sig_der)
+    r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub_pem_path, "-signature", sp, mp],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        raise ValueError(f"invalid {label}")
+
+def host_of(uri: str) -> str:
+    u = (uri or "").strip()
+    lo = u.lower()
+    if lo.startswith("vmess://"):
+        try:
+            b = u[8:].split("#", 1)[0].strip()
+            j = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)).decode("utf-8", "ignore"))
+            return str(j.get("add", "")).strip().lower()
+        except Exception:
+            return ""
+    if lo.startswith("ss://"):
+        body = u[5:].split("#", 1)[0].split("?", 1)[0].strip()
+        if "@" not in body:
+            try:
+                body = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore").strip()
+            except Exception:
+                return ""
+        if "@" in body:
+            hp = body.rsplit("@", 1)[1].strip().rstrip("/")
+            if hp.startswith("[") and "]" in hp:
+                return hp[1:hp.index("]")].lower()
+            if ":" in hp:
+                return hp.rsplit(":", 1)[0].strip().lower()
+        return ""
+    m = re.search(r"@(\[[^\]]+\]|[^:/?#]+):", u)
+    return m.group(1).strip("[]").lower() if m else ""
+
 def send_tg(msg):
     tok = os.environ.get("TG_BOT_TOKEN", "").strip()
     cid = os.environ.get("TG_CHAT_ID", "").strip()
     print(msg, flush=True)
     if not tok or not cid:
         return
-    data = urllib.parse.urlencode({"chat_id": cid, "text": msg[:3900]}).encode("utf-8")
-    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
-    urllib.request.urlopen(req, timeout=15).read()
+    try:
+        data = urllib.parse.urlencode({"chat_id": cid, "text": msg[:3900]}).encode("utf-8")
+        req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
+        urllib.request.urlopen(req, timeout=15).read()
+    except Exception as e:
+        print(f"[TG] Delivery warning: {e}", flush=True)
 
 def main():
     alerts = []
     ch_seqs = {}
-    sig_keys = {"update.json": "sig_v2", "push.json": "sig_push", "ads.json": "sig_ads", "network.json": "sig_net"}
-
-    for ch, skey in sig_keys.items():
-        try:
-            raw = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/{ch}?t={int(datetime.now(timezone.utc).timestamp() // 10)}")
-            obj = json.loads(raw)
-            ch_seqs[ch] = int(obj.get("seq", 0))
-            if not obj.get(skey):
-                alerts.append(f"❌ ملف {ch} بدون توقيع {skey}!")
-            gz_len = len(base64.b64encode(gzip.compress(raw.encode("utf-8"), compresslevel=9)))
-            if gz_len > FCM_WARN_B64_BYTES:
-                alerts.append(f"⚠️ حجم {ch} المضغوط وصل {gz_len} / 3650 B.")
-        except Exception as e:
-            alerts.append(f"❌ تعذّر قراءة {ch}: {e}")
-
-    import re as _re
+    ch_objs = {}
     bust = int(datetime.now(timezone.utc).timestamp() // 10)
-    blocked_ccs = {"IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO"}
-    main_hosts = set()
+    pub_pem = "-----BEGIN PUBLIC KEY-----\n" + "\n".join(PUB_X509_B64[i:i+64] for i in range(0, len(PUB_X509_B64), 64)) + "\n-----END PUBLIC KEY-----\n"
 
-    def _host_of(uri: str) -> str:
-        u = (uri or "").strip()
-        if u.lower().startswith("vmess://"):
+    with tempfile.TemporaryDirectory(prefix="mw_wd_") as td:
+        pub_p = os.path.join(td, "pub.pem")
+        open(pub_p, "w", encoding="ascii").write(pub_pem)
+
+        for ch in ("update.json", "push.json", "ads.json", "network.json"):
             try:
-                b = u[8:].split("#", 1)[0].strip()
-                j = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)).decode("utf-8", "ignore"))
-                return str(j.get("add", "")).strip().lower()
-            except Exception:
-                return ""
-        m = _re.search(r"@([^:/?#]+):", u)
-        return m.group(1).lower() if m else ""
+                raw = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/{ch}?t={bust}")
+                obj = json.loads(raw)
+                ch_objs[ch] = obj
+                seq = int(obj.get("seq", 0))
+                ch_seqs[ch] = seq
+                if seq <= 0:
+                    alerts.append(f"❌ ملف {ch} يحوي seq غير صالح!")
+                elif ch == "update.json":
+                    vc = int(obj.get("version_code", 0))
+                    vn = str(obj.get("version_name", "")).strip()
+                    mv = int(obj.get("min_version_code", 0))
+                    au = str(obj.get("apk_url", "")).strip()
+                    ash = str(obj.get("apk_sha256", "")).strip().lower()
+                    asz = int(obj.get("apk_size", 0))
+                    cl = str(obj.get("changelog", "")).strip()
+                    ks = "1" if bool(obj.get("kill_switch", False)) else "0"
+                    km = str(obj.get("kill_message", "")).strip()
+                    rev_csv = ",".join(sorted({str(x).strip().upper() for x in (obj.get("revoked_devices") or []) if str(x).strip()}))
+                    verify_ecdsa(f"MWVPN_OTA_V1|{seq}|{vc}|{vn}|{mv}|{au}|{ash}|{asz}|{cl}", str(obj.get("sig", "")).strip(), pub_p, td, "wd_u1")
+                    verify_ecdsa(f"MWVPN_CTRL_V2|{seq}|{vc}|{vn}|{mv}|{au}|{ash}|{asz}|{cl}|{ks}|{km}|{rev_csv}", str(obj.get("sig_v2", "")).strip(), pub_p, td, "wd_u2")
+                    eb = str(obj.get("ext_b64", "")).strip()
+                    if eb:
+                        verify_ecdsa(f"MWVPN_EXT_V1|{seq}|{eb}", str(obj.get("sig_ext", "")).strip(), pub_p, td, "wd_ext")
+                elif ch == "push.json":
+                    cp = f"MWVPN_PUSH_V1|{seq}|{int(obj.get('id',0))}|{str(obj.get('title','')).strip()}|{str(obj.get('body','')).strip()}|{str(obj.get('url','')).strip()}|{str(obj.get('img_url','')).strip()}"
+                    verify_ecdsa(cp, str(obj.get("sig_push", "")).strip(), pub_p, td, "wd_push")
+                elif ch == "ads.json":
+                    ab = str(obj.get("ads_b64", "")).strip()
+                    verify_ecdsa(f"MWVPN_ADS_V1|{seq}|{ab}", str(obj.get("sig_ads", "")).strip(), pub_p, td, "wd_ads")
+                elif ch == "network.json":
+                    nb = str(obj.get("net_b64", "")).strip()
+                    verify_ecdsa(f"MWVPN_NET_V1|{seq}|{nb}", str(obj.get("sig_net", "")).strip(), pub_p, td, "wd_net")
 
-    # Check feeds branch (explicit .enc verification + age)
+                gz_len = len(base64.b64encode(gzip.compress(raw.encode("utf-8"), compresslevel=9)))
+                if gz_len > FCM_WARN_B64_BYTES:
+                    alerts.append(f"⚠️ حجم {ch} المضغوط وصل {gz_len} / 3650 B.")
+            except Exception as e:
+                alerts.append(f"❌ فشل التحقق التشفيري أو القراءة لـ {ch}: {e}")
+
+    apk_url = str((ch_objs.get("update.json") or {}).get("apk_url", "")).strip()
+    if apk_url:
+        st_apk = http_status(apk_url, "HEAD")
+        if st_apk not in (200, 206):
+            alerts.append(f"❌ رابط ملف APK الرسمي غير متاح (HTTP {st_apk}): {apk_url}")
+    try:
+        ab = str((ch_objs.get("ads.json") or {}).get("ads_b64", "")).strip()
+        if ab:
+            ads_dec = json.loads(base64.urlsafe_b64decode(ab + "=" * (-len(ab) % 4)).decode("utf-8"))
+            for it in ((ads_dec.get("ads") or {}).get("items") or []):
+                iu = str((it or {}).get("img_url", "")).strip()
+                if iu:
+                    st_img = http_status(iu, "HEAD")
+                    if st_img != 200:
+                        alerts.append(f"⚠️ صورة إعلان مكسورة (HTTP {st_img}): {iu}")
+    except Exception:
+        pass
+
+    try:
+        cdn_u = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/update.json?t={bust}"))
+        if int(cdn_u.get("seq", 0)) < ch_seqs.get("update.json", 0):
+            alerts.append(f"⚠️ كاش jsDelivr متأخر في update.json (cdn={cdn_u.get('seq')} < main={ch_seqs.get('update.json')}).")
+    except Exception as e:
+        alerts.append(f"❌ تعذّر الوصول لـ jsDelivr (update.json): {e}")
+
+    main_hosts = set()
     try:
         raw_enc = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/feeds/vip_clean.enc?t={bust}")
         dec = decode_if_v1(raw_enc)
@@ -91,8 +197,9 @@ def main():
         else:
             lines = [l for l in dec.splitlines() if "://" in l and not l.strip().startswith("#")]
             for l in lines:
-                h = _host_of(l)
-                if h: main_hosts.add(h)
+                h = host_of(l)
+                if h:
+                    main_hosts.add(h)
             if len(lines) < MIN_MAIN_SERVERS:
                 alerts.append(f"⚠️ انخفاض سيرفرات الراصد الرئيسي إلى {len(lines)} (الحد الآمن: {MIN_MAIN_SERVERS}).")
         commits = json.loads(http_get(f"https://api.github.com/repos/{OWNER}/{REPO}/commits/feeds", extra_headers=gh_api_headers()))
@@ -103,7 +210,6 @@ def main():
     except Exception as e:
         alerts.append(f"❌ خطأ بفحص فرع feeds / vip_clean.enc: {e}")
 
-    # Check route-pool branch (explicit .enc verification + zero-overlap + blocked-cc + age)
     try:
         raw_rp = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/route-pool/route_pool.enc?t={bust}")
         rp = json.loads(decode_if_v1(raw_rp))
@@ -111,19 +217,20 @@ def main():
         active_ccs = [k for k, v in ccs.items() if isinstance(v, list) and len(v) > 0]
         if len(active_ccs) < MIN_GHOST_COUNTRIES:
             alerts.append(f"⚠️ انخفاض دول القائمة السرية النشطة إلى {len(active_ccs)} دول فقط.")
-        bad_found = sorted(k for k in active_ccs if k.upper() in blocked_ccs)
+        bad_found = sorted(k for k in active_ccs if k.upper() in BLOCKED_CCS)
         if bad_found:
             alerts.append(f"⚠️ وجود دول محظورة في القائمة السرية: {', '.join(bad_found)}")
         ov_cnt = 0
         if main_hosts:
             for arr in ccs.values():
-                if not isinstance(arr, list): continue
+                if not isinstance(arr, list):
+                    continue
                 for it in arr:
-                    if isinstance(it, dict) and _host_of(it.get("uri", "")) in main_hosts:
+                    if isinstance(it, dict) and host_of(it.get("uri", "")) in main_hosts:
                         ov_cnt += 1
         if ov_cnt > 0:
             alerts.append(f"⚠️ اكتشاف تداخل ({ov_cnt} سيرفر) بين الراصد السري والرئيسي!")
-        upd_ep = int(rp.get("updated_epoch", 0) or 0) if isinstance(rp, dict) else 0
+        upd_ep = int((rp.get("updated_epoch") or rp.get("updated_at") or 0)) if isinstance(rp, dict) else 0
         if upd_ep > 0:
             rp_age_h = (datetime.now(timezone.utc).timestamp() - upd_ep) / 3600.0
         else:
@@ -135,28 +242,38 @@ def main():
     except Exception as e:
         alerts.append(f"❌ خطأ بفحص فرع route-pool / route_pool.enc: {e}")
 
-    # Check all 4 channels on Cloudflare Control Mirror
-    mirror = os.environ.get("CTRL_MIRROR_URL", "").strip()
-    if mirror:
-        base_m = mirror.split("?", 1)[0]
-        if base_m.endswith("/update.json"):
-            base_m = base_m[:-len("update.json")]
-        elif not base_m.endswith("/"):
-            base_m += "/"
-        for ch in sig_keys.keys():
-            try:
-                m_obj = json.loads(http_get(f"{base_m}{ch}?t={bust}"))
-                m_seq = int(m_obj.get("seq", 0))
-                gh_seq = ch_seqs.get(ch, 0)
-                if m_seq < gh_seq:
-                    alerts.append(f"⚠️ مرآة Cloudflare متأخرة في {ch} (mirror={m_seq} < main={gh_seq}).")
-            except Exception as e:
-                alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {ch}: {e}")
+    mirror = (os.environ.get("CTRL_MIRROR_URL") or DEFAULT_MIRROR_URL).strip()
+    base_m = mirror.split("?", 1)[0]
+    if base_m.endswith("/update.json"):
+        base_m = base_m[:-len("update.json")]
+    elif not base_m.endswith("/"):
+        base_m += "/"
+    for ch in ("update.json", "push.json", "ads.json", "network.json"):
+        try:
+            m_obj = json.loads(http_get(f"{base_m}{ch}?t={bust}"))
+            m_seq = int(m_obj.get("seq", 0))
+            gh_seq = ch_seqs.get(ch, 0)
+            if m_seq < gh_seq:
+                alerts.append(f"⚠️ مرآة Cloudflare متأخرة في {ch} (mirror={m_seq} < main={gh_seq}).")
+        except Exception as e:
+            alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {ch}: {e}")
+    for enc_f in ("route_pool.enc", "vip_clean.enc"):
+        try:
+            m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
+            if not m_enc.strip().startswith("V1:"):
+                alerts.append(f"⚠️ مرآة Cloudflare أعادت محتوى غير صالح لـ {enc_f}.")
+        except Exception as e:
+            alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {enc_f}: {e}")
+
+    if http_status(VIP1_URL, "GET") != 200:
+        alerts.append("❌ العامل mw-vip1 لا يستجيب (المتوقع HTTP 200).")
+    if http_status(GH_RELAY_PING_URL, "GET") != 401:
+        alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
 
     if alerts:
         send_tg("🚨 تنبيه مراقبة منظومة MW VPN:\n\n" + "\n".join(alerts))
         sys.exit(1)
-    print("[✓] All MW VPN cloud channels, encrypted feeds, route-pool & mirror healthy — silent exit.")
+    print("[✓] All MW VPN cloud channels, ECDSA signatures, CDN, Workers, encrypted feeds & route-pool healthy.")
 
 if __name__ == "__main__":
     main()
