@@ -1,8 +1,8 @@
 {
-  "seq": 1796443686,
+  "seq": 1796444095,
   "version_code": 256,
   "version_name": "1.3.16",
-  "min_version_code": 256,
+  "min_version_code": 0,
   "apk_url": "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@70ef26aaa324be08d7efb1870539bf7b4fd4c5bf/releases/MW_VPN_v1.3.16_Official.apk",
   "apk_sha256": "7a64204c4b6380fae536d93f55b647ba44e5c2b9e1484b1253384e49266ee11f",
   "apk_size": 324155,
@@ -11,7 +11,7 @@
   "kill_message": "تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.",
   "revoked_devices": [],
   "ext_b64": "eyJkbXNnIjp7fSwiZ3JhbnRzIjp7Ik1XLUE5NzMtMDdBNS00NEM0Ijp7ImV4cCI6MH0sIk1XLUE4RTAtNzU5Mi1DOEE4Ijp7ImV4cCI6MH0sIk1XLTYxRkMtRkZFNS0zNTA5Ijp7ImV4cCI6MH0sIk1XLTg3QTMtRkM1NC0zRDAwIjp7ImV4cCI6MTc5NjM4NDQ2MTE2N30sIk1XLTFFQUEtRUFENy1EQzkzIjp7ImV4cCI6MH0sIk1XLUZGNTItOUM1Ni0xMTVBIjp7ImV4cCI6MTgwMzU3MTYyODg2NX0sIk1XLTkzNTAtMTQ1OS02N0IzIjp7ImV4cCI6MTgwMzU3ODAwNDk1M30sIk1XLTAxMzctRjZCNi1FQTYwIjp7ImV4cCI6MTgwMzY0NjYyMTExMX0sIk1XLTBGMjQtMzYwQy1EMjQzIjp7ImV4cCI6MH0sIk1XLUUzM0UtRjkwRi0zOEY3Ijp7ImV4cCI6MH0sIk1XLTE2NTgtRDkyQi1CMDkyIjp7ImV4cCI6MTgwMzc2MDI5MzMzMX0sIk1XLTFBMjMtNTIyMC01NjcyIjp7ImV4cCI6MH0sIk1XLUIwNDAtNjc5MS0zQ0U2Ijp7ImV4cCI6MTc5ODgyMDQ3Mzc1Mn19fQ",
-  "sig_ext": "MEYCIQDID8f_RMzyaL1ZWQIDwYtxlv8HSPnRTuYnggaS74BjgQIhALOzWYkfQ26iz0lRZkMkSPzLGt_JhbmlGH-O6tWn3oYE",
-  "sig": "MEYCIQDEu9zcQ35axNKmP6BseFKbhcbOy66OCJ_gSQkFBSJeVAIhAOZi7AeLhWVg0Xef7Wo7ZLLERdfyE-vhxImDfK69vsLA",
-  "sig_v2": "MEUCIGWPiH7fSVdfbCDOEdIwwmbag5g3bdcKRBEfDSc2-BlTAiEAxLoMIau-3zkeNG0rjtEvDSaeAV-Dp0H3TbTX-PgJ66M"
+  "sig_ext": "MEUCIQD9AKUUasW_Z7bRJ2qNCWkKqn3x4OLCc5Nw1XGh01e3RwIgJ6gFY-DU_3IvULsqIUGiRzo2h3QR5Sz5P8DlqFmM3cM",
+  "sig": "MEUCIBL40IVa8b75bCvniioauRael6_fGM0cp8ziHpqABS_hAiEA_6UZeazAJW6S3g0pd0aEyM261GcSKsuuwn6oVDe_Qbk",
+  "sig_v2": "MEQCIAQKUWJpjF0OGVAZvtokudBsmzSa-bgo0YPgApoQdUp6AiB-cTBCqw4DRiA5MbHpnmCmco6BzqIaeh2h1A95S4Se1w"
 }
