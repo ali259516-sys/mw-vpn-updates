@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 import base64, concurrent.futures, hashlib, ipaddress, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 PUBLIC_KEY_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
 EXPECTED_CERT_SHA256 = "0bc74d4ca06ae6c0fe94d5f183e343dde52b132e27dfe0f9b8eaeb3e5102b6da"
 
 MAX_ENC_BYTES = 340_000   # Guaranteed under MW VPN OtaUpdateManager.MAX_MANIFEST_BYTES (393216)
 MIN_PUBLISH_NODES = 5
-PING_BUDGET_SEC = 150     # Hard cap for DNS + IPv4 TCP prefilter
-SCAN_BUDGET_SEC = 720     # 12-min total cap so Actions (18m) ALWAYS publishes cleanly
+PING_BUDGET_SEC = 165     # Hard cap for DNS + IPv4 TCP prefilter
+SCAN_BUDGET_SEC = 750     # 12.5-min total cap so Actions (18m) ALWAYS publishes cleanly
 
 BLOCKED_CC = {
     "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SD", "SS",
@@ -26,39 +25,86 @@ MENA_CC = {
     "AE", "SA", "QA", "KW", "BH", "OM", "JO", "TR", "CY", "GE", "AM", "LB", "AZ"
 }
 ASIA_CC = {
-    "SG", "JP", "IN", "MY", "TH", "ID", "VN", "PH", "TW", "AU", "NZ", "KZ", "UZ", "PK"
+    "SG", "JP", "KR", "IN", "MY", "TH", "ID", "VN", "PH", "TW", "AU", "NZ", "KZ", "UZ", "PK"
 }
-PRIORITY_CC = {"CA", "PL", "KR"} | AFRICA_CC
+# All verified iChancy-compatible countries (Zero-Block + Full Game Providers)
+ICHANCY_EU_CC = {"FI", "NO", "DE", "IE", "CH", "AT", "CZ", "PL"}
+ICHANCY_OT_CC = {"BR", "JP", "SG", "JO", "EG"}
+ICHANCY_CC = {"CA"} | ICHANCY_EU_CC | ICHANCY_OT_CC
+PRIORITY_CC = ICHANCY_CC | {"KR"} | AFRICA_CC
+
+HIGH_ABUSE_DC_RE = re.compile(
+    r"(hetzner|ovh|digitalocean|contabo|m247|vultr|choopa|linode|akamai connected|"
+    r"stark industries|amazon|aws|oracle|google cloud|microsoft corporation|scaleway|"
+    r"hostinger|frantech|buyvm|leaseweb|datacamp|cdn77|melbicom|aeza|vdsina|selectel|"
+    r"quadranet|colocrossing|psychz|tzulo|g-core|claw|alibaba|tencent|huawei|servers\.com)",
+    re.I,
+)
 
 # (url, hint_cc_or_none)
 FEEDS = [
-    # Priority Regions: Canada, Poland, South Korea, Africa (ZA/EG/MA/NG)
+    # === Tier 0: iChancy Priority Countries (CA, FI, NO, DE, IE, CH, AT, CZ, PL, BR, JP, SG, JO, EG) ===
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/CA.txt", "CA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ca/all.txt", "CA"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Canada.txt", "CA"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/CA.txt", "CA"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/FI.txt", "FI"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/fi/all.txt", "FI"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Finland.txt", "FI"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/FI.txt", "FI"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Norway.txt", "NO"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/no/all.txt", "NO"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DE.txt", "DE"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/de/all.txt", "DE"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Germany.txt", "DE"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/DE.txt", "DE"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Ireland.txt", "IE"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ie/all.txt", "IE"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ch/all.txt", "CH"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Switzerland.txt", "CH"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/CH.txt", "CH"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/at/all.txt", "AT"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Austria.txt", "AT"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/AT.txt", "AT"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/cz/all.txt", "CZ"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Czech_Republic.txt", "CZ"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Czechia.txt", "CZ"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/CZ.txt", "CZ"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/PL.txt", "PL"),
-    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KR.txt", "KR"),
-    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/ZA.txt", "ZA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/pl/all.txt", "PL"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Poland.txt", "PL"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/PL.txt", "PL"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BR.txt", "BR"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/br/all.txt", "BR"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Brazil.txt", "BR"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/BR.txt", "BR"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JP.txt", "JP"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/jp/all.txt", "JP"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Japan.txt", "JP"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/JP.txt", "JP"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SG.txt", "SG"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/sg/all.txt", "SG"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Singapore.txt", "SG"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/SG.txt", "SG"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Jordan.txt", "JO"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/jo/all.txt", "JO"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/EG.txt", "EG"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/eg/all.txt", "EG"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Egypt.txt", "EG"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/EG.txt", "EG"),
+    # === Tier 1: Africa, Asia & Global Clean Reserves ===
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KR.txt", "KR"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/kr/all.txt", "KR"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/ZA.txt", "ZA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/za/all.txt", "ZA"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/South_Africa.txt", "ZA"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/MA.txt", "MA"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/NG.txt", "NG"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ca/all.txt", "CA"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/pl/all.txt", "PL"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/kr/all.txt", "KR"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/za/all.txt", "ZA"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/eg/all.txt", "EG"),
-    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Canada.txt", "CA"),
-    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Poland.txt", "PL"),
-    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/South_Korea.txt", "KR"),
-    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/South_Africa.txt", "ZA"),
-    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Egypt.txt", "EG"),
-    # Global + MENA + Asia Direct Feeds
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/US.txt", "US"),
-    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DE.txt", "DE"),
-    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SG.txt", "SG"),
-    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JP.txt", "JP"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SA.txt", "SA"),
     ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ae/all.txt", "AE"),
-    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/tr/all.txt", "TR"),
     ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/United_Arab_Emirates.txt", "AE"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/tr/all.txt", "TR"),
     ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/all_valid_proxies.txt", None),
     ("https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", None),
     ("https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/ss.txt", None),
@@ -85,20 +131,27 @@ DOMAIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Z
 SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
 B64_CHARS_RE = re.compile(r"^[A-Za-z0-9\-_+/=]+$")
 HINT_TAG_RE = re.compile(
-    r"(?:^|[^A-Z])(CA|CANADA|TORONTO|MONTREAL|VANCOUVER|PL|POLAND|WARSAW|KR|KOREA|SEOUL|"
-    r"ZA|AFRICA|JOHANNESBURG|CAPETOWN|MA|MOROCCO|TN|TUNISIA|DZ|ALGERIA|EG|EGYPT|CAIRO|"
+    r"(?:^|[^A-Z])(CA|CANADA|TORONTO|MONTREAL|VANCOUVER|"
+    r"FI|FINLAND|HELSINKI|NO|NORWAY|OSLO|DE|GERMANY|FRANKFURT|"
+    r"IE|IRELAND|DUBLIN|CH|SWITZERLAND|ZURICH|AT|AUSTRIA|VIENNA|"
+    r"CZ|CZECH|PRAGUE|PL|POLAND|WARSAW|BR|BRAZIL|SAOPAULO|"
+    r"KR|KOREA|SEOUL|ZA|AFRICA|JOHANNESBURG|CAPETOWN|MA|MOROCCO|TN|TUNISIA|DZ|ALGERIA|EG|EGYPT|CAIRO|"
     r"NG|NIGERIA|LAGOS|KE|KENYA|NAIROBI|GH|GHANA|MU|MAURITIUS|"
-    r"AE|UAE|DUBAI|EMIRATES|SA|SAUDI|RIYADH|TR|TURKEY|ISTANBUL|QA|QATAR|KW|KUWAIT|OM|OMAN|JO|JORDAN|"
+    r"AE|UAE|DUBAI|EMIRATES|SA|SAUDI|RIYADH|TR|TURKEY|ISTANBUL|QA|QATAR|KW|KUWAIT|OM|OMAN|JO|JORDAN|AMMAN|"
     r"SG|SINGAPORE|JP|JAPAN|TOKYO|IN|INDIA|MUMBAI|AU|AUSTRALIA|SYDNEY)(?:$|[^A-Z])"
 )
 TAG_TO_CC = {
     "CANADA": "CA", "TORONTO": "CA", "MONTREAL": "CA", "VANCOUVER": "CA",
-    "POLAND": "PL", "WARSAW": "PL", "KOREA": "KR", "SEOUL": "KR",
+    "FINLAND": "FI", "HELSINKI": "FI", "NORWAY": "NO", "OSLO": "NO",
+    "GERMANY": "DE", "FRANKFURT": "DE", "IRELAND": "IE", "DUBLIN": "IE",
+    "SWITZERLAND": "CH", "ZURICH": "CH", "AUSTRIA": "AT", "VIENNA": "AT",
+    "CZECH": "CZ", "PRAGUE": "CZ", "POLAND": "PL", "WARSAW": "PL",
+    "BRAZIL": "BR", "SAOPAULO": "BR", "KOREA": "KR", "SEOUL": "KR",
     "AFRICA": "ZA", "JOHANNESBURG": "ZA", "CAPETOWN": "ZA",
     "MOROCCO": "MA", "TUNISIA": "TN", "ALGERIA": "DZ", "EGYPT": "EG", "CAIRO": "EG",
     "NIGERIA": "NG", "LAGOS": "NG", "KENYA": "KE", "NAIROBI": "KE", "GHANA": "GH", "MAURITIUS": "MU",
     "UAE": "AE", "DUBAI": "AE", "EMIRATES": "AE", "SAUDI": "SA", "RIYADH": "SA",
-    "TURKEY": "TR", "ISTANBUL": "TR", "QATAR": "QA", "KUWAIT": "KW", "OMAN": "OM", "JORDAN": "JO",
+    "TURKEY": "TR", "ISTANBUL": "TR", "QATAR": "QA", "KUWAIT": "KW", "OMAN": "OM", "JORDAN": "JO", "AMMAN": "JO",
     "SINGAPORE": "SG", "JAPAN": "JP", "TOKYO": "JP", "INDIA": "IN", "MUMBAI": "IN",
     "AUSTRALIA": "AU", "SYDNEY": "AU",
 }
@@ -146,6 +199,7 @@ def derive_v1_key() -> bytes:
     return h.digest()
 
 def encrypt_v1(plain_text: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     key = derive_v1_key()
     iv = os.urandom(12)
     ct = AESGCM(key).encrypt(iv, plain_text.encode("utf-8"), b"MW_VIP_ENC_V1")
@@ -154,6 +208,7 @@ def encrypt_v1(plain_text: str) -> str:
     return f"V1:{iv_b64}:{ct_b64}"
 
 def decrypt_v1(packed: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     s = (packed or "").lstrip("\ufeff").strip()
     if not s.startswith("V1:"):
         return ""
@@ -189,7 +244,6 @@ def normalize_uuid_canonical(raw_uuid: str):
     return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
 
 def parse_query_raw(qs: str) -> dict:
-    # Preserves raw '+' in query values (e.g., standard-Base64 pbk=) unlike parse_qs/unquote_plus
     out = {}
     if not qs:
         return out
@@ -274,8 +328,12 @@ def extract_hint_cc(feed_hint, raw_line: str):
     return None
 
 def classify_bucket(hcc) -> str:
-    if hcc in ("CA", "PL", "KR"):
-        return hcc
+    if hcc == "CA":
+        return "CA"
+    if hcc in ICHANCY_EU_CC:
+        return "ICH_EU"
+    if hcc in ICHANCY_OT_CC:
+        return "ICH_OT"
     if hcc in AFRICA_CC:
         return "AF"
     if hcc in MENA_CC:
@@ -283,6 +341,25 @@ def classify_bucket(hcc) -> str:
     if hcc in ASIA_CC:
         return "ASIA"
     return "GL"
+
+def balance_by_hint_cc(items: list, limit: int) -> list:
+    if not items or limit <= 0:
+        return []
+    by_h = {}
+    for x in items:
+        by_h.setdefault(x[4] or "ZZ", []).append(x)
+    for lst in by_h.values():
+        lst.sort(key=lambda x: x[5])
+    keys = sorted(by_h.keys(), key=lambda k: (k not in ICHANCY_CC, k not in PRIORITY_CC, k))
+    out = []
+    mx = max(len(v) for v in by_h.values())
+    for i in range(mx):
+        for k in keys:
+            if i < len(by_h[k]):
+                out.append(by_h[k][i])
+                if len(out) >= limit:
+                    return out
+    return out
 
 def is_public_resolved_host(host: str) -> bool:
     if not is_public_host(host):
@@ -414,7 +491,7 @@ def load_prev_route_pool_nodes():
                     out.append((str(item["uri"]).strip(), cc_up))
     except Exception:
         pass
-    out.sort(key=lambda x: (x[1] not in PRIORITY_CC, x[1]))
+    out.sort(key=lambda x: (x[1] not in ICHANCY_CC, x[1] not in PRIORITY_CC, x[1]))
     return out
 
 def parse_direct_uri(raw_line: str, feed_hint):
@@ -621,6 +698,47 @@ def parse_http_status(head: str) -> int:
     m = re.match(r"^HTTP/\S+\s+(\d{3})\b", first, re.IGNORECASE)
     return int(m.group(1)) if m else 0
 
+def classify_exit_ips_reputation(verified_list: list) -> dict:
+    unique_ips = []
+    seen = set()
+    for x in verified_list:
+        ip = (x.get("exit_ip") or "").strip()
+        if not ip or ip in seen:
+            continue
+        try:
+            ipaddress.ip_address(ip)  # Supports both IPv4 & IPv6 exit IPs
+        except ValueError:
+            continue
+        seen.add(ip)
+        unique_ips.append(ip)
+    rep_map = {}
+    for off in range(0, min(len(unique_ips), 500), 100):
+        chunk = unique_ips[off:off + 100]
+        try:
+            payload = json.dumps([{"query": ip} for ip in chunk]).encode("utf-8")
+            req = urllib.request.Request(
+                "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
+                data=payload,
+                headers={"Content-Type": "application/json", "User-Agent": "MW-RoutePool/11.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                rows = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(rows, list):
+                for row in rows:
+                    if isinstance(row, dict) and row.get("status") == "success":
+                        q = row.get("query", "").strip().lower()
+                        meta_s = f"{row.get('as', '')} {row.get('isp', '')} {row.get('org', '')}"
+                        if row.get("proxy") or HIGH_ABUSE_DC_RE.search(meta_s):
+                            rep_map[q] = 2  # High-Abuse DC / Proxy
+                        elif not row.get("hosting"):
+                            rep_map[q] = 0  # Clean ISP / Residential (Zero Turnstile!)
+                        else:
+                            rep_map[q] = 1  # Standard / Niche Cloud
+        except Exception:
+            break
+    return rep_map
+
 def test_node_zero_cf(item, deadline_mono: float):
     if time.monotonic() >= deadline_mono:
         return None
@@ -707,7 +825,7 @@ def test_node_zero_cf(item, deadline_mono: float):
         try:
             sc_s, sz_s, sp_s = (r_spd.stdout or "").strip().split(":")
             speed_kbps = int(float(sp_s) / 1024.0)
-            min_req = 15 if cc in PRIORITY_CC else 25
+            min_req = 20 if cc in PRIORITY_CC else 35
             if int(sc_s) != 200 or int(sz_s) < 32768 or speed_kbps < min_req:
                 return None
         except Exception:
@@ -758,7 +876,7 @@ def main():
     main_hosts = load_main_pool_hosts()
     seen_hp = set()
 
-    # Phase 0: Carry-over previous proven clean nodes (priority countries sorted first)
+    # Phase 0: Carry-over previous proven clean nodes (iChancy countries sorted first)
     prev_parsed = []
     for raw_u, prev_cc in load_prev_route_pool_nodes():
         p = parse_direct_uri(raw_u, prev_cc)
@@ -770,7 +888,7 @@ def main():
 
     # Phase 1: Parallel fresh feed download
     raw_feeds = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
         futs = [(ex.submit(fetch_text, u, 10), hint) for u, hint in FEEDS]
         for fut, hint in futs:
             txt = fut.result()
@@ -795,23 +913,30 @@ def main():
         if lst:
             per_feed_lists.append(lst)
 
-    # Bucketed round-robin feed sampling
-    bucket_order = ("PREV", "CA", "PL", "KR", "AF", "MENA", "ASIA", "GL")
-    buckets = {"CA": [], "PL": [], "KR": [], "AF": [], "MENA": [], "ASIA": [], "GL": []}
-    b_caps = {"CA": 420, "PL": 420, "KR": 420, "AF": 520, "MENA": 420, "ASIA": 420, "GL": 1200}
+    # Balanced per-country sampling inside iChancy buckets so DE/BR can NEVER starve FI/NO/IE/CH/AT/CZ/PL/JO/EG
+    bucket_order = ("PREV", "CA", "ICH_EU", "ICH_OT", "AF", "MENA", "ASIA", "GL")
+    buckets = {k: [] for k in bucket_order if k != "PREV"}
+    b_caps = {"CA": 460, "ICH_EU": 1120, "ICH_OT": 750, "AF": 420, "MENA": 360, "ASIA": 360, "GL": 800}
+    per_cc_in_ich = {}
     max_len = max((len(x) for x in per_feed_lists), default=0)
     for idx in range(max_len):
         for lst in per_feed_lists:
             if idx < len(lst):
                 item = lst[idx]
-                bkey = classify_bucket(item[4])
-                if len(buckets[bkey]) < b_caps[bkey]:
-                    buckets[bkey].append(item)
+                hcc = item[4]
+                bkey = classify_bucket(hcc)
+                if len(buckets[bkey]) >= b_caps[bkey]:
+                    continue
+                if bkey in ("ICH_EU", "ICH_OT") and hcc:
+                    if per_cc_in_ich.get(hcc, 0) >= 150:
+                        continue
+                    per_cc_in_ich[hcc] = per_cc_in_ich.get(hcc, 0) + 1
+                buckets[bkey].append(item)
 
-    # Round-robin interleave across ALL 8 buckets so ping_deadline NEVER starves MENA/ASIA/GL
     ping_src = {"PREV": prev_parsed[:360]}
-    for bk in ("CA", "PL", "KR", "AF", "MENA", "ASIA", "GL"):
-        ping_src[bk] = buckets[bk]
+    for bk in bucket_order:
+        if bk != "PREV":
+            ping_src[bk] = buckets[bk]
     all_to_ping = []
     max_p = max((len(v) for v in ping_src.values()), default=0)
     for idx in range(max_p):
@@ -829,19 +954,19 @@ def main():
                 bk, p = futs[fut]
                 reach_buckets[bk].append((p[0], p[1], p[2], p[3], p[4], ms, ipv4))
 
-    for bk, b in reach_buckets.items():
-        if bk == "PREV":
-            b.sort(key=lambda x: (x[4] not in PRIORITY_CC, x[5]))
-        else:
-            b.sort(key=lambda x: x[5])
-
-    # Guaranteed per-region quotas + Round-robin interleave so scan_deadline NEVER starves tail buckets
-    v_caps = {"PREV": 100, "CA": 65, "PL": 60, "KR": 60, "AF": 75, "MENA": 55, "ASIA": 45, "GL": 60}
+    v_caps = {"PREV": 100, "CA": 70, "ICH_EU": 160, "ICH_OT": 110, "AF": 50, "MENA": 40, "ASIA": 40, "GL": 50}
     picked_buckets = {}
     leftovers = []
     for k in bucket_order:
-        picked_buckets[k] = reach_buckets[k][:v_caps[k]]
-        leftovers.extend(reach_buckets[k][v_caps[k]:])
+        if k in ("PREV", "ICH_EU", "ICH_OT", "AF", "MENA", "ASIA"):
+            chosen = balance_by_hint_cc(reach_buckets[k], v_caps[k])
+        else:
+            reach_buckets[k].sort(key=lambda x: x[5])
+            chosen = reach_buckets[k][:v_caps[k]]
+        picked_buckets[k] = chosen
+        chosen_ids = {id(x) for x in chosen}
+        leftovers.extend(x for x in reach_buckets[k] if id(x) not in chosen_ids)
+
     to_verify = []
     max_v = max((len(v) for v in picked_buckets.values()), default=0)
     for idx in range(max_v):
@@ -849,20 +974,30 @@ def main():
             lst = picked_buckets[k]
             if idx < len(lst):
                 to_verify.append(lst[idx])
-    if len(to_verify) < 520 and leftovers:
-        leftovers.sort(key=lambda x: x[5])
-        to_verify.extend(leftovers[:520 - len(to_verify)])
+    if len(to_verify) < 620 and leftovers:
+        leftovers.sort(key=lambda x: (x[4] not in ICHANCY_CC, x[5]))
+        to_verify.extend(leftovers[:620 - len(to_verify)])
 
     verified_all = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
         futs = [ex.submit(test_node_zero_cf, item, scan_deadline) for item in to_verify]
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
             if res:
                 verified_all.append(res)
 
-    # Native non-WARP VPS + universal cipher (API 24+) + AI-clean + true fastest TTFB first
-    verified_all.sort(key=lambda x: (x["is_warp"], x["is_chacha"], not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"]))
+    # Anti-Turnstile ISP/ASN Reputation Enrichment (IPv4 + IPv6)
+    rep_map = classify_exit_ips_reputation(verified_all)
+    for res in verified_all:
+        res["rep_tier"] = rep_map.get((res.get("exit_ip") or "").lower(), 1)
+
+    # Rank: Non-WARP -> Clean ISP/ASN -> Universal Cipher -> Speed Tier -> AI-Clean -> Fastest TTFB
+    def _rank_key(x):
+        spd = int(x.get("speed_kbps", 0))
+        spd_tier = 0 if spd >= 400 else (1 if spd >= 180 else (2 if spd >= 70 else 3))
+        return (x["is_warp"], x["rep_tier"], x["is_chacha"], spd_tier, not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"])
+
+    verified_all.sort(key=_rank_key)
     seen_final_hosts = set()
     seen_final_ips = set()
     by_cc = {}
@@ -881,7 +1016,8 @@ def main():
             "cf_clean": True,
             "ai_clean": res["ai_clean"],
             "ttfb_ms": res["raw_ttfb"],
-            "speed_kbps": res.get("speed_kbps", 0)
+            "speed_kbps": res.get("speed_kbps", 0),
+            "rep_tier": res["rep_tier"],
         }
         if eip:
             entry["ip"] = eip
@@ -889,7 +1025,7 @@ def main():
 
     final_countries = {}
     for cc, items in sorted(by_cc.items()):
-        cap = 12 if cc in PRIORITY_CC else 6
+        cap = 10 if cc in ICHANCY_CC else (8 if cc in PRIORITY_CC else 6)
         final_countries[cc] = items[:cap]
 
     total_clean = sum(len(v) for v in final_countries.values())
@@ -897,7 +1033,6 @@ def main():
         print(f"[WARN] Too few clean nodes ({total_clean} < {MIN_PUBLISH_NODES}) — skipping publish to protect existing pool.")
         sys.exit(0)
 
-    # Enforce strict <= 340 KB cap mathematically (MW VPN MAX_MANIFEST_BYTES = 384 KB)
     now_ep = int(time.time())
     while True:
         payload = json.dumps({"updated_at": now_ep, "updated_epoch": now_ep, "countries": final_countries}, ensure_ascii=False, separators=(",", ":"))
@@ -941,7 +1076,8 @@ def main():
         f.write(enc_payload)
     with open("meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
-    print(f"[✓] Global Zero-CF Pool built: {meta['total_countries']} countries, {meta['total_nodes']} unique-IP clean nodes ({len(enc_payload)} bytes enc).")
+    isp_cnt = sum(1 for arr in final_countries.values() for x in arr if x.get("rep_tier") == 0)
+    print(f"[✓] Global Zero-CF Pool v11 built: {meta['total_countries']} countries, {meta['total_nodes']} clean nodes (ISP-Clean={isp_cnt}, {len(enc_payload)}B enc).")
 
 if __name__ == "__main__":
     main()
