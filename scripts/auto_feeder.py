@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MaintenanceWorld VPN — Autonomous Cloud Hunter v7.5
+MaintenanceWorld VPN — Autonomous Cloud Hunter v6.6
 (Self-Evolving GitHub Source Discovery + Reputation Registry + Real 64KB Speed & CF WAF Probe
  + World-First Country Diversity + /24 Subnet Dedup + Non-EU 2-Gate AI Verification)
 - 100% backward compatible with MW VPN & MW Admin (vip_clean.txt + stats.txt).
@@ -28,9 +28,20 @@ import urllib.request
 
 SEED_FEEDS = [
     # --- v7.0 Global Meta-Crawler High-Yield & Rare 2026 Seeds ---
+    ("NEAR",   "FastNodes-AE",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/AE.txt", 160),
+    ("NEAR",   "FastNodes-TR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/TR.txt", 180),
+    ("NEAR",   "FastNodes-SA",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/SA.txt", 120),
+    ("NEAR",   "FastNodes-BG",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/BG.txt", 120),
+    ("NEAR",   "FastNodes-RO",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/RO.txt", 120),
+    ("NEAR",   "FastNodes-GR",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/GR.txt", 100),
     ("NEAR",   "Au1rxx-AE",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-AE.txt", 120),
     ("NEAR",   "Au1rxx-TR",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TR.txt", 140),
     ("GLOBAL", "Delta-All",      "https://cdn.jsdelivr.net/gh/Delta-Kronecker/V2ray-Config@main/config/all_configs.txt", 260),
+    ("GLOBAL", "FastNodes-Top",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/top.txt", 240),
+    ("GLOBAL", "FastNodes-SS",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/ss.txt", 220),
+    ("GLOBAL", "FastNodes-Trj",  "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/trojan.txt", 180),
+    ("GLOBAL", "FastNodes-VL",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vless.txt", 220),
+    ("GLOBAL", "FastNodes-VM",   "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vmess.txt", 200),
     ("GLOBAL", "Au1rxx-V2",      "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/all-verified/v2ray-base64-0002.txt", 200),
     ("GLOBAL", "Snakem-V2",      "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt", 200),
     ("GLOBAL", "FreeNodes-Sub",  "https://cdn.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub", 200),
@@ -182,6 +193,7 @@ SEED_FEEDS = [
     # --- Tier 3: Elite Verified & High-Volume Global Aggregators (v6.6) ---
     ("GLOBAL", "LatinaSub", "https://raw.githubusercontent.com/LalatinaHub/LatinaSub/main/result/sub", 260),
     ("GLOBAL", "WhiteDNS", "https://cdn.jsdelivr.net/gh/iampedii/whitedns-sub@main/base64.txt", 260),
+    ("GLOBAL", "Delta-All", "https://raw.githubusercontent.com/Delta-Kronecker/V2ray-Config/refs/heads/main/config/all_configs.txt", 320),
     ("GLOBAL", "Rooster-Raw", "https://raw.githubusercontent.com/roosterkid/openproxylist/refs/heads/main/V2RAY_RAW.txt", 280),
     ("GLOBAL", "F0rc3-Best", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/Best-Results/proxies.txt", 240),
     ("GLOBAL", "F0rc3-SS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/shadowsocks.txt", 220),
@@ -189,7 +201,10 @@ SEED_FEEDS = [
     ("GLOBAL", "F0rc3-VMess", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vmess.txt", 200),
     ("GLOBAL", "F0rc3-VLESS", "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vless.txt", 200),
     ("GLOBAL", "Epo-All", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/All_Configs_Sub.txt", 240),
+    ("GLOBAL", "Epo-SS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/ss.txt", 200),
+    ("GLOBAL", "Epo-Troj", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/trojan.txt", 180),
     ("GLOBAL", "Epo-VMess", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vmess.txt", 180),
+    ("GLOBAL", "Epo-VLESS", "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vless.txt", 180),
     ("GLOBAL", "Barry-All", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt", 220),
     ("GLOBAL", "Barry-VMess", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vmess.txt", 180),
     ("GLOBAL", "Barry-VLESS", "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vless.txt", 180),
@@ -205,12 +220,14 @@ SEED_FEEDS = [
     ("GLOBAL", "Forge-VMess", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vmess.txt", 180),
     ("GLOBAL", "Forge-VLESS", "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vless.txt", 180),
     ("GLOBAL", "Matin-VLESS", "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/vless.txt", 180),
+    ("GLOBAL", "Mahsa-Sub1", "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt", 160),
     ("GLOBAL", "Goida-M1", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt", 180),
     ("GLOBAL", "Goida-M2", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/2.txt", 180),
     ("GLOBAL", "Goida-M4", "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/4.txt", 180),
     ("GLOBAL", "NoMoreWalls", "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt", 220),
     ("GLOBAL", "MahdiBland", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt", 220),
     ("GLOBAL", "Pawdroid", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", 200),
+    ("GLOBAL", "Soroush-SS", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/shadowsocks", 200),
     ("GLOBAL", "Soroush-Troj", "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan", 180),
     ("GLOBAL", "Yebekhe-Mix", "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/mix", 200),
     ("GLOBAL", "Soli-All", "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/all_configs.txt", 220),
@@ -361,7 +378,7 @@ MAX_PER_HOST_GLOBAL = 3
 
 MAX_AUTO_DISCOVERED_SOURCES = 260
 DISCOVERY_INTERVAL_SEC = 3 * 3600
-PREV_GHOST_POOL_FILE = "prev_route_pool.enc"
+PREV_GHOST_POOL_FILE = "prev_route_pool.json"
 META_DIRECTORIES_V7 = [
     "https://raw.githubusercontent.com/mehdirzfx/v2ray-sub/main/README.md",
     "https://raw.githubusercontent.com/Kolandone/v2raycollector/main/Sources.json",
@@ -406,9 +423,6 @@ import javax.net.ssl.*;
 public final class RealExitVerifier {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern TRACE_LOC = Pattern.compile("loc=([A-Z]{2})");
-    private static final Pattern TRACE_IP = Pattern.compile("ip=([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)");
-    private static final Pattern GEOJS_CC = Pattern.compile("\"country\"\\s*:\\s*\"([A-Z]{2})\"");
-    private static final Pattern GEOJS_IP = Pattern.compile("\"ip\"\\s*:\\s*\"([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)\"");
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final byte[] SS_SUBKEY_INFO = "ss-subkey".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] VMESS_MAGIC = "c48619fe-8f02-49e0-b9e9-edf763e17e21".getBytes(StandardCharsets.US_ASCII);
@@ -426,6 +440,13 @@ public final class RealExitVerifier {
             "IR","SY","CU","KP","RU","BY","CN","HK","MO","AF","MM","SD","SS",
             "VE","YE","IQ","LY","SO","CF","CD","ER","ZW","XX","T1","A1","A2","EU"
     ));
+    private static final Set<String> EU_CC = new HashSet<>(Arrays.asList(
+            "DE","NL","FR","GB","CH","IT","AT","SE","FI","NO","PL","ES","CZ","RO","HU",
+            "BE","DK","IE","PT","GR","BG","SK","LT","LV","EE","LU","IS","UA","RS","HR",
+            "MD","SI","AL","BA","MK","ME","MT"
+    ));
+    private static final Pattern YT_GL_PAT = Pattern.compile("\"INNERTUBE_CONTEXT_GL\"\\s*:\\s*\"([A-Z]{2})\"");
+    private static final Pattern CONSENT_GL_PAT = Pattern.compile("[?&]gl=([A-Z]{2})");
     private static final String CHACHA_ALG = detectChaChaAlg();
     private static final Map<String, String> DNS_CACHE = new ConcurrentHashMap<>();
     private static SSLSocketFactory SSL_FACTORY;
@@ -1273,65 +1294,11 @@ public final class RealExitVerifier {
         o.write(d, off, len);
     }
 
-    private static boolean isAllZero32(byte[] a) {
-        if (a == null || a.length < 32) return true;
-        int acc = 0;
-        for (int i = 0; i < 32; i++) acc |= (a[i] & 0xFF);
-        return acc == 0;
-    }
-
-    private static int[] readDerElem(byte[] d, int pos, int lim) throws IOException {
-        if (pos + 2 > lim) throw new IOException("DER trunc");
-        int tag = d[pos++] & 0xFF, lb = d[pos++] & 0xFF, len;
-        if ((lb & 0x80) == 0) len = lb;
-        else {
-            int nOct = lb & 0x7F;
-            if (nOct == 0 || nOct > 3 || pos + nOct > lim) throw new IOException("DER len");
-            len = 0;
-            for (int i = 0; i < nOct; i++) len = (len << 8) | (d[pos++] & 0xFF);
-        }
-        if (len < 0 || pos + len > lim) throw new IOException("DER bounds");
-        return new int[]{tag, pos, len, pos + len};
-    }
-
-    private static boolean verifyRealityCert(byte[] hsAcc, int off, int len, byte[] authKey) {
-        try {
-            int end = off + len, p = off;
-            if (p + 4 > end) return false;
-            p += 1 + (hsAcc[p] & 0xFF);
-            if (p + 6 > end) return false;
-            int listLen = ((hsAcc[p] & 0xFF) << 16) | ((hsAcc[p + 1] & 0xFF) << 8) | (hsAcc[p + 2] & 0xFF); p += 3;
-            if (listLen < 64 || p + listLen > end) return false;
-            int certLen = ((hsAcc[p] & 0xFF) << 16) | ((hsAcc[p + 1] & 0xFF) << 8) | (hsAcc[p + 2] & 0xFF); p += 3;
-            if (certLen < 96 || p + certLen > end) return false;
-            byte[] cert = Arrays.copyOfRange(hsAcc, p, p + certLen);
-            int[] outer = readDerElem(cert, 0, cert.length);
-            if (outer[0] != 0x30) return false;
-            int[] tbs = readDerElem(cert, outer[1], outer[3]);
-            int[] sigAlg = readDerElem(cert, tbs[3], outer[3]);
-            int[] sigBits = readDerElem(cert, sigAlg[3], outer[3]);
-            if (sigBits[0] != 0x03 || sigBits[2] != 65 || cert[sigBits[1]] != 0) return false;
-            byte[] sig64 = Arrays.copyOfRange(cert, sigBits[1] + 1, sigBits[1] + 65);
-            final byte[] spki = {0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00};
-            int pubStart = -1;
-            for (int i = tbs[1], lim = tbs[3] - spki.length - 32; i <= lim; i++) {
-                boolean ok = true;
-                for (int j = 0; j < spki.length; j++) if (cert[i + j] != spki[j]) { ok = false; break; }
-                if (ok) { pubStart = i + spki.length; break; }
-            }
-            if (pubStart < 0) return false;
-            byte[] exp = hmacBytes("HmacSHA512", authKey, Arrays.copyOfRange(cert, pubStart, pubStart + 32));
-            return MessageDigest.isEqual(exp, sig64);
-        } catch (Throwable ignored) { return false; }
-    }
-
-    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8, byte[] authKeyOut) throws Exception {
+    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8) throws Exception {
         byte[] rnd = new byte[32]; RNG.nextBytes(rnd);
         byte[] sh = x25519(ephPriv, pbk);
-        if (isAllZero32(sh)) throw new IOException("Zero X25519");
         byte[] prk = hkdfExtract("HmacSHA256", 32, Arrays.copyOfRange(rnd, 0, 20), sh);
         byte[] authKey = hkdfExpand("HmacSHA256", prk, "REALITY".getBytes(StandardCharsets.US_ASCII), 32);
-        if (authKeyOut != null && authKeyOut.length >= 32) System.arraycopy(authKey, 0, authKeyOut, 0, 32);
 
         ByteArrayOutputStream ex = new ByteArrayOutputStream(256);
         byte[] sb = sni.getBytes(StandardCharsets.US_ASCII);
@@ -1355,7 +1322,7 @@ public final class RealExitVerifier {
         hs[0] = 1; hs[1] = (byte) (bArr.length >>> 16); hs[2] = (byte) (bArr.length >>> 8); hs[3] = (byte) bArr.length;
         System.arraycopy(bArr, 0, hs, 4, bArr.length);
 
-        byte[] pl = new byte[16]; pl[0] = 25; pl[1] = 1;
+        byte[] pl = new byte[16]; pl[0] = 1; pl[1] = 8;
         long sec = System.currentTimeMillis() / 1000L;
         pl[4] = (byte) (sec >>> 24); pl[5] = (byte) (sec >>> 16); pl[6] = (byte) (sec >>> 8); pl[7] = (byte) sec;
         if (sid8 != null) System.arraycopy(sid8, 0, pl, 8, Math.min(8, sid8.length));
@@ -1373,8 +1340,7 @@ public final class RealExitVerifier {
         raw.setSoTimeout(timeoutMs);
         byte[] ephPriv = new byte[32]; RNG.nextBytes(ephPriv);
         byte[] ephPub = x25519(ephPriv, X25519_BASE);
-        byte[] realityAuthKey = new byte[32];
-        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid, realityAuthKey);
+        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid);
 
         OutputStream rOut = raw.getOutputStream();
         DataInputStream rIn = new DataInputStream(new BufferedInputStream(raw.getInputStream(), 16384));
@@ -1424,7 +1390,6 @@ public final class RealExitVerifier {
         int hLen = is384 ? 48 : 32, kLen = (cs == 0x1301) ? 16 : 32;
 
         byte[] sharedTls = x25519(ephPriv, srvPub);
-        if (isAllZero32(sharedTls)) return null;
         MessageDigest tr = MessageDigest.getInstance(hAlg); tr.update(chHs); tr.update(shHs);
         byte[] chShH = ((MessageDigest) tr.clone()).digest();
         byte[] early = hkdfExtract(mAlg, hLen, null, null);
@@ -1438,7 +1403,7 @@ public final class RealExitVerifier {
         SecretKeySpec sHsKS = new SecretKeySpec(sHsK, isCC ? "ChaCha20" : "AES");
         long sHsSeq = 0L;
         ByteArrayOutputStream hsBuf = new ByteArrayOutputStream(4096);
-        boolean gotFin = false, certOk = false;
+        boolean gotFin = false;
         for (int recs = 0; !gotFin && recs < 32; recs++) {
             int rt = rIn.readUnsignedByte(), rv = rIn.readUnsignedShort(), rl = rIn.readUnsignedShort();
             if (rl <= 0 || rl > 18432) return null;
@@ -1458,12 +1423,7 @@ public final class RealExitVerifier {
                     int mt = acc[p] & 0xFF;
                     int ml = ((acc[p + 1] & 0xFF) << 16) | ((acc[p + 2] & 0xFF) << 8) | (acc[p + 3] & 0xFF);
                     if (p + 4 + ml > acc.length) break;
-                    if (mt == 11) {
-                        if (!verifyRealityCert(acc, p + 4, ml, realityAuthKey)) return null;
-                        certOk = true;
-                    }
                     if (mt == 20) {
-                        if (!certOk) return null;
                         byte[] bfH = ((MessageDigest) tr.clone()).digest();
                         byte[] expV = hmacBytes(mAlg, hkdfLabel(mAlg, sHsT, "finished", null, hLen), bfH);
                         if (!MessageDigest.isEqual(expV, Arrays.copyOfRange(acc, p + 4, p + 4 + ml))) return null;
@@ -1504,7 +1464,7 @@ public final class RealExitVerifier {
         private final boolean isCC; private final byte[] txIv, rxIv;
         private final SecretKeySpec txK, rxK; private final Cipher txC, rxC;
         private final Object txLk = new Object(), rxLk = new Object();
-        private long txSeq = 0L, rxSeq = 0L; private volatile boolean rxDirect = false; private volatile boolean closed = false; void enableRxDirect() { this.rxDirect = true; }
+        private long txSeq = 0L, rxSeq = 0L; private volatile boolean closed = false;
         private final InputStream in; private final OutputStream out;
 
         Tls13Socket(Socket base, DataInputStream rawIn, OutputStream rawOut, boolean isCC,
@@ -1546,7 +1506,7 @@ public final class RealExitVerifier {
                 @Override public int read(byte[] b, int off, int l) throws IOException {
                     if (l <= 0) return 0;
                     synchronized (rxLk) {
-                        while (pos >= len) { if (closed) return -1; if (rxDirect) return rawIn.read(b, off, l); if (!nextRec()) return -1; }
+                        while (pos >= len) { if (closed || !nextRec()) return -1; }
                         int cp = Math.min(len - pos, l); System.arraycopy(buf, pos, b, off, cp); pos += cp; return cp;
                     }
                 }
@@ -1583,12 +1543,12 @@ public final class RealExitVerifier {
     private static final class VisionSocket extends BaseWrapSocket {
         private final byte[] uuid, hdr; private final InputStream rawIn; private final OutputStream rawOut;
         private final Object txLk = new Object(); private volatile boolean hdrSent = false;
-        private boolean txEndPad = false; private int txPads = 0;
+        private boolean txDirect = false; private int txPads = 0;
         private final InputStream in; private final OutputStream out;
 
-        VisionSocket(final Socket base, byte[] u, byte[] hdr) throws IOException {
+        VisionSocket(Socket base, byte[] u, byte[] hdr) throws IOException {
             super(base); this.uuid = Arrays.copyOf(u, 16); this.hdr = hdr;
-            this.rawIn = base.getInputStream();
+            this.rawIn = new BufferedInputStream(base.getInputStream(), 16384);
             this.rawOut = base.getOutputStream();
 
             this.out = new OutputStream() {
@@ -1596,20 +1556,19 @@ public final class RealExitVerifier {
                 @Override public void write(byte[] b, int off, int len) throws IOException {
                     if (len <= 0) return;
                     synchronized (txLk) {
-                        if (txEndPad) { rawOut.write(b, off, len); return; }
+                        if (txDirect) { rawOut.write(b, off, len); return; }
                         boolean first = !hdrSent; hdrSent = true;
                         for (int p = off, end = off + len; p < end; ) {
                             int ch = Math.min(8192, end - p);
-                            boolean isFirstTls = (txPads == 0 && ch >= 6 && (b[p] & 0xFF) == 22 && (b[p + 1] & 0xFF) == 3);
-                            boolean endNow = !isFirstTls;
-                            int cmd = endNow ? 1 : 0, pl = endNow ? 0 : (16 + RNG.nextInt(64));
+                            boolean sw = (txPads >= 2) || (ch >= 6 && (b[p] & 0xFF) == 23 && (b[p + 1] & 0xFF) == 3);
+                            int cmd = sw ? 2 : 0, pl = sw ? 0 : (16 + RNG.nextInt(64));
                             ByteArrayOutputStream fr = new ByteArrayOutputStream(hdr.length + 32 + ch + pl);
                             if (first) { fr.write(hdr); fr.write(uuid); first = false; }
                             fr.write(cmd); fr.write(ch >>> 8); fr.write(ch); fr.write(pl >>> 8); fr.write(pl);
                             fr.write(b, p, ch);
                             if (pl > 0) { byte[] pd = new byte[pl]; RNG.nextBytes(pd); fr.write(pd); }
                             rawOut.write(fr.toByteArray()); txPads++; p += ch;
-                            if (endNow) { txEndPad = true; if (p < end) rawOut.write(b, p, end - p); break; }
+                            if (sw) { txDirect = true; if (p < end) rawOut.write(b, p, end - p); break; }
                         }
                     }
                 }
@@ -1618,29 +1577,12 @@ public final class RealExitVerifier {
             };
 
             this.in = new InputStream() {
-                private boolean stripped = false, rxDirect = false, rxEndBlock = false, rxSplice = false, uuidChk = false;
+                private boolean stripped = false, rxDirect = false, rxEndBlock = false, uuidChk = false;
                 private int remC = 0, remP = 0;
-                private byte[] pkBuf = null; private int pkPos = 0, pkLen = 0;
-                private int rdBase(byte[] b, int o, int l) throws IOException {
-                    if (pkBuf != null && pkPos < pkLen) {
-                        int cp = Math.min(l, pkLen - pkPos);
-                        System.arraycopy(pkBuf, pkPos, b, o, cp); pkPos += cp;
-                        if (pkPos >= pkLen) { pkBuf = null; pkPos = 0; pkLen = 0; }
-                        return cp;
-                    }
-                    return rawIn.read(b, o, l);
-                }
-                private int rdByte() throws IOException {
-                    byte[] one = new byte[1]; int r = rdBase(one, 0, 1); return r <= 0 ? -1 : (one[0] & 0xFF);
-                }
-                private void actEnd() {
-                    rxDirect = true;
-                    if (rxSplice && base instanceof Tls13Socket) ((Tls13Socket) base).enableRxDirect();
-                }
                 private void skipN(int n) throws IOException {
                     byte[] tmp = new byte[Math.min(512, Math.max(1, n))];
                     for (int left = n; left > 0; ) {
-                        int r = rdBase(tmp, 0, Math.min(tmp.length, left));
+                        int r = rawIn.read(tmp, 0, Math.min(tmp.length, left));
                         if (r <= 0) throw new EOFException();
                         left -= r;
                     }
@@ -1650,38 +1592,34 @@ public final class RealExitVerifier {
                     if (len <= 0) return 0;
                     if (!stripped) {
                         if (!hdrSent) { synchronized (txLk) { if (!hdrSent) { hdrSent = true; rawOut.write(hdr); rawOut.flush(); } } }
-                        int v = rdByte(); if (v != 0) return -1;
-                        int al = rdByte(); if (al < 0) return -1;
-                        for (int i = 0; i < al; i++) if (rdByte() < 0) return -1;
+                        int v = rawIn.read(); if (v != 0) return -1;
+                        int al = rawIn.read(); if (al < 0) return -1;
+                        for (int i = 0; i < al; i++) if (rawIn.read() < 0) return -1;
                         stripped = true;
                     }
-                    if (rxDirect && remC <= 0 && remP <= 0) return rdBase(b, off, len);
+                    if (rxDirect && remC <= 0 && remP <= 0) return rawIn.read(b, off, len);
                     while (remC <= 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException e) { return -1; } remP = 0; }
-                        if (rxEndBlock) { actEnd(); return rdBase(b, off, len); }
+                        if (rxEndBlock) { rxDirect = true; return rawIn.read(b, off, len); }
                         if (!uuidChk) {
-                            uuidChk = true;
+                            uuidChk = true; rawIn.mark(24);
                             byte[] pr = new byte[16]; int g = 0;
-                            while (g < 16) { int r = rdBase(pr, g, 16 - g); if (r <= 0) break; g += r; }
-                            if (g != 16 || !Arrays.equals(pr, uuid)) {
-                                if (g > 0) { pkBuf = pr; pkPos = 0; pkLen = g; }
-                                rxDirect = true; return rdBase(b, off, len);
-                            }
+                            while (g < 16) { int r = rawIn.read(pr, g, 16 - g); if (r <= 0) break; g += r; }
+                            if (g != 16 || !Arrays.equals(pr, uuid)) { rawIn.reset(); rxDirect = true; return rawIn.read(b, off, len); }
                         }
                         byte[] h5 = new byte[5]; int g = 0;
-                        while (g < 5) { int r = rdBase(h5, g, 5 - g); if (r <= 0) return -1; g += r; }
+                        while (g < 5) { int r = rawIn.read(h5, g, 5 - g); if (r <= 0) return -1; g += r; }
                         int cmd = h5[0] & 0xFF;
                         remC = ((h5[1] & 0xFF) << 8) | (h5[2] & 0xFF);
                         remP = ((h5[3] & 0xFF) << 8) | (h5[4] & 0xFF);
-                        if (cmd == 1) { rxEndBlock = true; rxSplice = false; }
-                        else if (cmd == 2) { rxEndBlock = true; rxSplice = true; }
+                        if (cmd == 1 || cmd == 2) rxEndBlock = true;
                     }
-                    int r = rdBase(b, off, Math.min(len, remC));
+                    int r = rawIn.read(b, off, Math.min(len, remC));
                     if (r <= 0) return -1;
                     remC -= r;
                     if (remC == 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException ignored) {} remP = 0; }
-                        if (rxEndBlock) actEnd();
+                        if (rxEndBlock) rxDirect = true;
                     }
                     return r;
                 }
@@ -1712,7 +1650,7 @@ public final class RealExitVerifier {
             if (carrier == null) { raw.close(); return null; }
 
             if ("ws".equals(net)) {
-                String path = ((wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath)).replace(" ", "%20");
+                String path = (wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath);
                 byte[] kb = new byte[16]; RNG.nextBytes(kb);
                 String wsKey = Base64.getEncoder().encodeToString(kb);
                 String expAcc = Base64.getEncoder().encodeToString(
@@ -1735,7 +1673,7 @@ public final class RealExitVerifier {
                 if (!okAcc) { carrier.close(); return null; }
                 carrier = new WsSocket(carrier, bis, os);
             } else if ("httpupgrade".equals(net)) {
-                String path = ((wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath)).replace(" ", "%20");
+                String path = (wsPath == null || wsPath.isEmpty()) ? "/" : (wsPath.startsWith("/") ? wsPath : "/" + wsPath);
                 String req = "GET " + path + " HTTP/1.1\r\nHost: " + wsHost + "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nUser-Agent: Mozilla/5.0\r\n\r\n";
                 OutputStream os = carrier.getOutputStream();
                 os.write(req.getBytes(StandardCharsets.US_ASCII)); os.flush();
@@ -1789,7 +1727,7 @@ public final class RealExitVerifier {
         }
     }
 
-    private static String queryGeoViaProxy(String[] f, String geoHost, String path, boolean trace, int[] rttOut, String[] exitIpOut) {
+    private static String queryGeoViaProxy(String[] f, String geoHost, String path, boolean trace, int[] rttOut) {
         Socket proxy = null;
         SSLSocket ssl = null;
         try {
@@ -1806,7 +1744,7 @@ public final class RealExitVerifier {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(1024);
             byte[] buf = new byte[1024];
             InputStream in = ssl.getInputStream();
-            long rdEnd = System.currentTimeMillis() + (isNear ? 5200L : 3400L);
+            long rdEnd = System.currentTimeMillis() + 3400L;
             try {
                 while (baos.size() < 4096 && System.currentTimeMillis() < rdEnd) {
                     int r = in.read(buf);
@@ -1819,27 +1757,15 @@ public final class RealExitVerifier {
             int sep = full.indexOf("\r\n\r\n");
             if (sep < 0) return null;
             String hdr = full.substring(0, sep);
-            if (!hdr.split("\r?\n", 2)[0].contains(" 200")) return null;
+            if (!hdr.contains(" 200")) return null;
             String body = full.substring(sep + 4);
             if (hdr.toLowerCase(Locale.ROOT).contains("transfer-encoding: chunked")) {
                 body = decodeChunkedBody(body);
             }
             body = body.trim();
             if (trace) {
-                if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
-                    Matcher mip = TRACE_IP.matcher(body);
-                    if (mip.find() && isPublicIpv4(mip.group(1))) exitIpOut[0] = mip.group(1);
-                }
                 Matcher m = TRACE_LOC.matcher(body);
                 return m.find() ? m.group(1).toUpperCase(Locale.ROOT) : null;
-            }
-            if (path.endsWith(".json")) {
-                if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
-                    Matcher gip = GEOJS_IP.matcher(body);
-                    if (gip.find() && isPublicIpv4(gip.group(1))) exitIpOut[0] = gip.group(1);
-                }
-                Matcher gcc = GEOJS_CC.matcher(body);
-                return gcc.find() ? gcc.group(1).toUpperCase(Locale.ROOT) : null;
             }
             for (String ln : body.split("\r?\n")) {
                 String t = ln.trim().toUpperCase(Locale.ROOT);
@@ -1904,6 +1830,7 @@ public final class RealExitVerifier {
                             || first.contains(" 451")) {
                         cfExplicitBlocked = true;
                     } else if (first.contains(" 200")) {
+                        tStart = System.nanoTime();
                         byte[] buf = new byte[8192];
                         int total = 0;
                         long deadline = System.currentTimeMillis() + (isNear ? 4000L : 3600L);
@@ -1952,6 +1879,7 @@ public final class RealExitVerifier {
                 BufferedInputStream bis = new BufferedInputStream(ssl.getInputStream(), 16384);
                 String hdr = readHeaderBlock(bis);
                 if (hdr != null && hdr.split("\r?\n", 2)[0].contains(" 200")) {
+                    tStart = System.nanoTime();
                     byte[] buf = new byte[8192];
                     int total = 0;
                     long deadline = System.currentTimeMillis() + (isNear ? 3600L : 2800L);
@@ -2099,7 +2027,7 @@ public final class RealExitVerifier {
             InputStream in = ssl.getInputStream();
             long rdDeadline = System.currentTimeMillis() + 3600L;
             try {
-                while (baos.size() < 32768 && System.currentTimeMillis() < rdDeadline) {
+                while (baos.size() < 8192 && System.currentTimeMillis() < rdDeadline) {
                     int r = in.read(buf);
                     if (r <= 0) break;
                     baos.write(buf, 0, r);
@@ -2121,24 +2049,78 @@ public final class RealExitVerifier {
                     break;
                 }
             }
+            Matcher cGlM = CONSENT_GL_PAT.matcher(sample);
+            if (cGlM.find()) {
+                String cGl = cGlM.group(1).toUpperCase(Locale.ROOT);
+                if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
+            }
             if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429")
                     || loc.contains("/faq") || loc.contains("unsupported") || loc.contains("sorry")
-                    || loc.contains("not-available") || loc.contains("not_available")
-                    || loc.contains("unavailable") || loc.contains("consent.google.com")
-                    || loc.contains("support.google.com") || loc.contains("/error")
                     || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
-                    || lower.contains("location is not supported") || lower.contains("not available in your")
-                    || lower.contains("isn't supported in your") || lower.contains("isn't available in your")
-                    || lower.contains("gemini isn't currently supported") || lower.contains("consent.google.com")) {
+                    || lower.contains("location is not supported")) {
                 return false;
             }
             return first.contains(" 200")
                     || ((first.contains(" 301") || first.contains(" 302") || first.contains(" 307"))
-                        && (loc.contains("gemini.google.com/app") || loc.equals("https://gemini.google.com/")
-                            || loc.startsWith("https://gemini.google.com/?") || loc.contains("accounts.google.com")
-                            || loc.equals("/app") || loc.startsWith("/app?") || loc.equals("/") || loc.startsWith("/?")));
+                        && (loc.contains("gemini.google.com") || loc.contains("accounts.google.com") || loc.startsWith("/")));
         } catch (Throwable ignored) {
             return false;
+        } finally {
+            try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
+            try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean queryYoutubeGeoCleanViaProxy(String[] f) {
+        Socket proxy = null;
+        SSLSocket ssl = null;
+        try {
+            String ip = resolvePublicIpv4(f[2]);
+            if (ip == null) return false;
+            int[] dummyRtt = {0};
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            String host = "m.youtube.com";
+            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
+            if (proxy == null) return false;
+            ssl = wrapStrictTls(proxy, host, 443, 3500);
+            OutputStream out = ssl.getOutputStream();
+            out.write(("GET / HTTP/1.1\r\n"
+                    + "Host: " + host + "\r\n"
+                    + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
+                    + "Accept-Language: en-US,en;q=0.9\r\n"
+                    + "Accept-Encoding: identity\r\n"
+                    + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            byte[] ytArr = new byte[98304];
+            int ytLen = 0;
+            InputStream in = ssl.getInputStream();
+            long rdDeadline = System.currentTimeMillis() + 3000L;
+            boolean checkedGl = false;
+            try {
+                while (ytLen < ytArr.length && System.currentTimeMillis() < rdDeadline) {
+                    int r = in.read(ytArr, ytLen, Math.min(4096, ytArr.length - ytLen));
+                    if (r <= 0) break;
+                    int scanFrom = Math.max(0, ytLen - 64);
+                    ytLen += r;
+                    String win = new String(ytArr, scanFrom, ytLen - scanFrom, StandardCharsets.UTF_8);
+                    if (!checkedGl) {
+                        Matcher glM = CONSENT_GL_PAT.matcher(win);
+                        if (glM.find()) {
+                            checkedGl = true;
+                            String cGl = glM.group(1).toUpperCase(Locale.ROOT);
+                            if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
+                        }
+                    }
+                    Matcher ytM = YT_GL_PAT.matcher(win);
+                    if (ytM.find()) {
+                        String ytCc = ytM.group(1).toUpperCase(Locale.ROOT);
+                        return !BLOCKED_CC.contains(ytCc) && !EU_CC.contains(ytCc);
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return true;
+        } catch (Throwable ignored) {
+            return true;
         } finally {
             try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
             try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
@@ -2160,7 +2142,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(120, Math.max(8, rows.size()));
+        int workers = Math.min(84, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2182,8 +2164,8 @@ public final class RealExitVerifier {
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
         final CountDownLatch latch = new CountDownLatch(rows.size());
-        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(310);
-        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(270);
+        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(255);
+        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(220);
 
         for (final String[] f : rows) {
             pool.execute(new Runnable() {
@@ -2191,15 +2173,14 @@ public final class RealExitVerifier {
                     try {
                         if (System.nanoTime() > deadlineNs) return;
                         int[] rtt = {0};
-                        String[] exitIpOut = {""};
-                        String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country.json", false, rtt, exitIpOut);
+                        String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", false, rtt);
                         if ("DEAD".equals(cc)) return;
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt);
                             if ("DEAD".equals(cc)) return;
                         }
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt);
                             if ("DEAD".equals(cc)) return;
                         }
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
@@ -2208,8 +2189,9 @@ public final class RealExitVerifier {
                             boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 650 || bwProbes.incrementAndGet() <= 1600)
-                                    : (bwProbes.incrementAndGet() <= 1600);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
+                                    : (bwProbes.incrementAndGet() <= 1400);
+                            String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
@@ -2227,7 +2209,7 @@ public final class RealExitVerifier {
                                 boolean quotaOk = isUs
                                         ? (aiUsProbes.incrementAndGet() <= 90)
                                         : (aiOtherProbes.incrementAndGet() <= 140);
-                                if (quotaOk && queryGeminiApiCleanViaProxy(f) && queryGeminiAppCleanViaProxy(f)) {
+                                if (quotaOk && queryGeminiApiCleanViaProxy(f) && queryYoutubeGeoCleanViaProxy(f) && queryGeminiAppCleanViaProxy(f)) {
                                     aiOk = 1;
                                 }
                             }
@@ -2242,7 +2224,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        latch.await(320, TimeUnit.SECONDS);
+        latch.await(265, TimeUnit.SECONDS);
         pool.shutdownNow();
     }
 }
@@ -2269,73 +2251,32 @@ def b64_decode_flex(raw: str) -> str:
 def is_public_host(host: str) -> bool:
     if not host or len(host) > 253 or " " in host or "[" in host or ":" in host:
         return False
-    h = host.lower().strip().rstrip(".")
+    h = host.lower().strip()
     if "." not in h or h in ("localhost", "0.0.0.0") or h.endswith(
         (".localhost", ".local", ".lan", ".home", ".internal", ".nip.io", ".sslip.io", ".xip.io")
     ):
         return False
-    if h.isdigit() or h.startswith("0x") or ".0x" in h:
-        return False
-    parts = h.split(".")
-    if all(re.fullmatch(r"(?:0x[0-9a-f]+|\d+)", x) for x in parts):
-        if len(parts) != 4 or any(len(x) > 1 and x.startswith("0") for x in parts) or any(not x.isdigit() for x in parts):
-            return False
+    if IPV4_RE.match(h):
         try:
-            ip = ipaddress.IPv4Address(h)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            p = [int(x) for x in h.split(".")]
+            if any(x < 0 or x > 255 for x in p):
                 return False
-            b0, b1 = int(parts[0]), int(parts[1])
-            if (b0 == 100 and 64 <= b1 <= 127) or (b0 == 198 and b1 in (18, 19)):
+            b0, b1 = p[0], p[1]
+            if b0 in (0, 10, 127) or b0 >= 224:
                 return False
-            return True
+            if b0 == 192 and b1 == 168:
+                return False
+            if b0 == 172 and 16 <= b1 <= 31:
+                return False
+            if b0 == 169 and b1 == 254:
+                return False
+            if b0 == 100 and 64 <= b1 <= 127:
+                return False
+            if b0 == 198 and b1 in (18, 19):
+                return False
         except Exception:
             return False
     return True
-
-
-def is_public_resolved_host(host: str) -> bool:
-    if not is_public_host(host):
-        return False
-    try:
-        infos = socket.getaddrinfo(host, 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
-        if not infos:
-            return False
-        for info in infos:
-            addr = ipaddress.ip_address(info[4][0])
-            if not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_reserved:
-                return False
-        return True
-    except Exception:
-        return False
-
-
-class _SafeHttpsRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        pu = urllib.parse.urlsplit(newurl)
-        if pu.scheme.lower() != "https" or not is_public_resolved_host(pu.hostname or ""):
-            raise urllib.error.URLError(f"Blocked unsafe redirect: {newurl}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-_SAFE_OPENER = urllib.request.build_opener(_SafeHttpsRedirect())
-
-
-def safe_urlopen(req, timeout=14):
-    return _SAFE_OPENER.open(req, timeout=timeout)
-
-
-def parse_query_raw(qs: str) -> dict:
-    out = {}
-    if not qs:
-        return out
-    for part in qs.split("&"):
-        if "=" not in part:
-            continue
-        k, v = part.split("=", 1)
-        kl = k.strip().lower()
-        if kl and kl not in out:
-            out[kl] = urllib.parse.unquote(v)
-    return out
 
 
 def sanitize_token(val: str) -> str:
@@ -2344,7 +2285,7 @@ def sanitize_token(val: str) -> str:
 
 def node_fingerprint(n: dict) -> str:
     ah = hashlib.sha256(n.get("auth", "").encode("utf-8", errors="ignore")).hexdigest()[:8]
-    return f"{n['j_proto']}|{n.get('transport', 'tcp')}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n.get('ws_host', '').lower()}|{n['ws_path']}|{ah}"
+    return f"{n['j_proto']}|{n['host'].lower()}|{n['port']}|{n['sni'].lower()}|{n.get('ws_host', '').lower()}|{n['ws_path']}|{ah}"
 
 
 def subnet24_key(host: str) -> str:
@@ -2443,13 +2384,11 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = parse_query_raw(q)
-            if qs.get("allowinsecure", "0").lower().strip() in ("1", "true"): return None
+            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
             sec = qs.get("security", "tls").lower().strip()
             if sec not in ("", "tls"):
                 return None
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
-            if typ == "raw": typ = "tcp"
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
@@ -2483,17 +2422,13 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = parse_query_raw(q)
-            if qs.get("allowinsecure", "0").lower().strip() in ("1", "true"): return None
-            enc_v = qs.get("encryption", "none").lower().strip()
-            if enc_v and enc_v != "none":
-                return None
+            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
             sec = qs.get("security", "").lower().strip()
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if typ not in ("tcp", "raw", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
+                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
                 sid = sanitize_token(qs.get("sid", ""))
@@ -2521,7 +2456,6 @@ def parse_compatible_node(line: str):
                 return None
             if "vision" in flow:
                 return None
-            if typ == "raw": typ = "tcp"
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
@@ -2596,64 +2530,51 @@ def load_json_safe(path: str, default):
         return default
 
 
-def _load_admin_network_obj() -> dict:
-    if os.path.isfile("network.json"):
-        try:
-            net_man = load_json_safe("network.json", {})
-            net_b64 = str(net_man.get("net_b64", "")).strip()
-            if net_b64:
-                dec = b64_decode_flex(net_b64)
-                if dec:
-                    obj = json.loads(dec)
-                    if isinstance(obj, dict):
-                        return obj
-        except Exception:
-            pass
-    if os.path.isfile("update.json"):
-        try:
-            man = load_json_safe("update.json", {})
-            ext_b64 = str(man.get("ext_b64", "")).strip()
-            if ext_b64:
-                dec = b64_decode_flex(ext_b64)
-                if dec:
-                    obj = json.loads(dec)
-                    if isinstance(obj, dict):
-                        return obj
-        except Exception:
-            pass
-    return {}
-
-
 def load_admin_feeds_from_update_json() -> list:
     out = []
+    if not os.path.isfile("update.json"):
+        return out
     try:
-        ext = _load_admin_network_obj()
+        man = load_json_safe("update.json", {})
+        ext_b64 = str(man.get("ext_b64", "")).strip()
+        if not ext_b64:
+            return out
+        dec = b64_decode_flex(ext_b64)
+        if not dec:
+            return out
+        ext = json.loads(dec)
         feeds = ext.get("feeds", [])
         if isinstance(feeds, list):
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
-                if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
+                if us.startswith("https://") and "vip_clean.txt" not in us:
                     out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
 
-
 def load_admin_routed_countries_from_update_json() -> set:
     out = set()
+    if not os.path.isfile("update.json"):
+        return out
     try:
-        ext = _load_admin_network_obj()
+        man = load_json_safe("update.json", {})
+        ext_b64 = str(man.get("ext_b64", "")).strip()
+        if not ext_b64:
+            return out
+        dec = b64_decode_flex(ext_b64)
+        if not dec:
+            return out
+        ext = json.loads(dec)
         rt = ext.get("routing", {})
         if isinstance(rt, dict):
             for key in ("domain_routes", "app_routes"):
                 mp = rt.get(key, {})
                 if isinstance(mp, dict):
                     for raw_rule in mp.values():
-                        r = str(raw_rule or "").strip().upper().lstrip("!").strip()
-                        if r.startswith("G:"):
-                            continue
-                        if len(r) == 2 and r.isalpha() and r != "AI" and r not in BLOCKED_COUNTRIES:
-                            out.add(r)
+                        cc = str(raw_rule or "").strip().upper().lstrip("!").strip()
+                        if len(cc) == 2 and cc.isalpha() and cc != "AI" and cc not in BLOCKED_COUNTRIES:
+                            out.add(cc)
     except Exception:
         pass
     return out
@@ -2704,46 +2625,22 @@ def _extract_uri_id_v7(uri: str):
 
 
 def load_ghost_route_exclusions() -> dict:
-    """Bidirectional Zero-Overlap Link: decrypts isolated route-pool/route_pool.enc so main feeds NEVER overlap."""
-    ex = {"uris": set(), "exact": set(), "all_hosts": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    try:
-        import mw_feed_crypto as _mfc
-    except Exception:
-        _mfc = None
-
-    def _decode_pool_raw(txt: str):
-        s = (txt or "").strip()
-        if not s:
-            return None
-        if s.startswith("V1:") and _mfc is not None:
-            try:
-                s = _mfc.decrypt_text(s)
-            except Exception:
-                return None
-        try:
-            obj = json.loads(s)
-            return obj if isinstance(obj, dict) else None
-        except Exception:
-            return None
-
+    """Bidirectional Zero-Overlap Link: loads isolated route-pool/route_pool.json so main feeds NEVER overlap."""
+    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
     pool_obj = None
     if os.path.isfile(PREV_GHOST_POOL_FILE):
-        try:
-            pool_obj = _decode_pool_raw(open(PREV_GHOST_POOL_FILE, "r", encoding="utf-8", errors="ignore").read())
-        except Exception:
-            pool_obj = None
+        pool_obj = load_json_safe(PREV_GHOST_POOL_FILE, None)
     if not isinstance(pool_obj, dict):
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
         if repo:
             for u in (
-                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc",
-                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
+                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json",
+                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.json",
             ):
                 try:
-                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.6"})
-                    with safe_urlopen(req, timeout=12) as r:
-                        pool_obj = _decode_pool_raw(r.read(1_500_000).decode("utf-8", errors="ignore"))
+                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.0"})
+                    with urllib.request.urlopen(req, timeout=12) as r:
+                        pool_obj = json.loads(r.read().decode("utf-8", errors="ignore"))
                     if isinstance(pool_obj, dict):
                         break
                 except Exception:
@@ -2772,7 +2669,6 @@ def load_ghost_route_exclusions() -> dict:
             if ident:
                 ex["exact"].add(ident)
                 if ident[1]:
-                    ex["all_hosts"].add(ident[1])
                     hosts_to_res.add(ident[1])
 
     def _res_ip(h):
@@ -2802,7 +2698,7 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
         return True
     host = str(node.get("host", "")).strip().lower()
-    if host and (host in ghost_ex.get("all_hosts", ()) or host in ghost_ex["direct_hosts"] or host in ghost_ex["direct_ips"]):
+    if host and host in ghost_ex["direct_hosts"]:
         return True
     exit_ip = str(node.get("exit_ip", "")).strip()
     if exit_ip and exit_ip in ghost_ex["direct_ips"]:
@@ -2886,7 +2782,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     def _pull_meta(murl):
         try:
             req = urllib.request.Request(murl, headers={"User-Agent": "MW-CloudHunter/7.0"})
-            with safe_urlopen(req, timeout=12) as r:
+            with urllib.request.urlopen(req, timeout=12) as r:
                 txt = r.read(1_800_000).decode("utf-8", errors="ignore")
             return raw_url_re.findall(txt)
         except Exception:
@@ -2975,7 +2871,7 @@ def fetch_feed(feed_tuple):
                 "Accept-Encoding": "identity",
             },
         )
-        with safe_urlopen(req, timeout=14) as resp:
+        with urllib.request.urlopen(req, timeout=14) as resp:
             raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
         if "://" not in raw:
             raw = b64_decode_flex(raw)
@@ -3083,7 +2979,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env_java,
-                timeout=350,
+                timeout=290,
             )
             out_bytes = proc.stdout or b""
         except subprocess.TimeoutExpired as te:
@@ -3117,7 +3013,7 @@ def verify_node_python_fallback(node: dict):
         raw_sock = socket.create_connection((host, port), timeout=2.5)
         rtt_ms = max(1, int((time.monotonic() - t0) * 1000))
         raw_sock.settimeout(3.2)
-        if node["outer_tls"] and node.get("proto") != "VLESS-REALITY":
+        if node["outer_tls"]:
             ctx = ssl.create_default_context()
             ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             sock = ctx.wrap_socket(raw_sock, server_hostname=node["sni"])
@@ -3155,22 +3051,9 @@ def verify_node_python_fallback(node: dict):
 def rewrite_clean_uri_tag(uri: str, real_cc: str, rtt_ms: int, ai_ok: bool, cf_ok: bool = False) -> str:
     if not real_cc or len(real_cc) != 2 or real_cc == "UN":
         return uri
+    base = uri.rsplit("#", 1)[0] if "#" in uri else uri
     suffix = ("|AI" if ai_ok else "") + ("|CF" if cf_ok else "")
-    label = f"MW-{real_cc}-{rtt_ms}ms{suffix}"
-    if uri.lower().startswith("vmess://"):
-        try:
-            b64 = uri[8:].split("#", 1)[0].strip()
-            dec = b64_decode_flex(b64)
-            if dec:
-                obj = json.loads(dec)
-                if isinstance(obj, dict):
-                    obj["ps"] = label
-                    enc = base64.b64encode(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).decode("ascii")
-                    return f"vmess://{enc}"
-        except Exception:
-            pass
-    base = uri.split("#", 1)[0] if "#" in uri else uri
-    return f"{base}#{label}"
+    return f"{base}#MW-{real_cc}-{rtt_ms}ms{suffix}"
 
 
 def run_self_test() -> int:
@@ -3180,7 +3063,7 @@ def run_self_test() -> int:
         print("[ERROR] javac/java غير متوفر!")
         return 1
     assert subnet24_key("151.241.19.29") == "151.241.19"
-    assert rewrite_clean_uri_tag("ss://abc@1.2.3.4:443#old#2", "AE", 88, True, True) == "ss://abc@1.2.3.4:443#MW-AE-88ms|AI|CF"
+    assert rewrite_clean_uri_tag("ss://abc@1.2.3.4:443#old", "AE", 88, True, True).endswith("#MW-AE-88ms|AI|CF")
     sample = parse_compatible_node("ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@1.1.1.1:443#AE")
     assert sample is not None and sample["j_proto"] == "SS-AES256"
     r_sample = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=a1b2&sni=www.microsoft.com&flow=xtls-rprx-vision#DE")
@@ -3193,7 +3076,7 @@ def run_self_test() -> int:
             f.write(JAVA_VERIFIER_SRC)
         subprocess.check_call([javac, "-Xlint:-options", "-encoding", "UTF-8", src_p], cwd=tmp_dir)
         subprocess.run([java, "-cp", tmp_dir, "RealExitVerifier"], input=b"", check=True, timeout=15)
-        print("[OK] اجتاز Cloud Hunter v7.5 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
+        print("[OK] اجتاز Cloud Hunter v6.6 الفحص الذاتي الأوفلاين (Self-Evolving + Registry + 64KB Speed + CF/AI + World-First) بـ 0 أخطاء!")
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -3323,10 +3206,10 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 3:
+                    if m["zero_runs"] >= 6:
                         del auto_sources[url]
-                    elif m["zero_runs"] >= 2:
-                        m["quarantine_until"] = now_ts + (6 * 3600)
+                    elif m["zero_runs"] >= 3:
+                        m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
                 if len(items) > 0:
@@ -3352,56 +3235,15 @@ def main() -> int:
     near_cands = round_robin_pick(near_buckets, MAX_NEAR_CANDIDATES)
     eu_cands = round_robin_pick(eu_buckets, MAX_EU_CANDIDATES)
     global_cands = round_robin_pick(global_buckets, MAX_GLOBAL_CANDIDATES)
-
-    # Interleave NEAR / GLOBAL / EU in round-robin so rare global countries are never starved
-    mixed_fresh = []
-    _m_max = max(len(near_cands), len(global_cands), len(eu_cands), 0)
-    for _mi in range(_m_max):
-        if _mi < len(near_cands): mixed_fresh.append(near_cands[_mi])
-        if _mi < len(global_cands): mixed_fresh.append(global_cands[_mi])
-        if _mi < len(eu_cands): mixed_fresh.append(eu_cands[_mi])
-
-    raw_candidates = prev_cands + mixed_fresh
-    if ghost_exclusions.get("pool_count", 0) > 0:
-        pre_clean = []
-        for _rc in raw_candidates:
-            if is_node_overlapping_ghost(_rc, ghost_exclusions):
-                ghost_overlap_excluded += 1
-            else:
-                pre_clean.append(_rc)
-        raw_candidates = pre_clean
-
-    # Fast Parallel TCP Pre-Filter (eliminates ~70% dead IPs in ~12s before deep Java tunnel verification)
-    def _tcp_alive(n):
-        to = 2.0 if (n.get("is_prev") or n.get("hint_bucket") == "NEAR") else 1.4
-        try:
-            infos = socket.getaddrinfo(n["host"], n["port"], socket.AF_INET, socket.SOCK_STREAM)
-            if not infos:
-                return False
-            ipv4 = infos[0][4][0]
-            if not is_public_host(ipv4):
-                return False
-            with socket.create_connection((ipv4, n["port"]), timeout=to):
-                return True
-        except Exception:
-            return False
-
-    t_tcp = time.monotonic()
-    candidates = []
-    if raw_candidates:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=220) as _tcp_ex:
-            for _n, _ok in zip(raw_candidates, _tcp_ex.map(_tcp_alive, raw_candidates)):
-                if _ok:
-                    candidates.append(_n)
-    tcp_sec = round(time.monotonic() - t_tcp, 1)
+    candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v7.5 (Stable Zero-Overlap) TCP-Prefilter {len(raw_candidates)} -> {len(candidates)} alive ({tcp_sec}s) "
+        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
     if not candidates:
-        print("[WARN] No TCP-reachable candidates found.")
+        print("[WARN] No compatible candidates fetched.")
         return 0
 
     verified = []
@@ -3474,8 +3316,13 @@ def main() -> int:
                     newly_verified += 1
                 verified.append(node)
     else:
-        print("[ERROR] Java real-exit verifier unavailable; preserving previous healthy feed.")
-        return 0
+        mode_label = "Python Fallback (TCP+TLS)"
+        with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
+            for res in ex.map(verify_node_python_fallback, candidates):
+                if res is not None:
+                    res["fp"] = node_fingerprint(res)
+                    res["streak"] = 1
+                    verified.append(res)
 
     # Anti-Turnstile v6.7: Batch ISP/ASN classification + Real Exit-IP deduplication
     _HIGH_ABUSE_DC_RE = re.compile(
@@ -3495,18 +3342,19 @@ def main() -> int:
 
     _ip_rep_map = {}
     if _unique_exit_ips:
+        import json as _json, urllib.request as _ureq
         for _off in range(0, min(len(_unique_exit_ips), 600), 100):
             _chunk = _unique_exit_ips[_off:_off + 100]
             try:
-                _payload = json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
-                _req = urllib.request.Request(
+                _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
+                _req = _ureq.Request(
                     "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
                     data=_payload,
                     headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
                     method="POST",
                 )
-                with urllib.request.urlopen(_req, timeout=6) as _resp:
-                    _rows = json.loads(_resp.read().decode("utf-8", errors="replace"))
+                with _ureq.urlopen(_req, timeout=6) as _resp:
+                    _rows = _json.loads(_resp.read().decode("utf-8", errors="replace"))
                 if isinstance(_rows, list):
                     for _row in _rows:
                         if isinstance(_row, dict) and _row.get("status") == "success":
@@ -3782,7 +3630,7 @@ def main() -> int:
         streak = int(old_e.get("streak", 0))
         fails = int(old_e.get("fails", 0)) + 1
         # Golden servers (streak >= 3) get 1 cycle grace in registry (NOT published to vip_clean.txt while down)
-        if streak >= 3 and fails <= 1 and not is_node_overlapping_ghost({"uri": old_e.get("uri", "")}, ghost_exclusions):
+        if streak >= 3 and fails <= 1:
             e_copy = dict(old_e)
             e_copy["fails"] = fails
             new_registry[fp] = e_copy
@@ -3792,7 +3640,7 @@ def main() -> int:
         json.dump(new_registry, f, ensure_ascii=False, separators=(",", ":"))
 
     with open("sources_state.json", "w", encoding="utf-8") as f:
-        json.dump(sources_state, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump(sources_state, f, ensure_ascii=False, indent=2)
 
     elapsed = round(time.monotonic() - t_start, 1)
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -3806,7 +3654,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.5 Stable Reality+Vision Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -3830,7 +3678,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.5",
+        "version": "7.3",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -3858,7 +3706,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.5)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.3)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
