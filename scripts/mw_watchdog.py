@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, gzip, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import base64, gzip, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,36 +17,80 @@ GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
 
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
-FCM_WARN_B64_BYTES = 3400
+MIN_ICHANCY_COUNTRIES = 2
+FCM_WARN_B64_BYTES = 3200
 MAX_FEED_AGE_HOURS = 8.0
 MAX_ROUTE_POOL_AGE_HOURS = 12.0
+REPO_WARN_KB = 250_000
 
+ICHANCY_CORE_CCS = {
+    "CA", "FI", "NO", "DE", "IE", "CH", "AT", "CZ", "PL", "BR", "JP", "SG", "JO", "EG",
+}
 BLOCKED_CCS = {
     "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SD", "SS",
     "VE", "YE", "IQ", "LY", "SO", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
 }
 
-def http_get(url, timeout=15, extra_headers=None):
-    hdrs = {"User-Agent": "MW-Watchdog/4.1"}
+def http_get(url, timeout=15, extra_headers=None, retries=2):
+    hdrs = {"User-Agent": "MW-Watchdog/5.0"}
     if extra_headers:
         hdrs.update(extra_headers)
-    req = urllib.request.Request(url, headers=hdrs)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", errors="replace")
+    last_err = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=hdrs)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (429, 502, 503, 504) and attempt + 1 < retries:
+                time.sleep(1.5)
+                continue
+            raise
+        except Exception as e:
+            last_err = e
+            if attempt + 1 < retries:
+                time.sleep(1.5)
+                continue
+            raise
+    raise last_err
 
-def http_status(url, method="HEAD", timeout=12):
-    req = urllib.request.Request(url, headers={"User-Agent": "MW-Watchdog/4.1"}, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status
-    except urllib.error.HTTPError as e:
-        return e.code
-    except Exception:
-        return 0
+def http_status(url, method="HEAD", timeout=12, retries=2, extra_headers=None):
+    hdrs = {"User-Agent": "MW-Watchdog/5.0"}
+    if extra_headers:
+        hdrs.update(extra_headers)
+    last_code = 0
+    for attempt in range(retries):
+        req = urllib.request.Request(url, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            last_code = e.code
+            if e.code in (429, 502, 503, 504) and attempt + 1 < retries:
+                time.sleep(1.5)
+                continue
+            return e.code
+        except Exception:
+            last_code = 0
+            if attempt + 1 < retries:
+                time.sleep(1.5)
+                continue
+    return last_code
+
+def check_download_url(url: str) -> int:
+    st = http_status(url, "HEAD")
+    if st in (200, 206):
+        return st
+    # Fallback for presigned CDN/GitHub Releases URLs that reject HEAD
+    return http_status(url, "GET", extra_headers={"Range": "bytes=0-0"})
 
 def gh_api_headers():
     tok = os.environ.get("GITHUB_TOKEN", "").strip()
-    h = {"Accept": "application/vnd.github+json"}
+    h = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
     if tok:
         h["Authorization"] = f"Bearer {tok}"
     return h
@@ -64,10 +108,14 @@ def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, td: str, labe
     sig_der = base64.urlsafe_b64decode(pad.encode("ascii"))
     mp = os.path.join(td, f"{label}.msg")
     sp = os.path.join(td, f"{label}.sig")
-    open(mp, "wb").write(payload.encode("utf-8"))
-    open(sp, "wb").write(sig_der)
-    r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub_pem_path, "-signature", sp, mp],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    with open(mp, "wb") as f:
+        f.write(payload.encode("utf-8"))
+    with open(sp, "wb") as f:
+        f.write(sig_der)
+    r = subprocess.run(
+        ["openssl", "dgst", "-sha256", "-verify", pub_pem_path, "-signature", sp, mp],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
     if r.returncode != 0:
         raise ValueError(f"invalid {label}")
 
@@ -111,6 +159,60 @@ def send_tg(msg):
     except Exception as e:
         print(f"[TG] Delivery warning: {e}", flush=True)
 
+def check_github_health(alerts: list):
+    hdrs = gh_api_headers()
+    # 1) Repository bloat check (5-year safety guard)
+    try:
+        repo_meta = json.loads(http_get(f"https://api.github.com/repos/{OWNER}/{REPO}", extra_headers=hdrs))
+        size_kb = int(repo_meta.get("size", 0))
+        if size_kb >= REPO_WARN_KB:
+            alerts.append(
+                f"⚠️ حجم المستودع وصل {size_kb / 1024.0:.1f} MB (الحد الموصى به 250 MB — انقل ملفات APK إلى GitHub Releases)."
+            )
+    except Exception as e:
+        print(f"[WARN] Repo size check skipped: {e}", flush=True)
+
+    # 2) Consecutive failure detection across all active GitHub Workflows
+    try:
+        wfs_raw = http_get(f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows?per_page=30", extra_headers=hdrs)
+        wfs = (json.loads(wfs_raw).get("workflows") or [])
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            print("[WARN] Workflows health skipped (HTTP 403 — add 'actions: read' in watchdog.yml).", flush=True)
+            return
+        print(f"[WARN] Workflows list error (HTTP {e.code})", flush=True)
+        return
+    except Exception as e:
+        print(f"[WARN] Workflows list skipped: {e}", flush=True)
+        return
+
+    for wf in wfs:
+        if wf.get("state") != "active":
+            continue
+        wf_path = str(wf.get("path", "")).strip()
+        wf_name = str(wf.get("name", wf_path)).strip()
+        wf_id = wf.get("id")
+        if not wf_id or wf_path.endswith("/watchdog.yml"):
+            continue
+        try:
+            runs_raw = http_get(
+                f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wf_id}/runs?status=completed&per_page=10",
+                extra_headers=hdrs,
+            )
+            runs = [
+                r for r in (json.loads(runs_raw).get("workflow_runs") or [])
+                if r.get("conclusion") not in (None, "cancelled", "skipped")
+            ]
+            if len(runs) >= 2 and runs[0].get("conclusion") in ("failure", "timed_out") and runs[1].get("conclusion") in ("failure", "timed_out"):
+                extra = ""
+                if any(k in (wf_name + " " + wf_path).lower() for k in ("vault", "gitlab")):
+                    extra = " (تحقّق من صلاحية توكن GitLab السنوي)"
+                alerts.append(
+                    f"❌ فشل متكرر في Workflow '{wf_name}' ({os.path.basename(wf_path)}): آخر تشغيلين انتهيا بـ {runs[0].get('conclusion')}{extra}."
+                )
+        except Exception as e:
+            print(f"[WARN] Could not inspect runs for {wf_path}: {e}", flush=True)
+
 def main():
     alerts = []
     ch_seqs = {}
@@ -120,7 +222,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="mw_wd_") as td:
         pub_p = os.path.join(td, "pub.pem")
-        open(pub_p, "w", encoding="ascii").write(pub_pem)
+        with open(pub_p, "w", encoding="ascii") as f:
+            f.write(pub_pem)
 
         for ch in ("update.json", "push.json", "ads.json", "network.json"):
             try:
@@ -159,13 +262,13 @@ def main():
 
                 gz_len = len(base64.b64encode(gzip.compress(raw.encode("utf-8"), compresslevel=9)))
                 if gz_len > FCM_WARN_B64_BYTES:
-                    alerts.append(f"⚠️ حجم {ch} المضغوط وصل {gz_len} / 3650 B.")
+                    alerts.append(f"⚠️ حجم {ch} المضغوط وصل {gz_len} / 3650 B (اقترب من حد FCM).")
             except Exception as e:
                 alerts.append(f"❌ فشل التحقق التشفيري أو القراءة لـ {ch}: {e}")
 
     apk_url = str((ch_objs.get("update.json") or {}).get("apk_url", "")).strip()
     if apk_url:
-        st_apk = http_status(apk_url, "HEAD")
+        st_apk = check_download_url(apk_url)
         if st_apk not in (200, 206):
             alerts.append(f"❌ رابط ملف APK الرسمي غير متاح (HTTP {st_apk}): {apk_url}")
     try:
@@ -175,8 +278,8 @@ def main():
             for it in ((ads_dec.get("ads") or {}).get("items") or []):
                 iu = str((it or {}).get("img_url", "")).strip()
                 if iu:
-                    st_img = http_status(iu, "HEAD")
-                    if st_img != 200:
+                    st_img = check_download_url(iu)
+                    if st_img not in (200, 206):
                         alerts.append(f"⚠️ صورة إعلان مكسورة (HTTP {st_img}): {iu}")
     except Exception:
         pass
@@ -217,6 +320,9 @@ def main():
         active_ccs = [k for k, v in ccs.items() if isinstance(v, list) and len(v) > 0]
         if len(active_ccs) < MIN_GHOST_COUNTRIES:
             alerts.append(f"⚠️ انخفاض دول القائمة السرية النشطة إلى {len(active_ccs)} دول فقط.")
+        ich_active = [k for k in active_ccs if k.upper() in ICHANCY_CORE_CCS]
+        if len(ich_active) < MIN_ICHANCY_COUNTRIES:
+            alerts.append(f"⚠️ انخفاض دول iChancy النشطة في القائمة السرية إلى {len(ich_active)} فقط.")
         bad_found = sorted(k for k in active_ccs if k.upper() in BLOCKED_CCS)
         if bad_found:
             alerts.append(f"⚠️ وجود دول محظورة في القائمة السرية: {', '.join(bad_found)}")
@@ -248,9 +354,18 @@ def main():
         base_m = base_m[:-len("update.json")]
     elif not base_m.endswith("/"):
         base_m += "/"
+
+    # Mirror v4.0 /health + KV binding check
+    try:
+        h_obj = json.loads(http_get(f"{base_m}health?t={bust}"))
+        if h_obj.get("ok") is not True or h_obj.get("kv_bound") is not True:
+            alerts.append(f"❌ مرآة Cloudflare (/health) غير سليمة: {h_obj}")
+    except Exception as e:
+        alerts.append(f"❌ فشل فحص /health لمرآة Cloudflare: {e}")
+
     for ch in ("update.json", "push.json", "ads.json", "network.json"):
         try:
-            m_obj = json.loads(http_get(f"{base_m}{ch}?t={bust}"))
+            m_obj = json.loads(http_get(f"{base_m}{ch}?nocache=1&t={bust}"))
             m_seq = int(m_obj.get("seq", 0))
             gh_seq = ch_seqs.get(ch, 0)
             if m_seq < gh_seq:
@@ -260,7 +375,7 @@ def main():
     for enc_f in ("route_pool.enc", "vip_clean.enc"):
         try:
             m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
-            if not m_enc.strip().startswith("V1:"):
+            if not m_enc.strip().startswith(("V1:", "S1:")):
                 alerts.append(f"⚠️ مرآة Cloudflare أعادت محتوى غير صالح لـ {enc_f}.")
         except Exception as e:
             alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {enc_f}: {e}")
@@ -270,10 +385,12 @@ def main():
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
 
+    check_github_health(alerts)
+
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN:\n\n" + "\n".join(alerts))
+        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.0):\n\n" + "\n".join(alerts))
         sys.exit(1)
-    print("[✓] All MW VPN cloud channels, ECDSA signatures, CDN, Workers, encrypted feeds & route-pool healthy.")
+    print("[✓] Watchdog v5.0: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers, Feeds, Route-Pool, Repo size & Workflows healthy.")
 
 if __name__ == "__main__":
     main()
