@@ -1,0 +1,5 @@
+Engine: Global Zero-CF Route Pool Scanner v11
+Updated: 2026-12-05 19:40:54 UTC
+Total Nodes: 86
+Total Countries: 20
+Countries: DE:10 | JP:10 | PL:9 | SG:8 | CA:6 | CH:6 | FR:6 | NL:6 | US:6 | SE:4 | GB:3 | KR:3 | BG:2 | AU:1 | CL:1 | EE:1 | FI:1 | KZ:1 | NO:1 | TW:1
