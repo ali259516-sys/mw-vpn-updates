@@ -1,0 +1,3397 @@
+{
+  "seed_health": {
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ae/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tr/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cy/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/bg/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ro/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 64,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/RO.txt": {
+      "zero_runs": 5,
+      "ok_runs": 57,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/United_Arab_Emirates.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Bulgaria.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Romania.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Armenia.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/AE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/TR.txt": {
+      "zero_runs": 5,
+      "ok_runs": 20,
+      "quarantine_until": 1796517449
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/it/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/de/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/at/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ch/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/fr/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/nl/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/gb/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/pl/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/DE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/FR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/NL.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/GB.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/SE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Germany.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Italy.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/France.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/US.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CA.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/SG.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/JP.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/BR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/KR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/IN.txt": {
+      "zero_runs": 0,
+      "ok_runs": 43,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Protocol/ss.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Protocol/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Protocol/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 43,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/top100.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/verified/configs_base64.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/all-verified/v2ray-base64-0001.txt": {
+      "zero_runs": 0,
+      "ok_runs": 62,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/all_valid_proxies.txt": {
+      "zero_runs": 0,
+      "ok_runs": 64,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/ss.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Alirewa/V2ray-Configs@main/sub1.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/best.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mohammadaz2/v2rayConfigsForYou@main/sub/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mohammadaz2/v2rayConfigsForYou@main/sub/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/ss.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://radarhub.top/by-protocol/shadowsocks.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://radarhub.top/by-protocol/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://radarhub.top/by-protocol/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://radarhub.top/by-protocol/vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/es/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/pt/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cz/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/hu/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ua/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/md/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/rs/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/sg/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/jp/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/au/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/br/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/in/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kr/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/id/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 63,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Saudi_Arabia.txt": {
+      "zero_runs": 0,
+      "ok_runs": 25,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Egypt.txt": {
+      "zero_runs": 0,
+      "ok_runs": 25,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Greece.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/DE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/NL.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/FR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 56,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/GB.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/IT.txt": {
+      "zero_runs": 0,
+      "ok_runs": 22,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SE.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/FI.txt": {
+      "zero_runs": 0,
+      "ok_runs": 56,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/PL.txt": {
+      "zero_runs": 0,
+      "ok_runs": 55,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CH.txt": {
+      "zero_runs": 0,
+      "ok_runs": 56,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AT.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ES.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CZ.txt": {
+      "zero_runs": 0,
+      "ok_runs": 56,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/UA.txt": {
+      "zero_runs": 0,
+      "ok_runs": 25,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/United_Kingdom.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Sweden.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Finland.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Switzerland.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Poland.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Spain.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Austria.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Norway.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Ireland.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SG.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/JP.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CA.txt": {
+      "zero_runs": 0,
+      "ok_runs": 56,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AU.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/KR.txt": {
+      "zero_runs": 1,
+      "ok_runs": 55,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/BR.txt": {
+      "zero_runs": 0,
+      "ok_runs": 55,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/IN.txt": {
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TW.txt": {
+      "zero_runs": 1,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Singapore.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Japan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Canada.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Australia.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Brazil.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/India.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/South_Korea.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/South_Africa.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Taiwan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/LalatinaHub/LatinaSub/main/result/sub": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/iampedii/whitedns-sub@main/base64.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/roosterkid/openproxylist/refs/heads/main/V2RAY_RAW.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/Best-Results/proxies.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/shadowsocks.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/trojan.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/splitted-by-protocol/vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/All_Configs_Sub.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/ss.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/trojan.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vmess.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Protocol/vless.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Protocol/vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/V2Ray-Config-By-EbraSha.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/refs/heads/main/configs/proxy_configs.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/ShadowException/VPN/refs/heads/main/configs/VPN-cat": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/NakuTenshi/v2forge/main/configs/configs.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/AllConfigsSub.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/morpheusadam/v2ray-config@main/subs/all.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/shadowsocks.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/trojan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vmess.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/subs/vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/2.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/4.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/protocols/trojan": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/normal/mix": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/all_configs.txt": {
+      "zero_runs": 0,
+      "ok_runs": 53,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Turkey.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/TR.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Country/TR.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/filtered/countries/TR.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Jordan.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-AE.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TR.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Delta-Kronecker/V2ray-Config@main/config/all_configs.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/all-verified/v2ray-base64-0002.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mci/sub_1.txt": {
+      "zero_runs": 0,
+      "ok_runs": 16,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mtn/sub_1.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/ss": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/trojan": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/yebekhe/TVC@main/subscriptions/xray/normal/vless": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/xray/normal/ss": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/xray/normal/vless": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/MrMohebi/xray-proxy-grabber-telegram@master/collected-proxies/row-url/all.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ebrasha/free-v2ray-public-list@main/all_extracted_configs.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Kwinshadow/TelegramV2rayCollector@main/sublinks/mix.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/soroushmirzaei/telegram-configs-collector@main/protocols/vless": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/soroushmirzaei/telegram-configs-collector@main/protocols/shadowsocks": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Surfboardv2ray/TGParse@main/splitted/vless": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Surfboardv2ray/TGParse@main/splitted/vmess": {
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Argh94/V2RayAutoConfig@main/configs/Vless.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Argh94/V2RayAutoConfig@main/configs/Shadowsocks.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/lagzian/new-configs-collector@main/protocols/vless": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sevcator/5ubscrpt10n@main/protocols/ss.txt": {
+      "zero_runs": 10,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/v2ray.txt": {
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Leon406/SubCrawler@main/sub/share/v2": {
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/sa/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/qa/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kw/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/bh/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/om/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/jo/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/eg/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ge/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/am/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/az/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Qatar.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kuwait.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Bahrain.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Oman.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Cyprus.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Georgia.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Azerbaijan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/SA.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/QA.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/KW.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/EG.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CY.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-SA.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-EG.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Mexico.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Chile.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Argentina.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Colombia.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Peru.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Panama.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/mx/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/cl/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ar/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/co/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/MX.txt": {
+      "zero_runs": 0,
+      "ok_runs": 33,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CL.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/AR.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/CO.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CL.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/AR.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/Splitted-By-Country/CO.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-BR.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-MX.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-CL.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Malaysia.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Thailand.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Vietnam.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Philippines.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Indonesia.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kazakhstan.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/New_Zealand.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Morocco.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Kenya.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Nigeria.txt": {
+      "zero_runs": 0,
+      "ok_runs": 22,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/my/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/th/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/vn/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ph/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tw/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/kz/all.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/za/all.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/MY.txt": {
+      "zero_runs": 0,
+      "ok_runs": 3,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TH.txt": {
+      "zero_runs": 0,
+      "ok_runs": 34,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/VN.txt": {
+      "zero_runs": 0,
+      "ok_runs": 33,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ID.txt": {
+      "zero_runs": 0,
+      "ok_runs": 33,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/ZA.txt": {
+      "zero_runs": 0,
+      "ok_runs": 33,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-MY.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TH.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-VN.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-ZA.txt": {
+      "zero_runs": 9,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/AE.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/TR.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/SA.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/BG.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/RO.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/GR.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/top.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/ss.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/trojan.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vless.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    },
+    "https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/protocols/vmess.txt": {
+      "zero_runs": 5,
+      "ok_runs": 0,
+      "quarantine_until": 1796584450
+    }
+  },
+  "auto_sources": {
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/SolVPN@main/Protocols/shadowsocks.txt": {
+      "name": "Auto-SolVPN",
+      "bucket": "GLOBAL",
+      "added_ts": 1795865703,
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/VPNLK-online/VPNLK.online@main/configs/vmess.txt": {
+      "name": "Auto-VPNLK.onli",
+      "bucket": "GLOBAL",
+      "added_ts": 1795865703,
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/V2HUBIR/V2HUBIR-Free-V2Ray-Configs-free-Sub@main/sub.txt": {
+      "name": "Auto-V2HUBIR-Fr",
+      "bucket": "GLOBAL",
+      "added_ts": 1795865703,
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/haiwanai/free-nodes@main/sub.txt": {
+      "name": "Auto-free-nodes",
+      "bucket": "GLOBAL",
+      "added_ts": 1795865703,
+      "zero_runs": 0,
+      "ok_runs": 65,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/koffecito/Kneta@main/sub/all.txt": {
+      "name": "Auto-Kneta",
+      "bucket": "GLOBAL",
+      "added_ts": 1795866992,
+      "zero_runs": 3,
+      "ok_runs": 58,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/rzashakeri/v2ray-configs@main/configs/all.txt": {
+      "name": "Auto-v2ray-conf",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rzashakeri/v2ray-configs@main/configs/countries/DE.txt": {
+      "name": "Auto-v2ray-conf",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedcode/port-based-v2ray-configs@main/sub/ss.txt": {
+      "name": "Auto-port-based",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedcode/port-based-v2ray-configs@main/sub/trojan.txt": {
+      "name": "Auto-port-based",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedmoradi70701-dotcom/Free-v2ray-Configs@main/fast/configs.txt": {
+      "name": "Auto-Free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 1,
+      "ok_runs": 54,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedmoradi70701-dotcom/Free-v2ray-Configs@main/protocols/shadowsocks.txt": {
+      "name": "Auto-Free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 55,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rekt0ro/ProxyRift@main/subscriptions/all.txt": {
+      "name": "Auto-ProxyRift",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Leechuihui/FreeHarbor@main/sub/all.txt": {
+      "name": "Auto-FreeHarbor",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Leechuihui/FreeHarbor@main/sub/best.txt": {
+      "name": "Auto-FreeHarbor",
+      "bucket": "GLOBAL",
+      "added_ts": 1795883741,
+      "zero_runs": 0,
+      "ok_runs": 58,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/iboxz/free-v2ray-collector@main/main/shadowsocks.txt": {
+      "name": "Auto-free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795884223,
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/iboxz/free-v2ray-collector@main/main/trojan.txt": {
+      "name": "Auto-free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795884223,
+      "zero_runs": 0,
+      "ok_runs": 57,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Andrejewild/hiddify-singbox-configs-ru@main/sub.txt": {
+      "name": "Auto-hiddify-si",
+      "bucket": "GLOBAL",
+      "added_ts": 1795947496,
+      "zero_runs": 0,
+      "ok_runs": 32,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/miladtahanian/V2RayCFGDumper@main/sub.txt": {
+      "name": "Meta-v2raycfgdu",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ByeWhiteLists/ByeWhiteLists2@main/ByeWhiteLists2.txt": {
+      "name": "Meta-byewhiteli",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/yitong2333/proxy-minging@main/v2ray.txt": {
+      "name": "Meta-proxy-ming",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/wuqb2i4f/xray-config-toolkit@main/output/base64/mix-uri": {
+      "name": "Meta-xray-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/acymz/AutoVPN@main/data/V2.txt": {
+      "name": "Meta-autovpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/CidVpn/cid-vpn-config@main/general.txt": {
+      "name": "Meta-cid-vpn-co",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/youfoundamin/V2rayCollector@main/mixed_iran.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main/BLACK_SS+All_RUS.txt": {
+      "name": "Meta-vpn-config",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main/WHITE-CIDR-RU-all.txt": {
+      "name": "Meta-vpn-config",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main/WHITE-CIDR-RU-checked.txt": {
+      "name": "Meta-vpn-config",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 26,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/5ubscrpt10n-Reborn@main/mini/m1n1-5ub-1.txt": {
+      "name": "Meta-5ubscrpt10",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 43,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/5ubscrpt10n-Reborn@main/mini/m1n1-5ub-2.txt": {
+      "name": "Meta-5ubscrpt10",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/5ubscrpt10n-Reborn@main/mini/m1n1-5ub-3.txt": {
+      "name": "Meta-5ubscrpt10",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/5ubscrpt10n-Reborn@main/mini/m1n1-5ub-4.txt": {
+      "name": "Meta-5ubscrpt10",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 44,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/DiDiten/HiN-VPN@main/subscription/hiddify/mix": {
+      "name": "Meta-hin-vpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/DiDiten/multi-proxy-config-fetcher@main/configs/proxy_configs.txt": {
+      "name": "Meta-multi-prox",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mahdi0024/ProxyCollector@master/sub/proxies.txt": {
+      "name": "Meta-proxycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Rayan-Config/C-Sub@main/configs/proxy.txt": {
+      "name": "Meta-c-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Stinsonysm/GO_V2rayCollector@main/mixed_iran.txt": {
+      "name": "Meta-go_v2rayco",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/arshiacomplus/v2rayExtractor@main/mix/sub.html": {
+      "name": "Meta-v2rayextra",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/awesome-vpn/awesome-vpn@master/all": {
+      "name": "Meta-awesome-vp",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/eliv2-ray/ELENA-config@main/Shadow-ELiV2ray": {
+      "name": "Meta-elena-conf",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hans-thomas/v2ray-subscription@master/servers.txt": {
+      "name": "Meta-v2ray-subs",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hello-world-1989/cn-news@main/end-gfw-together": {
+      "name": "Meta-cn-news",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 26,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mehran1404/Sub_Link@main/V2RAY-Sub.txt": {
+      "name": "Meta-sub_link",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mermeroo/Loon@main/all.nodes.txt": {
+      "name": "Meta-loon",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mheidari98/.proxy@main/all": {
+      "name": "Meta-.proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/moneyfly1/collectSub@main/config_all_merged_nodes.txt": {
+      "name": "Meta-collectsub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rasool083/v2ray-sub@main/sub.txt": {
+      "name": "Meta-v2ray-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ripaojiedian/freenode@main/sub": {
+      "name": "Meta-freenode",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/teknovpnhub/v2ray-subscription@main/servers.txt": {
+      "name": "Meta-v2ray-subs",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Farid-Karimi/Config-Collector@main/mixed_iran.txt": {
+      "name": "Meta-config-col",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/NiREvil/vless@main/sub/SSTime": {
+      "name": "Meta-vless",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mahdibland/ShadowsocksAggregator@master/Eternity": {
+      "name": "Meta-shadowsock",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/free-config@main/HighSpeed.txt": {
+      "name": "Meta-free-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/DarknessShade/Sub@main/V2mix": {
+      "name": "Meta-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MhdiTaheri/V2rayCollector_Py@main/sub/Mix/mix.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/liketolivefree/kobabi@main/sub.txt": {
+      "name": "Meta-kobabi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/liketolivefree/kobabi@main/sub_all.txt": {
+      "name": "Meta-kobabi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/V2Hub3@main/merged_base64": {
+      "name": "Meta-v2hub3",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/base64-encoder@main/encoded/10ium_mixed_iran.txt": {
+      "name": "Meta-base64-enc",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/aqayerez/MatnOfficial-VPN@main/MatnOfficial": {
+      "name": "Meta-matnoffici",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ndsphonemy/proxy-sub@main/speed.txt": {
+      "name": "Meta-proxy-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Proxydaemitelegram/Proxydaemi44@main/Proxydaemi44": {
+      "name": "Meta-proxydaemi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Created-By/Telegram-Eag1e_YT@main/%40Eag1e_YT": {
+      "name": "Meta-telegram-e",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rango-cfs/NewCollector@main/v2ray_links.txt": {
+      "name": "Meta-newcollect",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 24,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/PulseProxy@main/githubmirror/21.txt": {
+      "name": "Meta-pulseproxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/PulseProxy@main/githubmirror/14.txt": {
+      "name": "Meta-pulseproxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/PulseProxy@main/githubmirror/3.txt": {
+      "name": "Meta-pulseproxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/pie-with-jam/PulseProxy@main/githubmirror/10.txt": {
+      "name": "Meta-pulseproxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/AmirrezaFarnamTaheri/HUNTX@main/outputs_dev/proxies_chunk_0009.txt": {
+      "name": "Meta-huntx",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/AmirrezaFarnamTaheri/HUNTX@main/outputs_dev/proxies_chunk_0010.txt": {
+      "name": "Meta-huntx",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 44,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/AmirrezaFarnamTaheri/HUNTX@main/outputs_dev/proxies_chunk_0002.txt": {
+      "name": "Meta-huntx",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 1,
+      "ok_runs": 44,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/AmirrezaFarnamTaheri/HUNTX@main/outputs_dev/proxies_chunk_0007.txt": {
+      "name": "Meta-huntx",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 43,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10Dream/sub-mod@main/sub/split/ipv4.txt": {
+      "name": "Meta-sub-mod",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/all_configs.txt": {
+      "name": "Meta-vpn-free-r",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedcode/port-based-v2ray-configs@main/sub/port_443.txt": {
+      "name": "Meta-port-based",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10Dream/sub-mod@main/sub/split/tls.txt": {
+      "name": "Meta-sub-mod",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 44,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10Dream/sub-mod@main/sub/split/tcp.txt": {
+      "name": "Meta-sub-mod",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10Dream/sub-mod@main/sub/split/ws.txt": {
+      "name": "Meta-sub-mod",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/FLAT447/v2ray-lists@main/sources/output/WHITE_FULL.txt": {
+      "name": "Meta-v2ray-list",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/FLAT447/v2ray-lists@main/sources/output/WHITE_LITE.txt": {
+      "name": "Meta-v2ray-list",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/FLAT447/v2ray-lists@main/sources/output/BASE64/WHITE_FULL.txt": {
+      "name": "Meta-v2ray-list",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/FLAT447/v2ray-lists@main/sources/output/BASE64/WHITE_LITE.txt": {
+      "name": "Meta-v2ray-list",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/cbusifabcap/daily_free_vpn@main/Z.txt": {
+      "name": "Meta-daily_free",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kasesm/Free-Config@main/all_raw.txt": {
+      "name": "Meta-free-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/R3ZARAHIMI/tg-v2ray-configs-every2h@main/conf-week.txt": {
+      "name": "Meta-tg-v2ray-c",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Freedom-V2Ray@main/configs/mix.txt": {
+      "name": "Meta-freedom-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Freedom-V2Ray@main/configs/mix_sub.txt": {
+      "name": "Meta-freedom-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Pusheen-V2Ray@main/configs/mix.txt": {
+      "name": "Meta-pusheen-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 44,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Pusheen-V2Ray@main/configs/mix_sub.txt": {
+      "name": "Meta-pusheen-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/whoahaow/rjsxrd@main/githubmirror/bypass/bypass-all.txt": {
+      "name": "Meta-rjsxrd",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rekt0ro/ProxyRift@main/subscriptions/all-base64.txt": {
+      "name": "Meta-proxyrift",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/svinakraft-maker/FlareFeed@main/public/podpiska.txt": {
+      "name": "Meta-flarefeed",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mehinator/Derafsh@main/derafsh_sub.txt": {
+      "name": "Meta-derafsh",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mehinator/Derafsh@main/derafsh_servers.txt": {
+      "name": "Meta-derafsh",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/all_servers.txt": {
+      "name": "Meta-v2ray-coll",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/noahclanman/free-xray-gcp@main/output/all/configs.txt": {
+      "name": "Meta-free-xray-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/noahclanman/free-xray-gcp@main/output/all/configs_base64.txt": {
+      "name": "Meta-free-xray-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kasesm/Free-Config@main/all_sub.txt": {
+      "name": "Meta-free-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hamedcode/port-based-v2ray-configs@main/sub/port_80.txt": {
+      "name": "Meta-port-based",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Diversan313/apex-parser@main/subs/main/alive_full.txt": {
+      "name": "Meta-apex-parse",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Diversan313/apex-parser@main/subs/main/alive_plain_full.txt": {
+      "name": "Meta-apex-parse",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/noahclanman/free-xray-gcp@main/output/transports/tls.txt": {
+      "name": "Meta-free-xray-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/noahclanman/free-xray-gcp@main/output/transports/tls_base64.txt": {
+      "name": "Meta-free-xray-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/verified_configs.txt": {
+      "name": "Meta-vpn-free-r",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/svinakraft-maker/FlareFeed@main/public/Top500.txt": {
+      "name": "Meta-flarefeed",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Diversan313/apex-parser@main/subs/main/alive_bl.txt": {
+      "name": "Meta-apex-parse",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Diversan313/apex-parser@main/subs/main/alive_plain_bl.txt": {
+      "name": "Meta-apex-parse",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/luxxuria/harvester@main/ping_tested.txt": {
+      "name": "Meta-harvester",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/v2raynnodes/v2rayfree@main/nodes/blues.txt": {
+      "name": "Meta-v2rayfree",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/iboxz/free-v2ray-collector@main/main/mix": {
+      "name": "Meta-free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub.txt": {
+      "name": "Meta-sylphnet-p",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub_plain.txt": {
+      "name": "Meta-sylphnet-p",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/R3ZARAHIMI/tg-v2ray-configs-every2h@main/Original-Configs.txt": {
+      "name": "Meta-tg-v2ray-c",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/whoahaow/rjsxrd@main/githubmirror/bypass/bypass-1.txt": {
+      "name": "Meta-rjsxrd",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/whoahaow/rjsxrd@main/githubmirror/bypass/bypass-2.txt": {
+      "name": "Meta-rjsxrd",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/whoahaow/rjsxrd@main/githubmirror/bypass/bypass-3.txt": {
+      "name": "Meta-rjsxrd",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Freedom-Guard-Builder/Freedom-Finder@main/out/configs/all.txt": {
+      "name": "Meta-freedom-fi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Pusheen-V2Ray@main/snapshots/reachable/20260820T101606Z-8b610267f225/all.txt": {
+      "name": "Meta-pusheen-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Pusheen-V2Ray@main/snapshots/reachable/20260820T104954Z-c81c4c87e3ea/all.txt": {
+      "name": "Meta-pusheen-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mohamadfg-dev/telegram-v2ray-configs-collector@main/category/tcp.txt": {
+      "name": "Meta-telegram-v",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Freedom-Guard-Builder/Freedom-Finder@main/out/channels/v2rayAggregator.txt": {
+      "name": "Meta-freedom-fi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Shayanthn/V2ray-Tester-Pro@main/subscriptions/subscription.txt": {
+      "name": "Meta-v2ray-test",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/lanzm/MetaFetch@master/list.b64": {
+      "name": "Meta-metafetch",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/lanzm/MetaFetch@master/list.txt": {
+      "name": "Meta-metafetch",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/R3ZARAHIMI/tg-v2ray-configs-every2h@main/Config_jo.txt": {
+      "name": "Meta-tg-v2ray-c",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sinavm/SVM@main/lite/config.txt": {
+      "name": "Meta-svm",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/R3ZARAHIMI/tg-v2ray-configs-every2h@main/Config_no_cf.txt": {
+      "name": "Meta-tg-v2ray-c",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Freedom-Guard-Builder/Freedom-Finder@main/out/channels/PSG.txt": {
+      "name": "Meta-freedom-fi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sinavm/SVM@main/config.txt": {
+      "name": "Meta-svm",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sinavm/SVM@main/subscriptions/xray/base64/mix": {
+      "name": "Meta-svm",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sinavm/SVM@main/subscriptions/xray/normal/mix": {
+      "name": "Meta-svm",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Freedom-Guard-Builder/Freedom-Finder@main/out/channels/i10VPN.txt": {
+      "name": "Meta-freedom-fi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mohamadfg-dev/telegram-v2ray-configs-collector@main/category/ws.txt": {
+      "name": "Meta-telegram-v",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rekt0ro/ProxyRift@main/subscriptions/light.txt": {
+      "name": "Meta-proxyrift",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/rekt0ro/ProxyRift@main/subscriptions/light-base64.txt": {
+      "name": "Meta-proxyrift",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/svinakraft-maker/FlareFeed@main/public/fastest.txt": {
+      "name": "Meta-flarefeed",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mfuu/FreeProxies@master/sub": {
+      "name": "Meta-freeproxie",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/v2raynnodes/v2rayfree@main/nodes/yudou66.txt": {
+      "name": "Meta-v2rayfree",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/TelegaVPN/free-vpn-keys@main/sub/base64/all.txt": {
+      "name": "Meta-free-vpn-k",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/TelegaVPN/free-vpn-keys@main/sub/v2raytun/all.txt": {
+      "name": "Meta-free-vpn-k",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 40,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/SolVPN@main/Countrys/Germany.txt": {
+      "name": "Meta-solvpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/SolVPN@main/Countrys/Canada.txt": {
+      "name": "Meta-solvpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mohamadfg-dev/telegram-v2ray-configs-collector@main/category/Canada.txt": {
+      "name": "Meta-telegram-v",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/ru_configs.txt": {
+      "name": "Meta-vpn-free-r",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main/Export/Base64/PROXIES_ONLY/WHITE-CIDR-RU-all-base64.txt": {
+      "name": "Meta-vpn-config",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/v2raynnodes/v2rayfree@main/v2ray.txt": {
+      "name": "Meta-v2rayfree",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/V2RayRoot/V2RayConfig@main/Config/vless.txt": {
+      "name": "Meta-v2rayconfi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/ScrapeAndCategorize@main/output_configs/Vless.txt": {
+      "name": "Meta-scrapeandc",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Kolandone/v2raycollector@main/vless.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 3,
+      "ok_runs": 39,
+      "quarantine_until": 1796580121
+    },
+    "https://cdn.jsdelivr.net/gh/arshiacomplus/v2rayExtractor@main/vless.html": {
+      "name": "Meta-v2rayextra",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/youfoundamin/V2rayCollector@main/vless_iran.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/HosseinKoofi/GO_V2rayCollector@main/vless_iran.txt": {
+      "name": "Meta-go_v2rayco",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kort0881/vpn-vless-configs-russia@main/output/vless.txt": {
+      "name": "Meta-vpn-vless-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kort0881/vpn-vless-configs-russia@main/data/githubmirror/clean/vless.txt": {
+      "name": "Meta-vpn-vless-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kasesm/Free-Config@main/vless_raw.txt": {
+      "name": "Meta-free-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/servers/vless_servers.txt": {
+      "name": "Meta-v2ray-coll",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kort0881/vpn-vless-configs-russia@main/data/githubmirror/ru-sni/vless.txt": {
+      "name": "Meta-vpn-vless-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kasesm/Free-Config@main/vless_sub.txt": {
+      "name": "Meta-free-confi",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/svinakraft-maker/FlareFeed@main/public/vless.txt": {
+      "name": "Meta-flarefeed",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Freedom-V2Ray@main/configs/vless.txt": {
+      "name": "Meta-freedom-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MahanKenway/Freedom-V2Ray@main/configs/vless_sub.txt": {
+      "name": "Meta-freedom-v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/TelegaVPN/free-vpn-keys@main/sub/base64/vless.txt": {
+      "name": "Meta-free-vpn-k",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kort0881/vpn-vless-configs-russia@main/data/githubmirror/ru-sni-local/vless.txt": {
+      "name": "Meta-vpn-vless-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/servers/vmess_servers.txt": {
+      "name": "Meta-v2ray-coll",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/mahdibland/ShadowsocksAggregator@master/sub/splitted/trojan.txt": {
+      "name": "Meta-shadowsock",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Stinsonysm/GO_V2rayCollector@main/trojan_iran.txt": {
+      "name": "Meta-go_v2rayco",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/ScrapeAndCategorize@main/output_configs/Trojan.txt": {
+      "name": "Meta-scrapeandc",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/servers/trojan_servers.txt": {
+      "name": "Meta-v2ray-coll",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Kolandone/v2raycollector@main/ss.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 3,
+      "ok_runs": 40,
+      "quarantine_until": 1796580121
+    },
+    "https://cdn.jsdelivr.net/gh/DarknessShade/Sub@main/Ss": {
+      "name": "Meta-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/youfoundamin/V2rayCollector@main/ss_iran.txt": {
+      "name": "Meta-v2raycolle",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/HosseinKoofi/GO_V2rayCollector@main/ss_iran.txt": {
+      "name": "Meta-go_v2rayco",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/V2Hub3@main/Split/Normal/shadowsocks": {
+      "name": "Meta-v2hub3",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/ScrapeAndCategorize@main/output_configs/ShadowSocks.txt": {
+      "name": "Meta-scrapeandc",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/245237866/v2rayn@main/everydaynode": {
+      "name": "Meta-v2rayn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Barabama/FreeNodes@master/nodes/merged.txt": {
+      "name": "Meta-freenodes",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Creativveb/v2configs@main/updated": {
+      "name": "Meta-v2configs",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/LalatinaHub/Mineral@master/result/nodes": {
+      "name": "Meta-mineral",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MOnday9907/v2ray@main/v2ray.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mohammadgb0078/IRV2ray@main/vless.txt": {
+      "name": "Meta-irv2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mohammadgb0078/IRV2ray@main/vmess.txt": {
+      "name": "Meta-irv2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Strongmiao168/v2ray@main/1203": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Tenerome/v2ray@main/vmess.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/YasserDivaR/pr0xy@main/ShadowSocks2021.txt": {
+      "name": "Meta-pr0xy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ZY-404/v2ray@main/v2ray.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/ZywChannel/free@main/sub": {
+      "name": "Meta-free",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/adiwzx/freenode@main/adispeed.txt": {
+      "name": "Meta-freenode",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/adminaliang/v2ray@main/v2ray": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/baipiao0/baipiao02@main/v2ray": {
+      "name": "Meta-baipiao02",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/chfchf0306/jeidian4.18@main/4.18": {
+      "name": "Meta-jeidian4.1",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/codingbox/Free-Node-Merge@main/node.txt": {
+      "name": "Meta-free-node-",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/dalazhi/v2ray@main/v2ray%E8%AE%A2%E9%98%85": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/freefq/free@master/v2": {
+      "name": "Meta-free",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/gitbigg/permalink@main/subscribe": {
+      "name": "Meta-permalink",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hkaa0/permalink@e8f97142d083c0f5dac55af7b6531b300f273b4d/proxy/V2ray": {
+      "name": "Meta-permalink",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hotsymbol/vpnsetting@master/v2rayopen": {
+      "name": "Meta-vpnsetting",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/hsb4657/v2ray@main/lastest.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/imohammadkhalili/V2RAY@main/Mkhalili": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/jikelonglie/meskell@main/meskell": {
+      "name": "Meta-meskell",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/jiquanxiang/abc@main/v7": {
+      "name": "Meta-abc",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/kaoxindalao/v2raycheshi@main/v2raycheshi": {
+      "name": "Meta-v2raychesh",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/learnhard-cn/free_proxy_ss@main/free": {
+      "name": "Meta-free_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/learnhard-cn/free_proxy_ss@main/ss/sssub": {
+      "name": "Meta-free_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/lflflf999/0516@main/BX-JD": {
+      "name": "Meta-0516",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/resasanian/Mirza@main/ss": {
+      "name": "Meta-mirza",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/resasanian/Mirza@main/sub": {
+      "name": "Meta-mirza",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/sami-soft/v2rayN_proxy@main/new1.txt": {
+      "name": "Meta-v2rayn_pro",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/tjyu010/jiedian@main/21": {
+      "name": "Meta-jiedian",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/vxiaov/free_proxy_ss@main/ss/sssub": {
+      "name": "Meta-free_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/w1770946466/Auto_proxy@main/Long_term_subscription1": {
+      "name": "Meta-auto_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/w1770946466/Auto_proxy@main/Long_term_subscription2": {
+      "name": "Meta-auto_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/w1770946466/Auto_proxy@main/Long_term_subscription3": {
+      "name": "Meta-auto_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/w1770946466/Auto_proxy@main/Long_term_subscription4": {
+      "name": "Meta-auto_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 45,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/wrfree/free@main/v2": {
+      "name": "Meta-free",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/xhmotor/V2rayn@main/v2rayn": {
+      "name": "Meta-v2rayn",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/xiyaowong/freeFQ@main/v2ray": {
+      "name": "Meta-freefq",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/yaney01/Yaney01@main/temporary": {
+      "name": "Meta-yaney01",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/zhlx2835/freefq@main/v2": {
+      "name": "Meta-freefq",
+      "bucket": "GLOBAL",
+      "added_ts": 1795998199,
+      "zero_runs": 0,
+      "ok_runs": 46,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/MrTelepathic/v2ray-sub@main/configs.txt": {
+      "name": "Meta-v2ray-sub",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/mohamadfg-dev/telegram-v2ray-configs-collector@main/category/httpupgrade.txt": {
+      "name": "Meta-telegram-v",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/NiREvil/vless@main/sub/v2rayng-wg.txt": {
+      "name": "Meta-vless",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/NiREvil/vless@main/sub/exclave-wg.txt": {
+      "name": "Meta-vless",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/NiREvil/vless@main/edge/waste/All%20Guest%20Hiddify": {
+      "name": "Meta-vless",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/10ium/V2Hub3@main/Split/Normal/reality": {
+      "name": "Meta-v2hub3",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 0,
+      "ok_runs": 15,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Mosifree/-FREE2CONFIG@main/Reality": {
+      "name": "Meta--free2conf",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 0,
+      "ok_runs": 15,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/52bp/52bp.github.io@master/freesite.html": {
+      "name": "Meta-52bp.githu",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Flik6/getNode@main/v2ray.txt": {
+      "name": "Meta-getnode",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/GreenFishStudio/GreenFish@master/Subscription/GreenFishYYDS": {
+      "name": "Meta-greenfish",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Jason05211211/Freerocket@main/freessr": {
+      "name": "Meta-freerocket",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Jia-Pingwa/free-merged@main/output.txt": {
+      "name": "Meta-free-merge",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Jsnzkpg/Jsnzkpg@Jsnzkpg/Jsnzkpg": {
+      "name": "Meta-jsnzkpg",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Lewis-1217/FreeNodes@main/bpjzx1": {
+      "name": "Meta-freenodes",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Mahanfix/v2rayvpn@main/mahanfix": {
+      "name": "Meta-v2rayvpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Mr8AHAL/v2ray@main/SERVER.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Surfboardv2ray/Subs@main/Realm": {
+      "name": "Meta-subs",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Vauth/node@main/Main": {
+      "name": "Meta-node",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/Vauth/node@main/Pro": {
+      "name": "Meta-node",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/a2470982985/getNode@main/v2ray.txt": {
+      "name": "Meta-getnode",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/aiboboxx/v2rayfree@main/v2": {
+      "name": "Meta-v2rayfree",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/amirmohammad-mohammad-88/Sub-Reality-Azadi-config@Config/Azadi-Reality-Different": {
+      "name": "Meta-sub-realit",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/amirmohammad-mohammad-88/Sub-Reality-Azadi-config@Config/Azadi-Reality-Different-Base64": {
+      "name": "Meta-sub-realit",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Configs@main/All_Configs_Sub.txt": {
+      "name": "Meta-v2ray-conf",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/du5/free@master/sub.list": {
+      "name": "Meta-free",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/ermiaozi/get_subscribe@main/subscribe/v2ray.txt": {
+      "name": "Meta-get_subscr",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/eycorsican/rule-sets@master/kitsunebi_sub": {
+      "name": "Meta-rule-sets",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/gtang8/SubCrawler@main/sub/share/all": {
+      "name": "Meta-subcrawler",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/hkaa0/permalink@main/proxy/V2ray": {
+      "name": "Meta-permalink",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/iwxf/free-v2ray@master/index.html": {
+      "name": "Meta-free-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/learnhard-cn/free_proxy_ss@main/v2ray/v2raysub": {
+      "name": "Meta-free_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/mahdibland/get_v2@main/pub/ircp": {
+      "name": "Meta-get_v2",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/mfuu/v2ray@master/merge/merge.txt": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/mfuu/v2ray@master/v2ray": {
+      "name": "Meta-v2ray",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/pojiezhiyuanjun/freev2@master/20200808.txt": {
+      "name": "Meta-freev2",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/rxsweet/proxies@main/sub/rx64.txt": {
+      "name": "Meta-proxies",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/rxsweet/proxies@main/sub/sources/crawlTGnode.txt": {
+      "name": "Meta-proxies",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/voken100g/AutoSSR@master/online": {
+      "name": "Meta-autossr",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/voken100g/AutoSSR@master/recent": {
+      "name": "Meta-autossr",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/vpei/free-node-1@main/o/proxies.txt": {
+      "name": "Meta-free-node-",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/vxiaov/free_proxy_ss@main/v2ray/v2raysub": {
+      "name": "Meta-free_proxy",
+      "bucket": "GLOBAL",
+      "added_ts": 1796321327,
+      "zero_runs": 4,
+      "ok_runs": 0,
+      "quarantine_until": 1796573420
+    },
+    "https://cdn.jsdelivr.net/gh/SoliSpirit/SolVPN@main/Subscribes/sub1.txt": {
+      "name": "Meta-solvpn",
+      "bucket": "GLOBAL",
+      "added_ts": 1796444644,
+      "zero_runs": 0,
+      "ok_runs": 7,
+      "quarantine_until": 0
+    },
+    "https://cdn.jsdelivr.net/gh/Lewis-1217/FreeNodes@main/bpjzx2": {
+      "name": "Meta-freenodes",
+      "bucket": "GLOBAL",
+      "added_ts": 1796444644,
+      "zero_runs": 0,
+      "ok_runs": 2,
+      "quarantine_until": 0
+    }
+  },
+  "last_discovery_ts": 1796498050
+}
