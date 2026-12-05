@@ -81,7 +81,7 @@ def main():
 
     if seq <= 0:
         sys.exit("[FAIL] seq must be > 0")
-    if ver_code <= 0 or min_ver <= 0 or min_ver > ver_code:
+    if ver_code <= 0 or min_ver < 0 or min_ver > ver_code:
         sys.exit(f"[FAIL] Invalid version bounds: version_code={ver_code}, min_version_code={min_ver}")
     if not apk_url or not apk_url.startswith("https://"):
         sys.exit("[FAIL] apk_url must start with https://")
