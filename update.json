@@ -1,17 +1,17 @@
 {
-  "seq": 1796565262,
-  "version_code": 260,
-  "version_name": "1.3.20",
-  "min_version_code": 260,
-  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.20/MW_VPN_v1.3.20_Official.apk",
-  "apk_sha256": "4d70c0d7959c726d3c0ddec16746e983cfee1cac3f01653bbf9e72f3792d2106",
+  "seq": 1796565630,
+  "version_code": 261,
+  "version_name": "1.3.21",
+  "min_version_code": 261,
+  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.21/MW_VPN_v1.3.21_Official.apk",
+  "apk_sha256": "38a5067b5a9149bdfccde676e3e0d2bc29fd324760d78b414c35b0d153bce6ee",
   "apk_size": 324155,
-  "changelog": "مستقر",
+  "changelog": "مستقر دائم",
   "kill_switch": false,
   "kill_message": "تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.",
   "revoked_devices": [],
   "ext_b64": "eyJkbXNnIjp7fSwiZ3JhbnRzIjp7Ik1XLUE5NzMtMDdBNS00NEM0Ijp7ImV4cCI6MH0sIk1XLUE4RTAtNzU5Mi1DOEE4Ijp7ImV4cCI6MH0sIk1XLTYxRkMtRkZFNS0zNTA5Ijp7ImV4cCI6MH0sIk1XLTg3QTMtRkM1NC0zRDAwIjp7ImV4cCI6MTc5NjM4NDQ2MTE2N30sIk1XLTFFQUEtRUFENy1EQzkzIjp7ImV4cCI6MH0sIk1XLUZGNTItOUM1Ni0xMTVBIjp7ImV4cCI6MTgwMzU3MTYyODg2NX0sIk1XLTkzNTAtMTQ1OS02N0IzIjp7ImV4cCI6MTgwMzU3ODAwNDk1M30sIk1XLTAxMzctRjZCNi1FQTYwIjp7ImV4cCI6MTgwMzY0NjYyMTExMX0sIk1XLTBGMjQtMzYwQy1EMjQzIjp7ImV4cCI6MH0sIk1XLUUzM0UtRjkwRi0zOEY3Ijp7ImV4cCI6MH0sIk1XLTE2NTgtRDkyQi1CMDkyIjp7ImV4cCI6MTgwMzc2MDI5MzMzMX0sIk1XLTFBMjMtNTIyMC01NjcyIjp7ImV4cCI6MH0sIk1XLUIwNDAtNjc5MS0zQ0U2Ijp7ImV4cCI6MTc5ODgyMDQ3Mzc1Mn19fQ",
-  "sig_ext": "MEQCIGhdV5nd0G_xRUoBxfd4rQrJr9pL-NWehogeuKrptc6zAiAZvGvsJNb-Mh4gF7vhYSCSmeAe_VjmgQm5ZOcX9JGyTw",
-  "sig": "MEUCIGL8nupcY6fx1hDso1rTBkS3oN1UmsPH15kpRlWNZt9BAiEAufuQ3FtGWBKHnidqYWV-jni0VwaxN5U_nXt76uzE25k",
-  "sig_v2": "MEYCIQDVBhANieiljtp7e9nHvdHqZkUco0xS8B77tx-jBJTVOwIhALjK2SRctENB-nZSPwyQBEK4SZzIPPsTeYoVE9-dmh8x"
+  "sig_ext": "MEYCIQDduWIF0UuS5ZYSsmJMMWVvZfa8yUmJHf0cTLB2Qv66PwIhANEGrW5HuZrM3UioTGHvVuX5Su8M1UGk3LcBFpHJav1J",
+  "sig": "MEYCIQCeto_IuGa3GDjlFhT06UDvm4vup43AyH9jlhOoQGNASAIhAI6a24UEB4TPkwg_mshXZnsWXuJ03UNLpEGjCTelfts2",
+  "sig_v2": "MEUCIDmGQ-spxP_3gG1of4i-xcwD-89NdutxElRloHeTKJX5AiEAsctGGSZI0b3AgGc7HL48paqxdb9JEjMYLNfMFmaEDeo"
 }
