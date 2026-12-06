@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, gzip, hashlib, json, os, re, subprocess, sys, tempfile, time, urllib.parse
+import base64, gzip, hashlib, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
 FCM_INLINE_LIMIT = 3650
@@ -40,6 +40,38 @@ def b64u_json(s: str, label: str) -> dict:
 
 def gz_b64_size(raw_bytes: bytes) -> int:
     return len(base64.b64encode(gzip.compress(raw_bytes, compresslevel=9)))
+
+def verify_remote_release_apk(apk_url: str, expected_size: int):
+    max_bytes = max(expected_size + 4096, 64 * 1024 * 1024)
+    last_err = None
+    for attempt in range(3):
+        req = urllib.request.Request(apk_url, headers={"User-Agent": "MW-PolicyGuard/3.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                h = hashlib.sha256()
+                total = 0
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ValueError(f"Remote APK exceeds safety limit ({total} > {max_bytes})")
+                    h.update(chunk)
+                return total, h.hexdigest()
+        except urllib.error.HTTPError as e:
+            last_err = RuntimeError(f"HTTP {e.code} fetching release APK: {apk_url}")
+            if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise last_err
+        except Exception as ex:
+            last_err = ex
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise last_err
+    raise last_err
 
 def check_prev_seq(fname: str, new_seq: int):
     try:
@@ -90,17 +122,40 @@ def main():
     if apk_size <= 0:
         sys.exit("[FAIL] apk_size must be > 0")
 
-    apk_fname = urllib.parse.unquote(os.path.basename(apk_url.split("?")[0]))
+    apk_clean_url = apk_url.split("?")[0]
+    apk_fname = urllib.parse.unquote(os.path.basename(apk_clean_url))
     local_apk = os.path.join(BASE_DIR, "releases", apk_fname)
-    if os.path.isfile(local_apk):
+    is_gh_release = bool(re.fullmatch(
+        r"https://github\.com/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+/releases/download/[^/\s]+/[^/\s]+\.apk",
+        apk_clean_url,
+    ))
+    apk_source_tag = "local"
+    if is_gh_release:
+        apk_source_tag = "GitHub-Release"
+        if os.environ.get("MW_OFFLINE_VERIFY", "0").strip() == "1":
+            print(f"  [INFO] Offline verify mode: skipped remote SHA-256 fetch for {apk_fname}")
+        else:
+            real_size, real_sha = verify_remote_release_apk(apk_url, apk_size)
+            if real_size != apk_size:
+                sys.exit(f"[FAIL] Release APK size mismatch: manifest={apk_size}, remote={real_size}")
+            if real_sha != apk_sha:
+                sys.exit(f"[FAIL] Release APK SHA-256 mismatch: manifest={apk_sha}, remote={real_sha}")
+    elif os.path.isfile(local_apk):
         real_size = os.path.getsize(local_apk)
-        real_sha = hashlib.sha256(open(local_apk, "rb").read()).hexdigest()
+        h_loc = hashlib.sha256()
+        with open(local_apk, "rb") as af:
+            while True:
+                blk = af.read(65536)
+                if not blk:
+                    break
+                h_loc.update(blk)
+        real_sha = h_loc.hexdigest()
         if real_size != apk_size:
             sys.exit(f"[FAIL] Local APK size mismatch: manifest={apk_size}, file={real_size}")
         if real_sha != apk_sha:
             sys.exit(f"[FAIL] Local APK SHA-256 mismatch: manifest={apk_sha}, file={real_sha}")
     else:
-        sys.exit(f"[FAIL] Referenced APK not found in releases/: {apk_fname}")
+        sys.exit(f"[FAIL] Referenced APK not found in releases/ and not a GitHub Release URL: {apk_fname}")
 
     check_prev_seq("update.json", seq)
 
@@ -203,7 +258,7 @@ def main():
     lines = [
         "=== MW VPN CI Policy Guard (4-Channel Zero-Trust v2) ===",
         f"  [OK] ECDSA P-256 Signatures : {' | '.join(ch_sigs)}",
-        f"  [OK] Policy & APK Match     : seq={seq} | v{ver_name} (code={ver_code}, min={min_ver}) | {apk_fname} ({apk_size}B) ✓",
+        f"  [OK] Policy & APK Match     : seq={seq} | v{ver_name} (code={ver_code}, min={min_ver}) | {apk_fname} ({apk_size}B, {apk_source_tag}) ✓",
         f"  [OK] Content Stats          : grants={g_active} active / {g_expired} expired | revoked={len(rev_list)} | banners={ads_items_cnt} | top_push={'ON' if push_active else 'OFF'}",
         f"  [{'WARN' if over_budget else 'OK'}] FCM Inline GZIP Sizes  : {sizes_str} (limit {FCM_INLINE_LIMIT}B)",
     ]
