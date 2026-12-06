@@ -1,17 +1,17 @@
 {
-  "seq": 1796552024,
-  "version_code": 258,
-  "version_name": "1.3.18",
-  "min_version_code": 258,
-  "apk_url": "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@c8bbd03d598d1db78c3b6a76c81b3fb04955f821/releases/MW_VPN_v1.3.18_Official.apk",
-  "apk_sha256": "b3b18b41850676a5cef2bf7e35c3f00f3411e5c35679cc4cfa5be7eb7cbb2fb5",
+  "seq": 1796563536,
+  "version_code": 259,
+  "version_name": "1.3.19",
+  "min_version_code": 259,
+  "apk_url": "https://github.com/ali259516-sys/mw-vpn-updates/releases/download/v1.3.19/MW_VPN_v1.3.19_Official.apk",
+  "apk_sha256": "d0fa9dc331a670a89a94ebda2290eec50f2380cb702733bbe53f1da74317e0a6",
   "apk_size": 324155,
   "changelog": "تحسينات في السرعة والاستقرار والأمان.",
   "kill_switch": false,
   "kill_message": "تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.",
   "revoked_devices": [],
   "ext_b64": "eyJkbXNnIjp7fSwiZ3JhbnRzIjp7Ik1XLUE5NzMtMDdBNS00NEM0Ijp7ImV4cCI6MH0sIk1XLUE4RTAtNzU5Mi1DOEE4Ijp7ImV4cCI6MH0sIk1XLTYxRkMtRkZFNS0zNTA5Ijp7ImV4cCI6MH0sIk1XLTg3QTMtRkM1NC0zRDAwIjp7ImV4cCI6MTc5NjM4NDQ2MTE2N30sIk1XLTFFQUEtRUFENy1EQzkzIjp7ImV4cCI6MH0sIk1XLUZGNTItOUM1Ni0xMTVBIjp7ImV4cCI6MTgwMzU3MTYyODg2NX0sIk1XLTkzNTAtMTQ1OS02N0IzIjp7ImV4cCI6MTgwMzU3ODAwNDk1M30sIk1XLTAxMzctRjZCNi1FQTYwIjp7ImV4cCI6MTgwMzY0NjYyMTExMX0sIk1XLTBGMjQtMzYwQy1EMjQzIjp7ImV4cCI6MH0sIk1XLUUzM0UtRjkwRi0zOEY3Ijp7ImV4cCI6MH0sIk1XLTE2NTgtRDkyQi1CMDkyIjp7ImV4cCI6MTgwMzc2MDI5MzMzMX0sIk1XLTFBMjMtNTIyMC01NjcyIjp7ImV4cCI6MH0sIk1XLUIwNDAtNjc5MS0zQ0U2Ijp7ImV4cCI6MTc5ODgyMDQ3Mzc1Mn19fQ",
-  "sig_ext": "MEQCIHB0TZov-sujGdhi-ke7wWJvv0pruKi8qrCpXMq2glceAiBencf29pm_AWxo1i64DcLzqEs9xb9zcXhe9KvMJBeH6w",
-  "sig": "MEUCIHRzWu6EDdHjqw9E-WeHQGo0Q5qQ3yD9OqGHgaxZH4jeAiEAqMUSOpk0GOc5BZeoIoMuaw3bWDY6LICxGyCZSaT2T0k",
-  "sig_v2": "MEYCIQDXiwxyg2DpzmNLz4huDj1hwjiJeup2yGhXM9l38Q8q6gIhAKECrsWU-kL944l80y6QkUgO7JQhIjvV74K5bwaa3Zdw"
+  "sig_ext": "MEUCIQDAg8Ywiawn7g9JAzfQn9O2XWpijqHMnCgdO_2effL72AIga9BYLX-ixctkz1Nnh4WlDkAJ6M_8BvX_Graozv6md1o",
+  "sig": "MEYCIQDveL2dmUt-9RWPX6eM-rLjzwEpOPtgqXAVVWcecMz-bwIhAJDJCJLgcKZh4d-AjWu1UMq6qzr3MQRdKFq3xH1b1q7s",
+  "sig_v2": "MEUCIQCGtw41SCa8o8aA3djAAoBJUTgc87OrImUACLB8MqxbRwIgZFLGrj79XBOo9xcuH4woTiWPGUz9MIzFvS6_m0iaU8M"
 }
