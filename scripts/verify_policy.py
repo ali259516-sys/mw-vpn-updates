@@ -129,17 +129,21 @@ def main():
         r"https://github\.com/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+/releases/download/[^/\s]+/[^/\s]+\.apk",
         apk_clean_url,
     ))
+    is_cf_mirror_apk = bool(re.fullmatch(
+        r"https://[A-Za-z0-9.\-]+/apk/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+\.apk",
+        apk_clean_url,
+    ))
     apk_source_tag = "local"
-    if is_gh_release:
-        apk_source_tag = "GitHub-Release"
+    if is_cf_mirror_apk or is_gh_release:
+        apk_source_tag = "CF-Mirror-APK" if is_cf_mirror_apk else "GitHub-Release"
         if os.environ.get("MW_OFFLINE_VERIFY", "0").strip() == "1":
             print(f"  [INFO] Offline verify mode: skipped remote SHA-256 fetch for {apk_fname}")
         else:
             real_size, real_sha = verify_remote_release_apk(apk_url, apk_size)
             if real_size != apk_size:
-                sys.exit(f"[FAIL] Release APK size mismatch: manifest={apk_size}, remote={real_size}")
+                sys.exit(f"[FAIL] Remote APK size mismatch ({apk_source_tag}): manifest={apk_size}, remote={real_size}")
             if real_sha != apk_sha:
-                sys.exit(f"[FAIL] Release APK SHA-256 mismatch: manifest={apk_sha}, remote={real_sha}")
+                sys.exit(f"[FAIL] Remote APK SHA-256 mismatch ({apk_source_tag}): manifest={apk_sha}, remote={real_sha}")
     elif os.path.isfile(local_apk):
         real_size = os.path.getsize(local_apk)
         h_loc = hashlib.sha256()
@@ -155,7 +159,7 @@ def main():
         if real_sha != apk_sha:
             sys.exit(f"[FAIL] Local APK SHA-256 mismatch: manifest={apk_sha}, file={real_sha}")
     else:
-        sys.exit(f"[FAIL] Referenced APK not found in releases/ and not a GitHub Release URL: {apk_fname}")
+        sys.exit(f"[FAIL] Referenced APK not found in releases/ and not a valid Mirror/Release URL: {apk_fname}")
 
     check_prev_seq("update.json", seq)
 
