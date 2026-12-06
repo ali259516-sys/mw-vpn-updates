@@ -3497,21 +3497,36 @@ def main() -> int:
     proto_priority = {"VLESS-REALITY": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
-        # Composite score: CF-Clean -> ISP/Non-Abuse ASN -> Source Rarity -> Direct VPS -> Speed -> Streak -> RTT
+        # Turbo Composite Score v8: CF-Clean -> ISP/ASN -> Rarity -> Direct VPS -> High-Speed Tier -> Proto -> Unclamped Effective Latency
         cf_rep = int(n.get("cf_rep_tier", 1))
         src_cnt = int(n.get("src_count", 1))
         rarity_tier = 0 if src_cnt <= 1 else (1 if src_cnt <= 2 else 2)
-        speed_tier = 0 if n.get("kbps", 0) >= 500 else (1 if n.get("kbps", 0) >= 200 else (2 if n.get("kbps", 0) >= 80 else 3))
+        kbps = max(0, int(n.get("kbps", 0) or 0))
+        rtt = max(1, int(n.get("rtt", 999) or 999))
+        speed_tier = (
+            0 if kbps >= 1500 else
+            (1 if kbps >= 600 else
+            (2 if kbps >= 220 else
+            (3 if kbps >= 90 else 4)))
+        )
         direct_pen = 0 if n.get("direct") else 45
-        streak_bonus = min(60, int(n.get("streak", 1)) * 6)
+        streak_bonus = min(60, int(n.get("streak", 1) or 1) * 6)
+        speed_bonus = min(90, kbps // 45)
+        cc = str(n.get("real_cc", "") or "").upper()
+        geo_bonus = (
+            28 if cc in ("TR", "CY", "LB", "JO", "GR", "BG", "RO", "AE", "EG") else
+            (18 if cc in NEAR_LOW_PING_COUNTRIES else
+            (12 if cc in ("DE", "IT", "AT", "NL", "CH", "FR") else 0))
+        )
+        effective_ms = 1000 + rtt + direct_pen - streak_bonus - speed_bonus - geo_bonus
         return (
             0 if n.get("cf_ok") else 1,
             cf_rep,
             rarity_tier,
             0 if n.get("direct") else 1,
             speed_tier,
-            proto_priority.get(n["proto"], 4),
-            max(1, n["rtt"] + direct_pen - streak_bonus),
+            proto_priority.get(n.get("proto", ""), 4),
+            effective_ms,
         )
 
     _raw_sorted = sorted(verified, key=quality_sort_key)
