@@ -1,17 +1,17 @@
 {
-  "seq": 1796594942,
-  "version_code": 261,
-  "version_name": "1.3.21",
-  "min_version_code": 261,
-  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.21/MW_VPN_v1.3.21_Official.apk",
-  "apk_sha256": "38a5067b5a9149bdfccde676e3e0d2bc29fd324760d78b414c35b0d153bce6ee",
-  "apk_size": 324155,
-  "changelog": "مستقر دائم",
+  "seq": 1796600744,
+  "version_code": 262,
+  "version_name": "1.3.22",
+  "min_version_code": 0,
+  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.22/MW_VPN_v1.3.22_Official.apk",
+  "apk_sha256": "125f5f80f507a2bed4f1b49a3890ca51144a75c5d9c17c176c97b014958eb081",
+  "apk_size": 340539,
+  "changelog": "ترقية نواة ARM64 NEON لتسريع الاتصال وتقليل البنغ، إنقاذ أسرع للسيرفرات، وDNS فوري 0ms.",
   "kill_switch": false,
   "kill_message": "تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.",
   "revoked_devices": [],
   "ext_b64": "eyJkbXNnIjp7fSwiZ3JhbnRzIjp7Ik1XLUE5NzMtMDdBNS00NEM0Ijp7ImV4cCI6MH0sIk1XLUE4RTAtNzU5Mi1DOEE4Ijp7ImV4cCI6MH0sIk1XLTYxRkMtRkZFNS0zNTA5Ijp7ImV4cCI6MH0sIk1XLTg3QTMtRkM1NC0zRDAwIjp7ImV4cCI6MTc5NjM4NDQ2MTE2N30sIk1XLTFFQUEtRUFENy1EQzkzIjp7ImV4cCI6MH0sIk1XLUZGNTItOUM1Ni0xMTVBIjp7ImV4cCI6MTgwMzU3MTYyODg2NX0sIk1XLTkzNTAtMTQ1OS02N0IzIjp7ImV4cCI6MTgwMzU3ODAwNDk1M30sIk1XLTAxMzctRjZCNi1FQTYwIjp7ImV4cCI6MTgwMzY0NjYyMTExMX0sIk1XLTBGMjQtMzYwQy1EMjQzIjp7ImV4cCI6MH0sIk1XLUUzM0UtRjkwRi0zOEY3Ijp7ImV4cCI6MH0sIk1XLTE2NTgtRDkyQi1CMDkyIjp7ImV4cCI6MTgwMzc2MDI5MzMzMX0sIk1XLTFBMjMtNTIyMC01NjcyIjp7ImV4cCI6MH0sIk1XLUIwNDAtNjc5MS0zQ0U2Ijp7ImV4cCI6MTc5ODgyMDQ3Mzc1Mn0sIk1XLUQxNjUtQzlBRi05MDUyIjp7ImV4cCI6MH19fQ",
-  "sig_ext": "MEUCIGVOJ6HfnfPNLAvaQ6I2UEnV5I-wTfui-0WqLnbct067AiEAyy8P4u2PJWqQ4FL8yrSr1_Gr6Op7mM3DFH4lETAQ_xA",
-  "sig": "MEYCIQDNlNh9vNW5vGeIBaaEGeiCtC25-1Yk1j0gkd6AQSbOdwIhAORbLS4HTQmBP-yvi_n6vohxd4Atwi85yAxbwXcfX_nh",
-  "sig_v2": "MEUCIQD2I487yBTjtFxvf_M5YD4R32ClVlzUC8W4SWEWxckLIAIgfv4FL4TflM12fKAexU-p1uPsAYyoSCkbNHMdfyV3iWk"
+  "sig_ext": "MEUCIDi-8j3MUjRE0aScqQHyrQ_UTtP6naX39tEyCEqDo5VaAiEAwTnnRI2G8u_Fu6mlMIMiyMxfwWS4fHE5FOlyCJrxilU",
+  "sig": "MEQCIG2ewm2wJNF9y0KgwJSrgGRm7DYCGEaGq5Gg8qA-0NCSAiAVghrrJ52kF4jHBC9kvKpct2LVXzlhPuQzy8l2wHlgdg",
+  "sig_v2": "MEUCIQDGA0Z43zBcv_UE7qCv910zErCnxLrMmAi3eIi53903ywIgC1JXK9NPZJXUK5CFGrlOY3AaL6b3XcmmJ1_AUzaK8pE"
 }
