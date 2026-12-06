@@ -2624,27 +2624,135 @@ def _extract_uri_id_v7(uri: str):
         return None
 
 
+def _decrypt_v1_ghost_pool(raw_text: str) -> str:
+    s = (raw_text or "").lstrip("\ufeff").strip()
+    if not s:
+        return ""
+    if s.startswith("S1:"):
+        c2 = s.find(":", 3)
+        if c2 <= 3:
+            return ""
+        s = s[c2 + 1:].strip()
+    if not s.startswith("V1:"):
+        return s
+    parts = s.split(":", 2)
+    if len(parts) != 3:
+        return ""
+    import base64 as _b64, hashlib as _hl
+    pub_b64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
+    cert_sha = "0bc74d4ca06ae6c0fe94d5f183e343dde52b132e27dfe0f9b8eaeb3e5102b6da"
+    key = _hl.sha256(f"MW_VIP_AES256_V1|{pub_b64}|{cert_sha}".encode("ascii")).digest()
+    p_iv = parts[1].strip()
+    p_ct = parts[2].strip()
+    iv = _b64.urlsafe_b64decode(p_iv + "=" * (-len(p_iv) % 4))
+    ct = _b64.urlsafe_b64decode(p_ct + "=" * (-len(p_ct) % 4))
+    if len(iv) != 12 or len(ct) < 17:
+        return ""
+
+    _AESGCM = None
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _AESGCM
+    except Exception:
+        _AESGCM = None
+
+    if _AESGCM is not None:
+        pt = _AESGCM(key).decrypt(iv, ct, b"MW_VIP_ENC_V1")
+        return pt.decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
+
+    import subprocess as _sp, tempfile as _tf
+    j_src = (
+        'import java.nio.charset.StandardCharsets;\n'
+        'import java.nio.file.*;\n'
+        'import java.util.Base64;\n'
+        'import javax.crypto.Cipher;\n'
+        'import javax.crypto.spec.*;\n'
+        'public class MwDecV1 {\n'
+        '  public static void main(String[] a) throws Exception {\n'
+        '    byte[] k = Base64.getDecoder().decode(a[0]);\n'
+        '    byte[] iv = Base64.getDecoder().decode(a[1]);\n'
+        '    byte[] ct = Files.readAllBytes(Paths.get(a[2]));\n'
+        '    Cipher c = Cipher.getInstance("AES/GCM/NoPadding");\n'
+        '    c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new GCMParameterSpec(128, iv));\n'
+        '    c.updateAAD("MW_VIP_ENC_V1".getBytes(StandardCharsets.US_ASCII));\n'
+        '    System.out.write(c.doFinal(ct));\n'
+        '    System.out.flush();\n'
+        '  }\n'
+        '}\n'
+    )
+    with _tf.TemporaryDirectory(prefix="mw_decv1_") as td:
+        jf = os.path.join(td, "MwDecV1.java")
+        ctf = os.path.join(td, "ct.bin")
+        with open(jf, "w", encoding="ascii") as fh:
+            fh.write(j_src)
+        with open(ctf, "wb") as cfh:
+            cfh.write(ct)
+        _sp.run(["javac", jf], check=True, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL, timeout=20)
+        pt = _sp.check_output(
+            [
+                "java", "-cp", td, "MwDecV1",
+                _b64.b64encode(key).decode("ascii"),
+                _b64.b64encode(iv).decode("ascii"),
+                ctf,
+            ],
+            timeout=20,
+        )
+        return pt.decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
+
+
 def load_ghost_route_exclusions() -> dict:
-    """Bidirectional Zero-Overlap Link: loads isolated route-pool/route_pool.json so main feeds NEVER overlap."""
+    """Bidirectional Zero-Overlap Link: loads & decrypts live route-pool/route_pool.enc so main feeds NEVER overlap."""
+    import time as _time
     ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
     pool_obj = None
-    if os.path.isfile(PREV_GHOST_POOL_FILE):
-        pool_obj = load_json_safe(PREV_GHOST_POOL_FILE, None)
+    last_err = ""
+
+    # 1) Local fresh encrypted cache (ONLY .enc; never let stale prev_route_pool.json shadow live .enc!)
+    if os.path.isfile("prev_route_pool.enc"):
+        try:
+            with open("prev_route_pool.enc", "r", encoding="utf-8", errors="ignore") as lf:
+                dec_loc = _decrypt_v1_ghost_pool(lf.read(2_000_000))
+            obj_loc = json.loads(dec_loc) if dec_loc.startswith("{") else None
+            if isinstance(obj_loc, dict) and "countries" in obj_loc:
+                pool_obj = obj_loc
+        except Exception as ex_loc:
+            last_err = str(ex_loc)
+
+    # 2) Live remote encrypted route_pool.enc (GitHub raw -> CF Mirror -> jsDelivr)
     if not isinstance(pool_obj, dict):
-        repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-        if repo:
-            for u in (
-                f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json",
-                f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.json",
-            ):
-                try:
-                    req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.0"})
-                    with urllib.request.urlopen(req, timeout=12) as r:
-                        pool_obj = json.loads(r.read().decode("utf-8", errors="ignore"))
-                    if isinstance(pool_obj, dict):
-                        break
-                except Exception:
-                    continue
+        repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
+        bust = int(_time.time() // 30)
+        for u in (
+            f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc?t={bust}",
+            f"https://mw-ctrl-mirror.ali259516.workers.dev/route_pool.enc?t={bust}",
+            f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
+            f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json?t={bust}",
+        ):
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.3"})
+                with urllib.request.urlopen(req, timeout=14) as r:
+                    raw_rem = r.read(2_000_000).decode("utf-8", errors="ignore")
+                dec_rem = _decrypt_v1_ghost_pool(raw_rem)
+                obj_rem = json.loads(dec_rem) if dec_rem.startswith("{") else None
+                if isinstance(obj_rem, dict) and "countries" in obj_rem:
+                    pool_obj = obj_rem
+                    break
+            except Exception as ex_rem:
+                last_err = str(ex_rem)
+                continue
+
+    # 3) Last-resort fallback to local legacy prev_route_pool.json ONLY if all live .enc mirrors failed
+    if not isinstance(pool_obj, dict) and os.path.isfile(PREV_GHOST_POOL_FILE):
+        try:
+            with open(PREV_GHOST_POOL_FILE, "r", encoding="utf-8", errors="ignore") as lf:
+                dec_leg = _decrypt_v1_ghost_pool(lf.read(2_000_000))
+            obj_leg = json.loads(dec_leg) if dec_leg.startswith("{") else None
+            if isinstance(obj_leg, dict) and "countries" in obj_leg:
+                pool_obj = obj_leg
+        except Exception as ex_leg:
+            last_err = str(ex_leg)
+
+    if not isinstance(pool_obj, dict) and last_err:
+        print(f"[WARN] load_ghost_route_exclusions: could not load route_pool.enc ({last_err})")
     if not isinstance(pool_obj, dict):
         return ex
     countries = pool_obj.get("countries") or {}
@@ -2685,8 +2793,13 @@ def load_ghost_route_exclusions() -> dict:
     if hosts_to_res:
         with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
             for h, ip in pool.map(_res_ip, list(hosts_to_res)):
-                if ip and not _is_cdn_ip_v7(ip):
-                    ex["direct_hosts"].add(h)
+                h_norm = h.strip().lower().rstrip(".")
+                if not ip:
+                    if h_norm:
+                        ex["direct_hosts"].add(h_norm)
+                elif not _is_cdn_ip_v7(ip):
+                    if h_norm:
+                        ex["direct_hosts"].add(h_norm)
                     ex["direct_ips"].add(ip)
     return ex
 
