@@ -32,6 +32,28 @@ ICHANCY_EU_CC = {"FI", "NO", "DE", "IE", "CH", "AT", "CZ", "PL"}
 ICHANCY_OT_CC = {"BR", "JP", "SG", "JO", "EG"}
 ICHANCY_CC = {"CA"} | ICHANCY_EU_CC | ICHANCY_OT_CC
 PRIORITY_CC = ICHANCY_CC | {"KR"} | AFRICA_CC
+SECRET_CORE_CC = ICHANCY_CC | {"US", "GB", "NL", "FR", "IT", "SE", "TR", "AE", "SA", "KR", "ZA"}
+
+def load_secret_allowed_ccs() -> set:
+    allowed = set(SECRET_CORE_CC)
+    if os.path.isfile("network.json"):
+        try:
+            net_m = json.load(open("network.json", encoding="utf-8"))
+            nb = str(net_m.get("net_b64", "")).strip()
+            if nb:
+                dec = b64_flex_decode(nb)
+                if dec:
+                    rt = (json.loads(dec.decode("utf-8", errors="ignore")).get("routing") or {})
+                    for k in ("app_routes", "domain_routes"):
+                        for v in (rt.get(k) or {}).values():
+                            s = str(v or "").strip().upper().lstrip("!").strip()
+                            if s.startswith("G:"):
+                                cc = s[2:].strip()
+                                if len(cc) == 2 and cc.isalpha() and cc not in BLOCKED_CC:
+                                    allowed.add(cc)
+        except Exception:
+            pass
+    return allowed
 
 HIGH_ABUSE_DC_RE = re.compile(
     r"(hetzner|ovh|digitalocean|contabo|m247|vultr|choopa|linode|akamai connected|"
@@ -1023,9 +1045,12 @@ def main():
             entry["ip"] = eip
         by_cc.setdefault(res["cc"], []).append(entry)
 
+    allowed_secret_ccs = load_secret_allowed_ccs()
     final_countries = {}
     for cc, items in sorted(by_cc.items()):
-        cap = 10 if cc in ICHANCY_CC else (8 if cc in PRIORITY_CC else 6)
+        if cc not in allowed_secret_ccs:
+            continue
+        cap = 12 if cc in ICHANCY_CC else 8
         final_countries[cc] = items[:cap]
 
     total_clean = sum(len(v) for v in final_countries.values())
