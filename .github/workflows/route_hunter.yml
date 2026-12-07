@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: route-pool-global-clean
+  group: mw-vpn-hunters-serial
   cancel-in-progress: false
 
 permissions:
