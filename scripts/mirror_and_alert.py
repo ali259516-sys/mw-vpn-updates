@@ -111,7 +111,7 @@ def main():
     if EVENT_BRANCH == "admin-vault":
         gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
         print(f"  * GitLab Vault Mirror : {gl_res}")
-        if not gl_res.startswith("UNCHANGED"):
+        if not gl_res.startswith("UNCHANGED") and (not gl_res.startswith("SKIPPED") or os.environ.get("GITHUB_EVENT_NAME", "") == "workflow_dispatch"):
             sz = os.path.getsize("admin_vault.enc") if os.path.isfile("admin_vault.enc") else 0
             msg = f"🔐 MW Admin Vault Sync ({GH_REPO})\n• الوقت: {now_utc}\n• حجم الخزنة المشفّرة: {sz} B\n• مرآة GitLab: {gl_res}"
             print(f"  * Telegram Alert      : {send_telegram(msg)}")
@@ -145,12 +145,12 @@ def main():
                 grants_cnt = len(ext_obj["grants"])
 
     fcm_flag = "✅ فوري" if fcm_gz <= 3650 else "⚠️ فوق 3650B"
+    gl_line = "" if gl_summary == "SKIPPED" else f"\n• مرآة GitLab: {gl_summary}"
     msg = (
         f"🛡️ MW Policy Updated ({GH_REPO})\n"
         f"• seq: {seq} | {ver}\n"
         f"• Kill Switch: {'🚨 مفعّل' if kill_sw else 'طبيعي ✓'} | الاشتراكات: {grants_cnt}\n"
-        f"• حجم FCM: {fcm_gz}/3650 B ({fcm_flag})\n"
-        f"• مرآة GitLab: {gl_summary}"
+        f"• حجم FCM: {fcm_gz}/3650 B ({fcm_flag}){gl_line}"
     )
     print(f"  * Telegram Alert      : {send_telegram(msg)}")
     if failed_ch:
