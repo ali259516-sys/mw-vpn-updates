@@ -2530,42 +2530,45 @@ def load_json_safe(path: str, default):
         return default
 
 
+def _load_admin_network_obj() -> dict:
+    for fname, key in (("network.json", "net_b64"), ("update.json", "ext_b64")):
+        if not os.path.isfile(fname):
+            continue
+        try:
+            man = load_json_safe(fname, {})
+            b64s = str(man.get(key, "")).strip()
+            if not b64s:
+                continue
+            dec = b64_decode_flex(b64s)
+            if not dec:
+                continue
+            obj = json.loads(dec)
+            if isinstance(obj, dict) and (obj.get("routing") or obj.get("feeds")):
+                return obj
+        except Exception:
+            continue
+    return {}
+
+
 def load_admin_feeds_from_update_json() -> list:
     out = []
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_obj()
         feeds = ext.get("feeds", [])
         if isinstance(feeds, list):
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
-                if us.startswith("https://") and "vip_clean.txt" not in us:
+                if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
                     out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
 
+
 def load_admin_routed_countries_from_update_json() -> set:
     out = set()
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_obj()
         rt = ext.get("routing", {})
         if isinstance(rt, dict):
             for key in ("domain_routes", "app_routes"):
@@ -2575,6 +2578,10 @@ def load_admin_routed_countries_from_update_json() -> set:
                         cc = str(raw_rule or "").strip().upper().lstrip("!").strip()
                         if len(cc) == 2 and cc.isalpha() and cc != "AI" and cc not in BLOCKED_COUNTRIES:
                             out.add(cc)
+            for pcc in (rt.get("ui_pinned_cc") or []):
+                cc = str(pcc or "").strip().upper()
+                if len(cc) == 2 and cc.isalpha() and cc not in BLOCKED_COUNTRIES:
+                    out.add(cc)
     except Exception:
         pass
     return out
