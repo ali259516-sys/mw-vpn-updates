@@ -2095,73 +2095,119 @@ public final class RealExitVerifier {
         }
     }
 
+    private static boolean isAllowedAiGl(String cc) {
+        if (cc == null || cc.length() != 2) return false;
+        return "US".equals(cc) || "CA".equals(cc) || "SG".equals(cc)
+                || "JP".equals(cc) || "AU".equals(cc) || "AE".equals(cc) || "SA".equals(cc);
+    }
+
     private static boolean queryGeminiAppCleanViaProxy(String[] f) {
-        Socket proxy = null;
-        SSLSocket ssl = null;
-        try {
-            String ip = resolvePublicIpv4(f[2]);
-            if (ip == null) return false;
-            int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
-            String host = "gemini.google.com";
-            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
-            if (proxy == null) return false;
-            ssl = wrapStrictTls(proxy, host, 443, 3800);
-            OutputStream out = ssl.getOutputStream();
-            out.write(("GET /app HTTP/1.1\r\n"
-                    + "Host: " + host + "\r\n"
-                    + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
-                    + "Accept-Language: en-US,en;q=0.9\r\n"
-                    + "Accept-Encoding: identity\r\n"
-                    + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            out.flush();
-            ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
-            byte[] buf = new byte[1024];
-            InputStream in = ssl.getInputStream();
-            long rdDeadline = System.currentTimeMillis() + 3600L;
+        String ip = resolvePublicIpv4(f[2]);
+        if (ip == null) return false;
+        boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+        String curHost = "gemini.google.com";
+        String curPath = "/app";
+
+        for (int hop = 0; hop < 3; hop++) {
+            Socket proxy = null;
+            SSLSocket ssl = null;
             try {
-                while (baos.size() < 8192 && System.currentTimeMillis() < rdDeadline) {
-                    int r = in.read(buf);
-                    if (r <= 0) break;
-                    baos.write(buf, 0, r);
-                    if (baos.size() >= 4096) {
-                        String cur = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                        if (cur.contains("\r\n\r\n") && !cur.startsWith("HTTP/1.1 200")) break;
+                int[] dummyRtt = {0};
+                proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], curHost, 443, dummyRtt, isNear);
+                if (proxy == null) return false;
+                ssl = wrapStrictTls(proxy, curHost, 443, 4000);
+                OutputStream out = ssl.getOutputStream();
+                out.write(("GET " + curPath + " HTTP/1.1\r\n"
+                        + "Host: " + curHost + "\r\n"
+                        + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
+                        + "Accept-Language: en-US,en;q=0.9\r\n"
+                        + "Accept-Encoding: identity\r\n"
+                        + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                ByteArrayOutputStream baos = new ByteArrayOutputStream(8192);
+                byte[] buf = new byte[4096];
+                InputStream in = ssl.getInputStream();
+                long rdDeadline = System.currentTimeMillis() + 3800L;
+                try {
+                    while (baos.size() < 40960 && System.currentTimeMillis() < rdDeadline) {
+                        int r = in.read(buf);
+                        if (r <= 0) break;
+                        baos.write(buf, 0, r);
+                        if (baos.size() >= 4096) {
+                            String headChk = new String(baos.toByteArray(), 0, Math.min(baos.size(), 2048), StandardCharsets.US_ASCII);
+                            if (headChk.contains("\r\n\r\n") && !headChk.startsWith("HTTP/1.1 200") && !headChk.startsWith("HTTP/1.0 200")) {
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                if (baos.size() == 0) return false;
+                String sample = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                String lower = sample.toLowerCase(Locale.ROOT);
+                String first = lower.split("\r?\n", 2)[0];
+                String loc = "";
+                for (String ln : sample.split("\r?\n")) {
+                    if (ln.isEmpty()) break;
+                    if (ln.toLowerCase(Locale.ROOT).startsWith("location:")) {
+                        loc = ln.substring(9).trim();
+                        break;
                     }
                 }
-            } catch (Throwable ignored) {}
-            if (baos.size() == 0) return false;
-            String sample = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-            String lower = sample.toLowerCase(Locale.ROOT);
-            String first = lower.split("\r?\n", 2)[0];
-            String loc = "";
-            for (String ln : sample.split("\r?\n")) {
-                if (ln.isEmpty()) break;
-                if (ln.toLowerCase(Locale.ROOT).startsWith("location:")) {
-                    loc = ln.substring(9).trim().toLowerCase(Locale.ROOT);
-                    break;
+                String locLow = loc.toLowerCase(Locale.ROOT);
+                if (locLow.contains("consent.")) {
+                    Matcher cGlM = CONSENT_GL_PAT.matcher(loc);
+                    if (cGlM.find() && !isAllowedAiGl(cGlM.group(1).toUpperCase(Locale.ROOT))) {
+                        return false;
+                    }
                 }
-            }
-            Matcher cGlM = CONSENT_GL_PAT.matcher(sample);
-            if (cGlM.find()) {
-                String cGl = cGlM.group(1).toUpperCase(Locale.ROOT);
-                if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
-            }
-            if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429")
-                    || loc.contains("/faq") || loc.contains("unsupported") || loc.contains("sorry")
-                    || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
-                    || lower.contains("location is not supported")) {
+                if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429") || first.contains(" 503")
+                        || locLow.contains("/faq") || locLow.contains("support.google.com")
+                        || locLow.contains("consent.google.com") || locLow.contains("unsupported")
+                        || locLow.contains("sorry") || locLow.contains("not_available")
+                        || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
+                        || lower.contains("country_not_supported")
+                        || lower.contains("location is not supported") || lower.contains("isn't currently supported")
+                        || lower.contains("isn&#39;t currently supported") || lower.contains("isn&#x27;t currently supported")
+                        || lower.contains("not currently supported in your country")
+                        || lower.contains("not supported in your country")
+                        || lower.contains("not available in your country")
+                        || lower.contains("unavailable in your country")
+                        || lower.contains("not available in your region")) {
+                    return false;
+                }
+                if (first.contains(" 200")) {
+                    return baos.size() >= 1024 && (lower.contains("gemini") || lower.contains("wiz_global_data") || lower.contains("bard"));
+                }
+                if (first.contains(" 301") || first.contains(" 302") || first.contains(" 303") || first.contains(" 307") || first.contains(" 308")) {
+                    if (locLow.contains("accounts.google.com")) {
+                        return true;
+                    }
+                    if (loc.startsWith("/")) {
+                        curPath = loc;
+                        continue;
+                    }
+                    if (locLow.equals("https://gemini.google.com")) {
+                        curHost = "gemini.google.com";
+                        curPath = "/";
+                        continue;
+                    }
+                    if (locLow.startsWith("https://gemini.google.com/")) {
+                        curHost = "gemini.google.com";
+                        curPath = loc.substring("https://gemini.google.com".length());
+                        if (curPath.isEmpty()) curPath = "/";
+                        continue;
+                    }
+                    return false;
+                }
                 return false;
+            } catch (Throwable ignored) {
+                return false;
+            } finally {
+                try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
+                try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
             }
-            return first.contains(" 200")
-                    || ((first.contains(" 301") || first.contains(" 302") || first.contains(" 307"))
-                        && (loc.contains("gemini.google.com") || loc.contains("accounts.google.com") || loc.startsWith("/")));
-        } catch (Throwable ignored) {
-            return false;
-        } finally {
-            try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
-            try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
         }
+        return false;
     }
 
     private static boolean queryYoutubeGeoCleanViaProxy(String[] f) {
@@ -2175,45 +2221,57 @@ public final class RealExitVerifier {
             String host = "m.youtube.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
-            ssl = wrapStrictTls(proxy, host, 443, 3500);
+            ssl = wrapStrictTls(proxy, host, 443, 4200);
             OutputStream out = ssl.getOutputStream();
-            out.write(("GET / HTTP/1.1\r\n"
+            out.write(("GET /?hl=en&persist_hl=1 HTTP/1.1\r\n"
                     + "Host: " + host + "\r\n"
                     + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
                     + "Accept-Language: en-US,en;q=0.9\r\n"
                     + "Accept-Encoding: identity\r\n"
+                    + "Cookie: CONSENT=YES+cb\r\n"
                     + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
-            byte[] ytArr = new byte[98304];
+            byte[] ytArr = new byte[196608];
             int ytLen = 0;
+            boolean headerChecked = false;
             InputStream in = ssl.getInputStream();
-            long rdDeadline = System.currentTimeMillis() + 3000L;
-            boolean checkedGl = false;
+            long rdDeadline = System.currentTimeMillis() + 4200L;
             try {
                 while (ytLen < ytArr.length && System.currentTimeMillis() < rdDeadline) {
-                    int r = in.read(ytArr, ytLen, Math.min(4096, ytArr.length - ytLen));
+                    int r = in.read(ytArr, ytLen, Math.min(8192, ytArr.length - ytLen));
                     if (r <= 0) break;
-                    int scanFrom = Math.max(0, ytLen - 64);
+                    int scanFrom = Math.max(0, ytLen - 96);
                     ytLen += r;
-                    String win = new String(ytArr, scanFrom, ytLen - scanFrom, StandardCharsets.UTF_8);
-                    if (!checkedGl) {
-                        Matcher glM = CONSENT_GL_PAT.matcher(win);
-                        if (glM.find()) {
-                            checkedGl = true;
-                            String cGl = glM.group(1).toUpperCase(Locale.ROOT);
-                            if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
+                    if (!headerChecked) {
+                        String hdrScan = new String(ytArr, 0, Math.min(ytLen, 4096), StandardCharsets.US_ASCII);
+                        int hEnd = hdrScan.indexOf("\r\n\r\n");
+                        if (hEnd > 0) {
+                            headerChecked = true;
+                            String hdrBlock = hdrScan.substring(0, hEnd);
+                            for (String hln : hdrBlock.split("\r?\n")) {
+                                String hl = hln.toLowerCase(Locale.ROOT);
+                                if (hl.startsWith("location:") && hl.contains("consent.")) {
+                                    Matcher glM = CONSENT_GL_PAT.matcher(hln);
+                                    if (glM.find()) {
+                                        return isAllowedAiGl(glM.group(1).toUpperCase(Locale.ROOT));
+                                    }
+                                    return false;
+                                }
+                            }
                         }
                     }
+                    String win = new String(ytArr, scanFrom, ytLen - scanFrom, StandardCharsets.UTF_8);
                     Matcher ytM = YT_GL_PAT.matcher(win);
                     if (ytM.find()) {
                         String ytCc = ytM.group(1).toUpperCase(Locale.ROOT);
-                        return !BLOCKED_CC.contains(ytCc) && !EU_CC.contains(ytCc);
+                        return isAllowedAiGl(ytCc);
                     }
                 }
             } catch (Throwable ignored) {}
-            return true;
+            // STRICT FAIL-CLOSED: if Google's true GL country cannot be positively confirmed, reject |AI
+            return false;
         } catch (Throwable ignored) {
-            return true;
+            return false;
         } finally {
             try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
             try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
@@ -2410,8 +2468,8 @@ public final class RealExitVerifier {
                                     && (kbps < 0 || kbps >= 50)
                                     && System.nanoTime() < deepDeadlineNs) {
                                 boolean quotaOk = isUs
-                                        ? (aiUsProbes.incrementAndGet() <= 100)
-                                        : (aiOtherProbes.incrementAndGet() <= 160);
+                                        ? (aiUsProbes.incrementAndGet() <= 140)
+                                        : (aiOtherProbes.incrementAndGet() <= 220);
                                 if (quotaOk && queryGeminiApiCleanViaProxy(f) && queryYoutubeGeoCleanViaProxy(f) && queryGeminiAppCleanViaProxy(f)) {
                                     aiOk = 1;
                                 }
@@ -4006,13 +4064,26 @@ def main() -> int:
     )
     _unique_exit_ips = []
     _seen_lookup_ips = set()
-    for _n in verified:
-        _eip = (_n.get("exit_ip") or "").strip()
+    for _n in sorted(verified, key=lambda x: 0 if x.get("ai_ok") else 1):
+        _eip = (_n.get("exit_ip") or "").strip().lower()
+        if not _eip:
+            _h_cand = (_n.get("host") or "").strip().lower()
+            if IPV4_RE.match(_h_cand):
+                _eip = _h_cand
         if _eip and _eip not in _seen_lookup_ips and ("." in _eip or ":" in _eip):
             _seen_lookup_ips.add(_eip)
             _unique_exit_ips.append(_eip)
 
+    _AI_TOXIC_ASN_RE = re.compile(
+        r"(alibaba|aliyun|tencent|huawei|claw|ucloud|baidu|bytedance|volcengine|chinanet|"
+        r"china telecom|china unicom|china mobile|cmi|cmhk|zenlayer|hong kong|pccw|hkbn|"
+        r"stark industries|aeza|vdsina|selectel|melbicom)",
+        re.I,
+    )
+    _AI_ALLOWED_CCS = {"US", "CA", "SG", "JP", "AU", "AE", "SA"}
     _ip_rep_map = {}
+    _ai_toxic_ips = set()
+    _ai_split_geo_ips = set()
     if _unique_exit_ips:
         import json as _json, urllib.request as _ureq
         for _off in range(0, min(len(_unique_exit_ips), 900), 100):
@@ -4020,7 +4091,7 @@ def main() -> int:
             try:
                 _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
                 _req = _ureq.Request(
-                    "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
+                    "http://ip-api.com/batch?fields=status,query,countryCode,as,isp,org,hosting,proxy",
                     data=_payload,
                     headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
                     method="POST",
@@ -4030,8 +4101,13 @@ def main() -> int:
                 if isinstance(_rows, list):
                     for _row in _rows:
                         if isinstance(_row, dict) and _row.get("status") == "success":
-                            _q = _row.get("query", "")
+                            _q = (_row.get("query") or "").strip().lower()
                             _meta_str = f"{_row.get('as', '')} {_row.get('isp', '')} {_row.get('org', '')}"
+                            _ip_cc = (_row.get("countryCode") or "").strip().upper()
+                            if _AI_TOXIC_ASN_RE.search(_meta_str):
+                                _ai_toxic_ips.add(_q)
+                            if _ip_cc and _ip_cc not in _AI_ALLOWED_CCS:
+                                _ai_split_geo_ips.add(_q)
                             if _row.get("proxy") or _HIGH_ABUSE_DC_RE.search(_meta_str):
                                 _ip_rep_map[_q] = 2  # High-Abuse Datacenter / Proxy
                             elif not _row.get("hosting"):
@@ -4042,10 +4118,20 @@ def main() -> int:
                 break
 
     _cnt_isp = _cnt_cloud = _cnt_dc = 0
+    _ai_asn_stripped = 0
     for _n in verified:
-        _eip = (_n.get("exit_ip") or "").strip()
-        _tier = _ip_rep_map.get(_eip, 1)
+        _eip = (_n.get("exit_ip") or "").strip().lower()
+        _hk_l = (_n.get("host") or "").strip().lower()
+        _lookup_k = _eip if _eip else (_hk_l if IPV4_RE.match(_hk_l) else "")
+        _tier = _ip_rep_map.get(_lookup_k, 1)
         _n["cf_rep_tier"] = _tier
+        if _n.get("ai_ok") and _lookup_k and (
+            _lookup_k in _ai_toxic_ips
+            or _lookup_k in _ai_split_geo_ips
+        ):
+            _n["ai_ok"] = False
+            _n["uri"] = rewrite_clean_uri_tag(_n["uri"], _n.get("real_cc", "UN"), int(_n.get("rtt", 100) or 100), False, bool(_n.get("cf_ok")))
+            _ai_asn_stripped += 1
         if _tier == 0:
             _cnt_isp += 1
         elif _tier == 2:
@@ -4108,7 +4194,7 @@ def main() -> int:
 
     print(
         f"[INFO] Anti-Turnstile v6.7: ISP-Clean={_cnt_isp} | Niche-Cloud={_cnt_cloud} "
-        f"| HighAbuse-DC={_cnt_dc} | ExitIP-DupDropped={_exit_ip_dups} (LookedUp={len(_ip_rep_map)}/{len(_unique_exit_ips)})"
+        f"| HighAbuse-DC={_cnt_dc} | AI-Stripped={_ai_asn_stripped} | ExitIP-DupDropped={_exit_ip_dups} (LookedUp={len(_ip_rep_map)}/{len(_unique_exit_ips)})"
     )
     near_verified = [n for n in all_sorted if n.get("real_cc") in NEAR_LOW_PING_COUNTRIES]
     eu_verified = [n for n in all_sorted if n.get("real_cc") in EU_LOW_PING_COUNTRIES]
