@@ -369,8 +369,8 @@ RARE_COUNTRIES = {
 }
 
 MAX_PREV_CANDIDATES = 1000
-MAX_STAGE1_RAW = 18000
-MAX_STAGE2_ALIVE = 4200
+MAX_STAGE1_RAW = 24000
+MAX_STAGE2_ALIVE = 6500
 MAX_FINAL_NODES = 720
 MAX_RAW_BYTES = 245_000
 MIN_ACCEPTABLE_KBPS = 50
@@ -386,14 +386,17 @@ MAX_PER_HOST_NEAR = 5
 MAX_PER_HOST_GLOBAL = 3
 
 MAX_AUTO_DISCOVERED_SOURCES = 280
-MAX_COUNTRY_HUB_FEEDS = 560
+MAX_COUNTRY_HUB_FEEDS = 820
 DISCOVERY_INTERVAL_SEC = 3 * 3600
 COUNTRY_HUB_DISCOVERY_INTERVAL_SEC = 6 * 3600
 PREV_GHOST_POOL_FILE = "prev_route_pool.json"
 
 # Active 2026 Per-Country Super-Hubs (auto-crawled via GitHub Trees API for 80-130+ live countries)
 COUNTRY_HUB_REPOS = [
+    ("miladtahanian/V2RayScrapeByCountry", "main", ("output_configs/",)),
     ("0xRadikal/Free-v2ray-Configs", "main", ("countries/",)),
+    ("barry-far/V2ray-Config", "main", ("splitted-by-country/",)),
+    ("MatinGhanbari/v2ray-configs", "main", ("countries/",)),
     ("Danialsamadi/v2go", "main", ("splitted-by-country/",)),
     ("Au1rxx/free-vpn-subscriptions", "main", ("output/country/",)),
     ("SoliSpirit/v2ray-configs", "main", ("countries/",)),
@@ -462,7 +465,7 @@ GHOST_CDN_NETS = [
     ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
     ipaddress.ip_network("199.232.0.0/16"),
 ]
-SOURCE_QUARANTINE_SEC = 6 * 3600
+SOURCE_QUARANTINE_SEC = 2 * 3600
 
 # Self-contained Zero-Dependency Java 8+ Real Tunnel Exit-IP + 64KB Speed + CF WAF + 2-Gate Fair AI Verifier
 JAVA_VERIFIER_SRC = r"""
@@ -2309,8 +2312,8 @@ public final class RealExitVerifier {
         if (rows.isEmpty()) return;
 
         // ===== STAGE 1: Ultra-Fast 280-Thread TCP Pre-Filter (Eliminates 80%+ dead nodes in <=65s) =====
-        final long s1DeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(85);
-        int s1Workers = Math.min(320, Math.max(16, rows.size()));
+        final long s1DeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
+        int s1Workers = Math.min(400, Math.max(16, rows.size()));
         ExecutorService s1Pool = Executors.newFixedThreadPool(s1Workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2329,7 +2332,7 @@ public final class RealExitVerifier {
                         int port;
                         try { port = Integer.parseInt(f[3]); } catch (Throwable t) { return; }
                         boolean isPrio = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
-                        int tcpMs = tcpFastPrefilter(f[2], port, isPrio ? 1850 : 1250);
+                        int tcpMs = tcpFastPrefilter(f[2], port, isPrio ? 2200 : 1650);
                         if (tcpMs > 0) {
                             String hcc = (f.length >= 11 && f[10] != null && !f[10].isEmpty()) ? f[10] : "ZZ";
                             aliveByCc.computeIfAbsent(hcc, k -> new ConcurrentLinkedQueue<String[]>()).add(f);
@@ -2341,7 +2344,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        s1Latch.await(90, TimeUnit.SECONDS);
+        s1Latch.await(95, TimeUnit.SECONDS);
         s1Pool.shutdownNow();
 
         // Stratified Round-Robin Selection for Stage 2 (guarantees EVERY country gets verified!)
@@ -2367,7 +2370,7 @@ public final class RealExitVerifier {
         int maxListLen = 0;
         for (String ck : ccKeys) {
             List<String[]> lst = new ArrayList<>(aliveByCc.get(ck));
-            int cap = arabSet.contains(ck) ? 140 : ("ZZ".equals(ck) ? 1200 : (megaSet.contains(ck) ? 120 : 65));
+            int cap = arabSet.contains(ck) ? 180 : ("ZZ".equals(ck) ? 1800 : (megaSet.contains(ck) ? 140 : 110));
             if (lst.size() > cap) lst = lst.subList(0, cap);
             ccLists.put(ck, lst);
             if (lst.size() > maxListLen) maxListLen = lst.size();
@@ -2389,7 +2392,7 @@ public final class RealExitVerifier {
         if (stage2Rows.isEmpty()) return;
 
         // ===== STAGE 2: Deep Real-Exit GeoIP (4 Fallbacks + Fast TLS-Fail Cut) + 64KB Speed + CF WAF + AI =====
-        int workers = Math.min(140, Math.max(12, stage2Rows.size()));
+        int workers = Math.min(160, Math.max(16, stage2Rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2423,17 +2426,20 @@ public final class RealExitVerifier {
                         String[] exitIpOut = {""};
                         int tlsFails = 0;
 
+                        // Probe #1: Cloudflare Trace (fast CC + exitIP for direct VPS)
                         String cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", 1, rtt, exitIpOut);
                         if ("DEAD".equals(cc)) return;
                         if ("TLS_FAIL".equals(cc)) { tlsFails++; cc = null; }
 
+                        // Probe #2: Non-Cloudflare ipinfo.io/json (rescues CF-fronted WS/TLS proxies in EG/MENA/World!)
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", 0, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "ipinfo.io", "/json", 2, rtt, exitIpOut);
                             if ("DEAD".equals(cc)) return;
                             if ("TLS_FAIL".equals(cc)) { tlsFails++; cc = null; }
                         }
                         if (tlsFails >= 2) return;
 
+                        // Probe #3: api.country.is (JSON CC + exitIP fallback)
                         if (cc == null && System.nanoTime() < deadlineNs) {
                             cc = queryGeoViaProxy(f, "api.country.is", "/", 2, rtt, exitIpOut);
                             if ("DEAD".equals(cc)) return;
@@ -2441,8 +2447,9 @@ public final class RealExitVerifier {
                         }
                         if (tlsFails >= 2) return;
 
+                        // Probe #4: get.geojs.io fallback
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", 0, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", 0, rtt, exitIpOut);
                             if ("DEAD".equals(cc) || "TLS_FAIL".equals(cc)) return;
                         }
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
@@ -2451,8 +2458,8 @@ public final class RealExitVerifier {
                             boolean isNearRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 1800 || bwProbes.incrementAndGet() <= 3600)
-                                    : (bwProbes.incrementAndGet() <= 3600);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 2800 || bwProbes.incrementAndGet() <= 5400)
+                                    : (bwProbes.incrementAndGet() <= 5400);
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
@@ -2588,6 +2595,7 @@ def infer_cc_from_path(path_or_name: str) -> str:
                 return cc
     stem = re.sub(r"\.(?:txt|sub|list|conf)$", "", base, flags=re.I)
     stem_clean = re.sub(r"^(?:v2ray-base64-|v2ray-|sub-|country-|configs?-)", "", stem, flags=re.I)
+    stem_clean = re.sub(r"(?:[_-](?:configs?|sub|all|v2ray|nodes?|proxies))+$", "", stem_clean, flags=re.I)
     norm_full = re.sub(r"[\s\-]+", "_", stem_clean.strip().lower()).strip("_")
     if norm_full in COUNTRY_NAME_TO_ISO2:
         cc = COUNTRY_NAME_TO_ISO2[norm_full]
@@ -3394,7 +3402,7 @@ def discover_country_hub_feeds(sources_state: dict, now_ts: int) -> int:
             return
         if raw_url in hub_map or cc not in VALID_ISO2_SET:
             return
-        cc_cap = 12 if cc in ARAB_COUNTRIES else (3 if cc in MEGA_COUNTRIES else 6)
+        cc_cap = 15 if cc in ARAB_COUNTRIES else (4 if cc in MEGA_COUNTRIES else 9)
         if per_cc_cnt.get(cc, 0) >= cc_cap:
             return
         bucket = "NEAR" if cc in NEAR_LOW_PING_COUNTRIES else ("EU" if cc in MEGA_COUNTRIES else "RARE")
@@ -3490,6 +3498,49 @@ def _alt_github_url(url: str) -> str:
     return ""
 
 
+_FAST_ARAB_NAME_RE = re.compile(
+    r"(?:egypt|cairo|saudi|riyadh|dubai|emirates|qatar|doha|kuwait|bahrain|oman|muscat|jordan|amman|lebanon|beirut|morocco|tunisia|algeria|palestine)",
+    re.I,
+)
+_FAST_ARAB_ISO_RE = re.compile(
+    r"(?<![A-Za-z0-9])(AE|SA|QA|KW|BH|OM|JO|EG|LB|MA|TN|DZ|PS)(?![A-Za-z0-9])"
+)
+_FAST_RARE_NAME_RE = re.compile(
+    r"(?:turkey|istanbul|cyprus|greece|bulgaria|romania|georgia|armenia|azerbaijan|"
+    r"brazil|mexico|chile|argentina|colombia|peru|panama|ecuador|uruguay|costa|"
+    r"australia|sydney|zealand|taiwan|malaysia|thailand|vietnam|philippines|indonesia|india|korea|kazakhstan|uzbekistan|pakistan|bangladesh|"
+    r"africa|nigeria|kenya|ghana|mauritius|finland|norway|ireland|czech|poland|austria|switzerland|spain|portugal|hungary|ukraine|moldova|serbia|croatia|slovakia|slovenia|estonia|latvia|lithuania|denmark|belgium|iceland|luxembourg|sweden|italy)",
+    re.I,
+)
+
+
+def _scan_tag_tier(ln: str):
+    """Returns (tier, key): tier 0=Arab, 1=Rare non-mega, 2=Mega/Other."""
+    h_idx = ln.rfind("#")
+    if h_idx < 0 or h_idx + 1 >= len(ln):
+        return 2, ""
+    tag = urllib.parse.unquote(ln[h_idx + 1:])
+    for i in range(len(tag) - 1):
+        c1, c2 = ord(tag[i]), ord(tag[i + 1])
+        if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
+            cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
+            if cc in ARAB_COUNTRIES:
+                return 0, cc
+            if cc in VALID_ISO2_SET and cc not in MEGA_COUNTRIES:
+                return 1, cc
+            return 2, cc
+    m_ai = _FAST_ARAB_ISO_RE.search(tag)
+    if m_ai:
+        return 0, m_ai.group(1)
+    m_an = _FAST_ARAB_NAME_RE.search(tag)
+    if m_an:
+        return 0, m_an.group(0).lower()
+    m_r = _FAST_RARE_NAME_RE.search(tag)
+    if m_r:
+        return 1, m_r.group(0).lower()
+    return 2, ""
+
+
 def fetch_feed(feed_tuple):
     if len(feed_tuple) >= 5:
         bucket, name, url, limit, feed_cc = feed_tuple[:5]
@@ -3510,27 +3561,101 @@ def fetch_feed(feed_tuple):
             req = urllib.request.Request(
                 u_try,
                 headers={
-                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/8.0",
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/8.2",
                     "Accept-Encoding": "identity",
                 },
             )
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with urllib.request.urlopen(req, timeout=9) as resp:
                 raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
             if "://" not in raw:
                 raw = b64_decode_flex(raw)
             if not raw or "://" not in raw:
                 continue
-            for ln in raw.splitlines():
-                if len(out) >= limit:
-                    break
-                parsed = parse_compatible_node(ln)
-                if parsed:
-                    hcc = extract_hint_cc(ln, feed_cc, name)
-                    parsed["src"] = name
-                    parsed["is_prev"] = False
-                    parsed["hint_cc"] = hcc
-                    parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
-                    out.append(parsed)
+
+            all_lines = [ln for ln in raw.splitlines() if "://" in ln]
+            if not all_lines:
+                continue
+
+            # For big aggregator files (> 2*limit lines), scan ENTIRE file in RAM:
+            # 1) Balanced Arab-tagged lines first (<=25 per Arab CC so AE never starves EG/SA/JO/MA),
+            # 2) Balanced non-mega Rare countries (<=18 per CC), 3) Evenly sampled rest
+            if (not feed_cc) and len(all_lines) > limit * 2:
+                scan_lines = all_lines[:25000]
+                arab_lines = []
+                rare_lines = []
+                other_lines = []
+                for ln in scan_lines:
+                    tier, tkey = _scan_tag_tier(ln)
+                    if tier == 0:
+                        arab_lines.append((ln, tkey))
+                    elif tier == 1:
+                        rare_lines.append((ln, tkey))
+                    else:
+                        other_lines.append(ln)
+
+                arab_added = 0
+                arab_key_cnt = {}
+                for ln, tkey in arab_lines:
+                    if arab_added >= 150:
+                        break
+                    if arab_key_cnt.get(tkey, 0) >= 25:
+                        continue
+                    parsed = parse_compatible_node(ln)
+                    if parsed:
+                        hcc = extract_hint_cc(ln, feed_cc, name)
+                        parsed["src"] = name
+                        parsed["is_prev"] = False
+                        parsed["hint_cc"] = hcc
+                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
+                        out.append(parsed)
+                        arab_added += 1
+                        arab_key_cnt[tkey] = arab_key_cnt.get(tkey, 0) + 1
+
+                rare_cap = max(limit, 360)
+                per_key_cnt = {}
+                for ln, tkey in rare_lines:
+                    if len(out) >= rare_cap:
+                        break
+                    if per_key_cnt.get(tkey, 0) >= 18:
+                        continue
+                    parsed = parse_compatible_node(ln)
+                    if parsed:
+                        hcc = extract_hint_cc(ln, feed_cc, name)
+                        parsed["src"] = name
+                        parsed["is_prev"] = False
+                        parsed["hint_cc"] = hcc
+                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
+                        out.append(parsed)
+                        per_key_cnt[tkey] = per_key_cnt.get(tkey, 0) + 1
+
+                rem_budget = max(40, limit - min(len(out), limit // 2))
+                if other_lines and rem_budget > 0:
+                    step = max(1, len(other_lines) // (rem_budget * 2))
+                    added_other = 0
+                    for ln in other_lines[::step]:
+                        if added_other >= rem_budget:
+                            break
+                        parsed = parse_compatible_node(ln)
+                        if parsed:
+                            hcc = extract_hint_cc(ln, feed_cc, name)
+                            parsed["src"] = name
+                            parsed["is_prev"] = False
+                            parsed["hint_cc"] = hcc
+                            parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
+                            out.append(parsed)
+                            added_other += 1
+            else:
+                for ln in all_lines:
+                    if len(out) >= limit:
+                        break
+                    parsed = parse_compatible_node(ln)
+                    if parsed:
+                        hcc = extract_hint_cc(ln, feed_cc, name)
+                        parsed["src"] = name
+                        parsed["is_prev"] = False
+                        parsed["hint_cc"] = hcc
+                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
+                        out.append(parsed)
             if out:
                 return bucket, name, url, out
         except urllib.error.HTTPError as he:
@@ -3800,6 +3925,14 @@ def main() -> int:
 
     # 1) Autonomous Country-Hub Tree Crawler + Global Meta-Crawler (v8.0)
     country_hub_feeds = sources_state.setdefault("country_hub_feeds", {})
+    if not sources_state.get("v82_anti_decay_reset"):
+        for _m_dict in (country_hub_feeds, seed_health, auto_sources):
+            for _sm in _m_dict.values():
+                if isinstance(_sm, dict):
+                    _sm["quarantine_until"] = 0
+                    _sm["zero_runs"] = 0
+        sources_state["last_country_hub_ts"] = 0
+        sources_state["v82_anti_decay_reset"] = True
     if not sources_state.get("v81_arab_boost_reset"):
         sources_state["last_country_hub_ts"] = 0
         sources_state["v81_arab_boost_reset"] = True
@@ -3904,9 +4037,9 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 3:
+                    if m["zero_runs"] >= 12:
                         del country_hub_feeds[url]
-                    else:
+                    elif m["zero_runs"] >= 4:
                         m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
             elif url in auto_sources:
                 m = auto_sources[url]
@@ -3916,9 +4049,9 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 2:
+                    if m["zero_runs"] >= 5:
                         del auto_sources[url]
-                    else:
+                    elif m["zero_runs"] >= 2:
                         m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
@@ -3945,7 +4078,7 @@ def main() -> int:
     # Balance candidates INSIDE each country across sources, then interleave 1-per-country for Stage 1!
     cc_balanced = {}
     for hcc, src_buckets in cc_source_lists.items():
-        cap = 4200 if hcc == "ZZ" else (420 if hcc in ARAB_COUNTRIES else (240 if hcc in MEGA_COUNTRIES else 180))
+        cap = 6000 if hcc == "ZZ" else (500 if hcc in ARAB_COUNTRIES else (260 if hcc in MEGA_COUNTRIES else 220))
         cc_balanced[hcc] = round_robin_pick(src_buckets, cap)
 
     arab_hint_counts = {c: len(cc_balanced[c]) for c in sorted(cc_balanced) if c in ARAB_COUNTRIES}
@@ -3962,7 +4095,7 @@ def main() -> int:
     hint_cc_count = len([c for c in ordered_hint_ccs if c != "ZZ"])
 
     print(
-        f"[INFO] Cloud Hunter v8.1 Ultra-Global + Arab-Boost verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v8.2 Anti-Decay + 91-CC Hub verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Fresh={len(fresh_cands)}, HintCCs={hint_cc_count}) "
         f"from {len(active_feeds)} active feeds (hubs={len(country_hub_feeds)} +{newly_discovered_hubs}, "
         f"auto={len(auto_sources)} +{newly_discovered_sources}, quarantined={quarantined_count})."
@@ -4481,7 +4614,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.0 Ultra-Global 2-Stage + Country-Hub Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.2 Anti-Decay + 91-CC Hub + Non-CF GeoIP {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -4506,7 +4639,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "8.1",
+        "version": "8.2",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -4534,7 +4667,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.1 Ultra-Global + Arab-Boost)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.2 Anti-Decay + 91-CC Hub)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
