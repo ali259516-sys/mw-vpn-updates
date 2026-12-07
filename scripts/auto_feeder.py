@@ -358,12 +358,22 @@ PREV_FEED_FILE = "prev_vip_clean.txt"
 PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
-MAX_PREV_CANDIDATES = 650
-MAX_NEAR_CANDIDATES = 1600
-MAX_EU_CANDIDATES = 1000
-MAX_GLOBAL_CANDIDATES = 3200
+MEGA_COUNTRIES = {"US", "DE", "FR", "NL", "GB", "JP", "SG", "CA"}
+RARE_COUNTRIES = {
+    "AU", "NZ", "TW", "MY", "TH", "VN", "PH", "ID", "KR", "IN", "KZ", "UZ", "PK", "BD", "LK",
+    "BR", "MX", "CL", "AR", "CO", "PE", "PA", "EC", "UY", "CR", "PY", "BO", "DO", "GT",
+    "ZA", "MA", "TN", "DZ", "NG", "KE", "GH", "MU", "SN", "TZ", "RW", "NA", "BW",
+    "CZ", "FI", "NO", "IE", "PT", "HU", "UA", "MD", "RS", "HR", "SK", "SI", "LT", "LV", "EE",
+    "DK", "BE", "IS", "LU", "CH", "AT", "ES", "PL", "SE", "IT", "AL", "BA", "MK", "ME", "MT",
+}
 
-MAX_FINAL_NODES = 560
+MAX_PREV_CANDIDATES = 800
+MAX_NEAR_CANDIDATES = 1600
+MAX_RARE_CANDIDATES = 2400
+MAX_EU_CANDIDATES = 1400
+MAX_GLOBAL_CANDIDATES = 3600
+
+MAX_FINAL_NODES = 580
 MIN_ACCEPTABLE_KBPS = 50
 NEAR_RESERVED_SLOTS = 140
 AI_BRIDGE_RESERVED_SLOTS = 36
@@ -376,7 +386,7 @@ MAX_PER_SUBNET_GLOBAL = 8
 MAX_PER_HOST_NEAR = 5
 MAX_PER_HOST_GLOBAL = 3
 
-MAX_AUTO_DISCOVERED_SOURCES = 260
+MAX_AUTO_DISCOVERED_SOURCES = 320
 DISCOVERY_INTERVAL_SEC = 3 * 3600
 PREV_GHOST_POOL_FILE = "prev_route_pool.json"
 META_DIRECTORIES_V7 = [
@@ -398,7 +408,7 @@ GHOST_CDN_NETS = [
     ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
     ipaddress.ip_network("199.232.0.0/16"),
 ]
-SOURCE_QUARANTINE_SEC = 24 * 3600
+SOURCE_QUARANTINE_SEC = 6 * 3600
 
 # Self-contained Zero-Dependency Java 8+ Real Tunnel Exit-IP + 64KB Speed + CF WAF + 2-Gate Fair AI Verifier
 JAVA_VERIFIER_SRC = r"""
@@ -1733,7 +1743,7 @@ public final class RealExitVerifier {
         try {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return "DEAD";
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isNear);
             if (proxy == null) return "DEAD";
             ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 5500 : 3400);
@@ -1793,7 +1803,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "speed.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -1863,7 +1873,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "cdn.jsdelivr.net";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -1917,7 +1927,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "www.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -1949,7 +1959,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "generativelanguage.googleapis.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2009,7 +2019,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "gemini.google.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2078,7 +2088,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "m.youtube.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2142,7 +2152,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(84, Math.max(8, rows.size()));
+        int workers = Math.min(128, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2164,8 +2174,8 @@ public final class RealExitVerifier {
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
         final CountDownLatch latch = new CountDownLatch(rows.size());
-        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(255);
-        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(220);
+        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(360);
+        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(330);
 
         for (final String[] f : rows) {
             pool.execute(new Runnable() {
@@ -2186,11 +2196,11 @@ public final class RealExitVerifier {
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
                             int kbps = -1;
                             int cfOk = 0;
-                            boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
+                            boolean isNearRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
-                                    : (bwProbes.incrementAndGet() <= 1400);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 1100 || bwProbes.incrementAndGet() <= 2600)
+                                    : (bwProbes.incrementAndGet() <= 2600);
                             String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
@@ -2224,7 +2234,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        latch.await(265, TimeUnit.SECONDS);
+        latch.await(375, TimeUnit.SECONDS);
         pool.shutdownNow();
     }
 }
@@ -2296,9 +2306,29 @@ def subnet24_key(host: str) -> str:
     return h
 
 
-def classify_hint_bucket(line: str, feed_bucket: str) -> str:
+RARE_TAG_RE = re.compile(
+    r"(?<![A-Z0-9])(AU|NZ|TW|VN|PH|KR|KZ|BR|MX|CL|AR|ZA|NG|KE|"
+    r"CZ|FI|IE|PT|HU|UA|MD|RS|HR|SK|SI|LT|LV|EE|DK|LU|CH|ES|PL|SE|"
+    r"AUSTRALIA|SYDNEY|ZEALAND|TAIWAN|MALAYSIA|THAILAND|VIETNAM|PHILIPPINES|INDONESIA|"
+    r"KOREA|SEOUL|INDIA|MUMBAI|KAZAKHSTAN|BRAZIL|MEXICO|CHILE|ARGENTINA|COLOMBIA|PERU|PANAMA|"
+    r"AFRICA|MOROCCO|NIGERIA|KENYA|CZECH|FINLAND|NORWAY|IRELAND|PORTUGAL|HUNGARY|"
+    r"UKRAINE|MOLDOVA|SERBIA|CROATIA|SLOVAKIA|SLOVENIA|LITHUANIA|LATVIA|ESTONIA|"
+    r"DENMARK|BELGIUM|ICELAND|LUXEMBOURG|SWITZERLAND|AUSTRIA|SPAIN|POLAND|SWEDEN|ITALY)(?![A-Z0-9])"
+)
+
+
+def classify_hint_bucket(line: str, feed_bucket: str, feed_name: str = "") -> str:
     if feed_bucket == "NEAR":
         return "NEAR"
+    if feed_bucket == "RARE":
+        return "RARE"
+    m_fn = re.search(r"-([A-Z]{2})$", (feed_name or "").strip().upper())
+    if m_fn:
+        fcc = m_fn.group(1)
+        if fcc in NEAR_LOW_PING_COUNTRIES:
+            return "NEAR"
+        if fcc in RARE_COUNTRIES:
+            return "RARE"
     h_idx = line.rfind("#")
     if h_idx >= 0 and h_idx + 1 < len(line):
         tag = urllib.parse.unquote(line[h_idx + 1:])
@@ -2308,11 +2338,15 @@ def classify_hint_bucket(line: str, feed_bucket: str) -> str:
                 cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
                 if cc in NEAR_LOW_PING_COUNTRIES:
                     return "NEAR"
+                if cc not in MEGA_COUNTRIES and cc not in BLOCKED_COUNTRIES:
+                    return "RARE"
                 if cc in EU_LOW_PING_COUNTRIES:
                     return "EU"
         up = tag.upper()
         if NEAR_TAG_RE.search(up):
             return "NEAR"
+        if RARE_TAG_RE.search(up):
+            return "RARE"
         if EU_TAG_RE.search(up):
             return "EU"
     return "EU" if feed_bucket == "EU" else "GLOBAL"
@@ -2706,15 +2740,15 @@ def _decrypt_v1_ghost_pool(raw_text: str) -> str:
         return pt.decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
 
 
-def load_ghost_route_exclusions() -> dict:
+def load_ghost_route_exclusions(prefer_remote: bool = False) -> dict:
     """Bidirectional Zero-Overlap Link: loads & decrypts live route-pool/route_pool.enc so main feeds NEVER overlap."""
     import time as _time
-    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
+    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "all_hosts": set(), "pool_count": 0}
     pool_obj = None
     last_err = ""
 
-    # 1) Local fresh encrypted cache (ONLY .enc; never let stale prev_route_pool.json shadow live .enc!)
-    if os.path.isfile("prev_route_pool.enc"):
+    # 1) Local fresh encrypted cache (skipped when prefer_remote=True for pre-publish live verification)
+    if (not prefer_remote) and os.path.isfile("prev_route_pool.enc"):
         try:
             with open("prev_route_pool.enc", "r", encoding="utf-8", errors="ignore") as lf:
                 dec_loc = _decrypt_v1_ghost_pool(lf.read(2_000_000))
@@ -2785,6 +2819,7 @@ def load_ghost_route_exclusions() -> dict:
                 ex["exact"].add(ident)
                 if ident[1]:
                     hosts_to_res.add(ident[1])
+                    ex["all_hosts"].add(ident[1].strip().lower().rstrip("."))
 
     def _res_ip(h):
         try:
@@ -2817,8 +2852,8 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     uri = str(node.get("uri", "")).strip()
     if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
         return True
-    host = str(node.get("host", "")).strip().lower()
-    if host and host in ghost_ex["direct_hosts"]:
+    host = str(node.get("host", "")).strip().lower().rstrip(".")
+    if host and (host in ghost_ex["direct_hosts"] or host in ghost_ex.get("all_hosts", ())):
         return True
     exit_ip = str(node.get("exit_ip", "")).strip()
     if exit_ip and exit_ip in ghost_ex["direct_ips"]:
@@ -2980,35 +3015,56 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     return added
 
 
+def _alt_github_url(url: str) -> str:
+    m = re.match(r"^https://cdn\.jsdelivr\.net/gh/([^/@]+/[^/@]+)@([^/]+)/(.+)$", url)
+    if m:
+        return f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}/{m.group(3)}"
+    m2 = re.match(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/(.+)$", url)
+    if m2:
+        return f"https://cdn.jsdelivr.net/gh/{m2.group(1)}@{m2.group(2)}/{m2.group(3)}"
+    return ""
+
+
 def fetch_feed(feed_tuple):
     bucket, name, url, limit = feed_tuple
-    out = []
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/6.0",
-                "Accept-Encoding": "identity",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=14) as resp:
-            raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
-        if "://" not in raw:
-            raw = b64_decode_flex(raw)
-        if not raw or "://" not in raw:
-            return bucket, name, url, []
-        for ln in raw.splitlines():
-            if len(out) >= limit:
-                break
-            parsed = parse_compatible_node(ln)
-            if parsed:
-                parsed["src"] = name
-                parsed["is_prev"] = False
-                parsed["hint_bucket"] = classify_hint_bucket(ln, bucket)
-                out.append(parsed)
-    except Exception:
-        return bucket, name, url, []
-    return bucket, name, url, out
+    try_urls = [url]
+    alt = _alt_github_url(url)
+    if alt and alt != url:
+        if "raw.githubusercontent.com" in alt:
+            try_urls = [alt, url]
+        else:
+            try_urls.append(alt)
+
+    for u_try in try_urls:
+        out = []
+        try:
+            req = urllib.request.Request(
+                u_try,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/7.7",
+                    "Accept-Encoding": "identity",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=14) as resp:
+                raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
+            if "://" not in raw:
+                raw = b64_decode_flex(raw)
+            if not raw or "://" not in raw:
+                continue
+            for ln in raw.splitlines():
+                if len(out) >= limit:
+                    break
+                parsed = parse_compatible_node(ln)
+                if parsed:
+                    parsed["src"] = name
+                    parsed["is_prev"] = False
+                    parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name)
+                    out.append(parsed)
+            if out:
+                return bucket, name, url, out
+        except Exception:
+            continue
+    return bucket, name, url, []
 
 
 def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
@@ -3039,6 +3095,8 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
             cc_hint = str(ent.get("cc", "")).upper()
             if cc_hint in NEAR_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "NEAR"
+            elif cc_hint and len(cc_hint) == 2 and cc_hint not in MEGA_COUNTRIES and cc_hint not in BLOCKED_COUNTRIES:
+                parsed["hint_bucket"] = "RARE"
             elif cc_hint in EU_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "EU"
             else:
@@ -3099,7 +3157,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env_java,
-                timeout=290,
+                timeout=410,
             )
             out_bytes = proc.stdout or b""
         except subprocess.TimeoutExpired as te:
@@ -3234,6 +3292,17 @@ def main() -> int:
     for _su in list(seed_health.keys()):
         if _su not in _active_seed_urls:
             del seed_health[_su]
+    if not sources_state.get("v77_raw_fallback_reset"):
+        for _sm in seed_health.values():
+            if isinstance(_sm, dict):
+                _sm["quarantine_until"] = 0
+                _sm["zero_runs"] = 0
+        for _au_u in list(auto_sources.keys()):
+            _am = auto_sources[_au_u]
+            if isinstance(_am, dict) and int(_am.get("zero_runs", 0) or 0) >= 2:
+                del auto_sources[_au_u]
+        sources_state["last_discovery_ts"] = 0
+        sources_state["v77_raw_fallback_reset"] = True
     _seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)] if m}
     _repo_cnt = {}
     for _u in list(auto_sources.keys()):
@@ -3292,11 +3361,11 @@ def main() -> int:
 
     # 4) Fetch all active feeds in parallel and update source health
     feed_stats = []
-    near_buckets, eu_buckets, global_buckets = [], [], []
+    near_buckets, rare_buckets, eu_buckets, global_buckets = [], [], [], []
     fp_source_count = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=36) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
-            u_near, u_eu, u_glob = [], [], []
+            u_near, u_rare, u_eu, u_glob = [], [], [], []
             for item in items:
                 fp = node_fingerprint(item)
                 fp_source_count[fp] = fp_source_count.get(fp, 0) + 1
@@ -3305,19 +3374,24 @@ def main() -> int:
                     hb = item["hint_bucket"]
                     if hb == "NEAR":
                         u_near.append(item)
+                    elif hb == "RARE":
+                        u_rare.append(item)
                     elif hb == "EU":
                         u_eu.append(item)
                     else:
                         u_glob.append(item)
             if u_near:
                 near_buckets.append(u_near)
+            if u_rare:
+                rare_buckets.append(u_rare)
             if u_eu:
                 eu_buckets.append(u_eu)
             if u_glob:
                 global_buckets.append(u_glob)
-            feed_stats.append((name, len(items), len(u_near) + len(u_eu) + len(u_glob)))
+            uniq_tot = len(u_near) + len(u_rare) + len(u_eu) + len(u_glob)
+            feed_stats.append((name, len(items), uniq_tot))
 
-            # Track source health & quarantine dead sources automatically
+            # Track source health & rapidly evict dead auto sources
             if url in auto_sources:
                 m = auto_sources[url]
                 if len(items) > 0:
@@ -3326,9 +3400,9 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 6:
+                    if m["zero_runs"] >= 2:
                         del auto_sources[url]
-                    elif m["zero_runs"] >= 3:
+                    else:
                         m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
@@ -3353,13 +3427,14 @@ def main() -> int:
         return picked
 
     near_cands = round_robin_pick(near_buckets, MAX_NEAR_CANDIDATES)
+    rare_cands = round_robin_pick(rare_buckets, MAX_RARE_CANDIDATES)
     eu_cands = round_robin_pick(eu_buckets, MAX_EU_CANDIDATES)
     global_cands = round_robin_pick(global_buckets, MAX_GLOBAL_CANDIDATES)
-    candidates = prev_cands + near_cands + eu_cands + global_cands
+    candidates = prev_cands + near_cands + rare_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
-        f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
+        f"[INFO] Cloud Hunter v7.7 (Zero-Overlap + World-Rare Boost) verifying {len(candidates)} candidates "
+        f"(Prev={len(prev_cands)}, Near={len(near_cands)}, Rare={len(rare_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
     if not candidates:
@@ -3409,11 +3484,12 @@ def main() -> int:
                 [n for n in cc_nodes if 15 <= n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
+            max_fb_rtt = 850 if cc in MEGA_COUNTRIES else 1800
             fallback_list = sorted(
-                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= 850],
+                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= max_fb_rtt],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
-            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > 850)
+            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > max_fb_rtt)
             kept_list = list(fast_list)
             # Protect rare countries: rescue up to 4 nodes from slow_list, then up to 2 responsive nodes if still scarce
             if len(kept_list) < 4 and slow_list:
@@ -3691,6 +3767,11 @@ def main() -> int:
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
 
     prev_line_cnt = sum(1 for _ in open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore")) if os.path.isfile(PREV_FEED_FILE) else 0
+    _fresh_ghost = load_ghost_route_exclusions(prefer_remote=True)
+    if _fresh_ghost.get("pool_count", 0) > 0:
+        for _gk in ("uris", "exact", "direct_hosts", "direct_ips", "all_hosts"):
+            ghost_exclusions.setdefault(_gk, set()).update(_fresh_ghost.get(_gk, ()))
+        ghost_exclusions["pool_count"] = max(int(ghost_exclusions.get("pool_count", 0)), int(_fresh_ghost.get("pool_count", 0)))
     if ghost_exclusions.get('pool_count', 0) > 0:
         _clean_final = []
         for _fn in final_nodes:
@@ -3760,12 +3841,12 @@ def main() -> int:
 
     grace_kept = 0
     for fp, old_e in prev_registry.items():
-        if fp in new_registry or fp in verified_fps or len(new_registry) >= 620:
+        if fp in new_registry or fp in verified_fps or len(new_registry) >= 850:
             continue
         streak = int(old_e.get("streak", 0))
         fails = int(old_e.get("fails", 0)) + 1
-        # Golden servers (streak >= 3) get 1 cycle grace in registry (NOT published to vip_clean.txt while down)
-        if streak >= 3 and fails <= 1:
+        is_rare_cc = str(old_e.get("cc", "")).upper() not in MEGA_COUNTRIES
+        if (streak >= 3 and fails <= 1) or (is_rare_cc and streak >= 2 and fails <= 2):
             e_copy = dict(old_e)
             e_copy["fails"] = fails
             new_registry[fp] = e_copy
