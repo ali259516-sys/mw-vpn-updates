@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mw-vpn-cloud-feeds
+  group: mw-vpn-hunters-serial
   cancel-in-progress: false
 
 jobs:
