@@ -393,10 +393,9 @@ PREV_GHOST_POOL_FILE = "prev_route_pool.json"
 
 # Active 2026 Per-Country Super-Hubs (auto-crawled via GitHub Trees API for 80-130+ live countries)
 COUNTRY_HUB_REPOS = [
-    ("miladtahanian/V2RayScrapeByCountry", "main", ("output_configs/",)),
+    ("miladtahanian/V2RayScrapeByCountry", "main", ("countries/",)),
+    ("itsyebekhe/PSG", "main", ("subscriptions/locations/normal/", "subscriptions/locations/")),
     ("0xRadikal/Free-v2ray-Configs", "main", ("countries/",)),
-    ("barry-far/V2ray-Config", "main", ("splitted-by-country/",)),
-    ("MatinGhanbari/v2ray-configs", "main", ("countries/",)),
     ("Danialsamadi/v2go", "main", ("splitted-by-country/",)),
     ("Au1rxx/free-vpn-subscriptions", "main", ("output/country/",)),
     ("SoliSpirit/v2ray-configs", "main", ("countries/",)),
@@ -3444,7 +3443,10 @@ def discover_country_hub_feeds(sources_state: dict, now_ts: int) -> int:
                 continue
             if any(bk in fl for bk in bad_kw):
                 continue
-            if not fl.endswith((".txt", ".sub")):
+            if "itsyebekhe/psg" in full_name.lower() and "/base64/" in fl:
+                continue
+            fname_only = fl.rsplit("/", 1)[-1]
+            if not (fl.endswith((".txt", ".sub")) or ("." not in fname_only and 2 <= len(fname_only) <= 24)):
                 continue
             fsize = int(item.get("size", 0) or 0)
             if fsize < 45 or fsize > 1_800_000:
@@ -3645,7 +3647,27 @@ def fetch_feed(feed_tuple):
                             out.append(parsed)
                             added_other += 1
             else:
-                for ln in all_lines:
+                if len(all_lines) > limit:
+                    # Tri-Zone Interleaved Sampling: Head (ping-sorted repos) + Tail reversed (append repos) + Middle
+                    third = max(20, limit // 2)
+                    head_part = all_lines[:third * 2]
+                    tail_part = list(reversed(all_lines[-third * 2:]))
+                    mid_slice = all_lines[third:-third] if len(all_lines) > third * 2 else []
+                    mid_step = max(1, len(mid_slice) // max(1, third)) if mid_slice else 1
+                    mid_part = mid_slice[::mid_step] if mid_slice else []
+                    pick_pool = []
+                    seen_ln = set()
+                    max_z = max(len(head_part), len(tail_part), len(mid_part))
+                    for _zi in range(max_z):
+                        for _zarr in (head_part, tail_part, mid_part):
+                            if _zi < len(_zarr):
+                                _cand = _zarr[_zi]
+                                if _cand not in seen_ln:
+                                    seen_ln.add(_cand)
+                                    pick_pool.append(_cand)
+                else:
+                    pick_pool = all_lines
+                for ln in pick_pool:
                     if len(out) >= limit:
                         break
                     parsed = parse_compatible_node(ln)
@@ -3925,6 +3947,11 @@ def main() -> int:
 
     # 1) Autonomous Country-Hub Tree Crawler + Global Meta-Crawler (v8.0)
     country_hub_feeds = sources_state.setdefault("country_hub_feeds", {})
+    if not sources_state.get("v83_tri_zone_reset"):
+        for _old_u in [u for u in list(country_hub_feeds.keys()) if "V2RayScrapeByCountry/main/output_configs/" in u]:
+            del country_hub_feeds[_old_u]
+        sources_state["last_country_hub_ts"] = 0
+        sources_state["v83_tri_zone_reset"] = True
     if not sources_state.get("v82_anti_decay_reset"):
         for _m_dict in (country_hub_feeds, seed_health, auto_sources):
             for _sm in _m_dict.values():
@@ -3978,7 +4005,19 @@ def main() -> int:
         seen_feed_urls.add(url)
         seen_norm_urls.add(nu)
         cc_h = str((meta or {}).get("cc", "")).upper()
-        active_feeds.append(((meta or {}).get("bucket", "RARE"), (meta or {}).get("name", f"Hub-{cc_h}"), url, 140, cc_h))
+        hub_lim = 360 if cc_h in ARAB_COUNTRIES else (140 if cc_h in MEGA_COUNTRIES else 240)
+        active_feeds.append(((meta or {}).get("bucket", "RARE"), (meta or {}).get("name", f"Hub-{cc_h}"), url, hub_lim, cc_h))
+
+    # Extra verified high-volume aggregators (scanned end-to-end by Full-File Rare Scanner)
+    for _eb, _en, _eu, _el in (
+        ("GLOBAL", "BarryFar-All", "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt", 320),
+        ("GLOBAL", "MatinGhanbari-All", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/base64/all_sub.txt", 320),
+    ):
+        _enu = _norm_feed_u(_eu)
+        if _eu not in seen_feed_urls and _enu not in seen_norm_urls:
+            seen_feed_urls.add(_eu)
+            seen_norm_urls.add(_enu)
+            active_feeds.append((_eb, _en, _eu, _el, ""))
 
     # Priority B: Curated Seed Feeds
     for bucket, name, url, limit in SEED_FEEDS:
@@ -4095,7 +4134,7 @@ def main() -> int:
     hint_cc_count = len([c for c in ordered_hint_ccs if c != "ZZ"])
 
     print(
-        f"[INFO] Cloud Hunter v8.2 Anti-Decay + 91-CC Hub verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v8.3 143-CC Hub + Tri-Zone verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Fresh={len(fresh_cands)}, HintCCs={hint_cc_count}) "
         f"from {len(active_feeds)} active feeds (hubs={len(country_hub_feeds)} +{newly_discovered_hubs}, "
         f"auto={len(auto_sources)} +{newly_discovered_sources}, quarantined={quarantined_count})."
@@ -4614,7 +4653,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.2 Anti-Decay + 91-CC Hub + Non-CF GeoIP {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.3 143-CC Hub + Tri-Zone + Non-CF GeoIP {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -4639,7 +4678,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "8.2",
+        "version": "8.3",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -4667,7 +4706,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.2 Anti-Decay + 91-CC Hub)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.3 143-CC Hub + Tri-Zone)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
