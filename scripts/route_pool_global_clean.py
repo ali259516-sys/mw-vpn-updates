@@ -1019,6 +1019,9 @@ def main():
         spd_tier = 0 if spd >= 400 else (1 if spd >= 180 else (2 if spd >= 70 else 3))
         return (x["is_warp"], x["rep_tier"], x["is_chacha"], spd_tier, not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"])
 
+    fresh_main_hosts = load_main_pool_hosts()
+    if fresh_main_hosts:
+        main_hosts |= fresh_main_hosts
     verified_all.sort(key=_rank_key)
     seen_final_hosts = set()
     seen_final_ips = set()
@@ -1026,7 +1029,7 @@ def main():
     for res in verified_all:
         h = res["host"]
         eip = res["exit_ip"]
-        if h in seen_final_hosts:
+        if h in seen_final_hosts or h in main_hosts:
             continue
         if eip and (eip in seen_final_ips or eip in main_hosts):
             continue
