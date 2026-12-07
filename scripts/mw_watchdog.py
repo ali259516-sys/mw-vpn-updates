@@ -14,6 +14,7 @@ PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzO
 DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
 VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
 GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
+BEACON_URL = "https://mw-beacon.syria148421.workers.dev/"
 
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
@@ -384,13 +385,28 @@ def main():
         alerts.append("❌ العامل mw-vip1 لا يستجيب (المتوقع HTTP 200).")
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
+    if http_status(BEACON_URL, "GET") != 200:
+        alerts.append("❌ العامل mw-beacon لا يستجيب (المتوقع HTTP 200).")
 
     check_github_health(alerts)
 
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.0):\n\n" + "\n".join(alerts))
+        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.1):\n\n" + "\n".join(alerts))
         sys.exit(1)
-    print("[✓] Watchdog v5.0: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers, Feeds, Route-Pool, Repo size & Workflows healthy.")
+    ok_line = "[✓] Watchdog v5.1: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers (+Beacon), Feeds, Route-Pool, Repo size & Workflows healthy."
+    print(ok_line, flush=True)
+    ev_name = os.environ.get("GITHUB_EVENT_NAME", "").strip().lower()
+    utc_now = datetime.now(timezone.utc)
+    if ev_name == "workflow_dispatch" or utc_now.hour in (8, 9):
+        reason = "فحص يدوي" if ev_name == "workflow_dispatch" else "تقرير يومي"
+        send_tg(
+            f"✅🛡️ تقرير الحارس ({reason} — Watchdog v5.1)\n"
+            f"⏱ {utc_now.strftime('%Y-%m-%d %H:%M UTC')}\n"
+            f"• القنوات الـ 4 و ECDSA ومرآة Cloudflare: سليمة 100% ✓\n"
+            f"• العمال (mirror / relay / vip1 / beacon): متصلة ✓\n"
+            f"• الراصد الرئيسي + الراصد السري + Workflows: سليمة ✓\n"
+            f"• update seq={ch_seqs.get('update.json', 0)} | net seq={ch_seqs.get('network.json', 0)}"
+        )
 
 if __name__ == "__main__":
     main()
