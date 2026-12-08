@@ -3593,10 +3593,177 @@ def extract_uris_and_harvest_from_telegram_html(raw_html: str) -> list:
     return uris
 
 
+# MW_STABILITY_SHIELD_V5_2
+import threading as _mw_st_threading
+
+CIRCUIT_BREAKER_MIN_NODES = 80
+CIRCUIT_BREAKER_MIN_COUNTRIES = 12
+IP_REP_CACHE_TTL_SEC = 7 * 86400
+IP_REP_CACHE_MAX_ENTRIES = 2500
+TG_QUARANTINE_STRIKES = 3
+TG_QUARANTINE_SEC = 72 * 3600
+TG_AUTO_PROMOTE_MIN_NODES = 20
+
+_MW_TG_HEALTH_LOCK = _mw_st_threading.Lock()
+_MW_TG_STATS = {"checked": 0, "ok": 0, "html_anomaly": 0}
+_MW_TG_RUN_RESULTS = {}  # url -> (parsed_cnt, raw_len)
+
+
+def _mw_tg_reset_run_stats() -> None:
+    with _MW_TG_HEALTH_LOCK:
+        _MW_TG_STATS["checked"] = 0
+        _MW_TG_STATS["ok"] = 0
+        _MW_TG_STATS["html_anomaly"] = 0
+        _MW_TG_RUN_RESULTS.clear()
+
+
+def _mw_tg_record_result(url: str, parsed_cnt: int, raw_len: int) -> None:
+    with _MW_TG_HEALTH_LOCK:
+        if url in _MW_TG_RUN_RESULTS:
+            return
+        _MW_TG_STATS["checked"] += 1
+        if parsed_cnt > 0:
+            _MW_TG_STATS["ok"] += 1
+        elif raw_len >= 30000:
+            _MW_TG_STATS["html_anomaly"] += 1
+        _MW_TG_RUN_RESULTS[url] = (int(parsed_cnt), int(raw_len))
+
+
+def _mw_parse_ip_cache_val(val):
+    if isinstance(val, str) and ":" in val:
+        p0, p1 = val.split(":", 1)
+        if p0 in ("0", "1", "2") and p1.isdigit():
+            return int(p0), int(p1)
+    elif isinstance(val, (list, tuple)) and len(val) == 2:
+        if not isinstance(val[0], bool) and not isinstance(val[1], bool):
+            try:
+                t_v, ts_v = int(val[0]), int(val[1])
+                if t_v in (0, 1, 2):
+                    return t_v, ts_v
+            except Exception:
+                return None
+    return None
+
+
+def _mw_prune_ip_rep_cache(cache_obj, now_ts: int) -> dict:
+    if not isinstance(cache_obj, dict):
+        return {}
+    parsed_fresh = []
+    for ip_k, val in cache_obj.items():
+        if not isinstance(ip_k, str) or ip_k.count(".") != 3:
+            continue
+        pair = _mw_parse_ip_cache_val(val)
+        if not pair:
+            continue
+        tier, ts = pair
+        if (now_ts - ts) <= IP_REP_CACHE_TTL_SEC and ts <= now_ts + 3600:
+            parsed_fresh.append((ts, ip_k, tier))
+    if len(parsed_fresh) > IP_REP_CACHE_MAX_ENTRIES:
+        parsed_fresh.sort(reverse=True)
+        parsed_fresh = parsed_fresh[:IP_REP_CACHE_MAX_ENTRIES]
+    return {ip_k: f"{tier}:{ts}" for ts, ip_k, tier in parsed_fresh}
+
+
+def _mw_check_circuit_breaker(pub_cnt: int, cc_cnt: int, prev_lines: list, force_flag: bool = False) -> bool:
+    if force_flag:
+        return False
+    if len(prev_lines) < CIRCUIT_BREAKER_MIN_NODES:
+        return False
+    return (pub_cnt < CIRCUIT_BREAKER_MIN_NODES) or (cc_cnt < CIRCUIT_BREAKER_MIN_COUNTRIES)
+
+
+def _mw_apply_tg_self_healing(sources_state: dict, seed_health: dict, auto_sources: dict, now_ts: int) -> tuple:
+    """
+    Returns (quarantined_now, promoted_now, html_anomaly_alert: bool).
+    Protects against false quarantine if Telegram blocks the runner globally.
+    """
+    with _MW_TG_HEALTH_LOCK:
+        tg_stats = dict(_MW_TG_STATS)
+        run_res = dict(_MW_TG_RUN_RESULTS)
+
+    ext_tg_urls = {u.lower(): u for _, _, u, _ in EXTERNAL_NON_GH_FEEDS if "t.me/s/" in u.lower()}
+    auto_by_low = {u.lower(): u for u in auto_sources}
+    html_anomaly_alert = (
+        tg_stats["checked"] >= 5
+        and tg_stats["ok"] == 0
+        and tg_stats["html_anomaly"] >= 3
+    )
+    if html_anomaly_alert or (tg_stats["checked"] >= 5 and tg_stats["ok"] == 0):
+        # Undo any quarantine set by generic loops during a runner-wide Telegram outage
+        for url in run_res:
+            ulow = url.lower()
+            canon = ext_tg_urls.get(ulow)
+            if canon and canon in seed_health and isinstance(seed_health[canon], dict):
+                seed_health[canon]["quarantine_until"] = 0
+                seed_health[canon]["fails"] = 0
+            acanon = auto_by_low.get(ulow)
+            if acanon and acanon in auto_sources and isinstance(auto_sources[acanon], dict):
+                auto_sources[acanon]["quarantine_until"] = 0
+                auto_sources[acanon]["fails"] = 0
+        sources_state["seed_health"] = seed_health
+        sources_state["auto_sources"] = auto_sources
+        return 0, 0, html_anomaly_alert
+
+    quarantined_now = 0
+    promoted_now = 0
+
+    for url, (cnt, _raw_len) in run_res.items():
+        ulow = url.lower()
+        if "t.me/s/" not in ulow:
+            continue
+        if ulow in ext_tg_urls:
+            canon = ext_tg_urls[ulow]
+            sh = dict(seed_health.get(canon, {}))
+            if cnt > 0:
+                sh["tg_zero_streak"] = 0
+                sh["fails"] = 0
+                sh["quarantine_until"] = 0
+                sh["last_ok"] = now_ts
+            else:
+                z = int(sh.get("tg_zero_streak", 0) or 0) + 1
+                sh["tg_zero_streak"] = z
+                if z >= TG_QUARANTINE_STRIKES:
+                    sh["quarantine_until"] = now_ts + TG_QUARANTINE_SEC
+                    sh["tg_zero_streak"] = 0
+                    quarantined_now += 1
+            seed_health[canon] = sh
+        elif cnt >= TG_AUTO_PROMOTE_MIN_NODES and ulow not in auto_by_low:
+            if len(auto_sources) >= MAX_AUTO_DISCOVERED_SOURCES:
+                victims = [
+                    (int(m.get("quarantine_until", 0) or 0), k)
+                    for k, m in auto_sources.items()
+                    if isinstance(m, dict) and int(m.get("quarantine_until", 0) or 0) > now_ts
+                ]
+                if victims:
+                    victims.sort(reverse=True)
+                    evicted = victims[0][1]
+                    auto_sources.pop(evicted, None)
+                    auto_by_low.pop(evicted.lower(), None)
+            if len(auto_sources) < MAX_AUTO_DISCOVERED_SOURCES:
+                ch = url.rstrip("/").rsplit("/", 1)[-1]
+                lbl = "TG-Auto-" + re.sub(r"[^A-Za-z0-9]", "", ch)[:14]
+                bkt = "NEAR" if any(k in ch.lower() for k in ("iran", "meli", "farsi", "arab", "turk")) else "GLOBAL"
+                auto_sources[url] = {
+                    "bucket": bkt,
+                    "name": lbl,
+                    "fails": 0,
+                    "quarantine_until": 0,
+                    "promoted_ts": now_ts,
+                    "last_ok": now_ts,
+                }
+                auto_by_low[ulow] = url
+                promoted_now += 1
+
+    sources_state["seed_health"] = seed_health
+    sources_state["auto_sources"] = auto_sources
+    return quarantined_now, promoted_now, False
+
+
 def fetch_feed(feed_tuple):
     bucket, name, url, limit = feed_tuple
     out = []
     is_tg = "t.me/s/" in url.lower()
+    _tg_logged = False
     timeout_sec = 9 if is_tg else (7 if name.startswith("Sub-") else 14)
     try:
         req = urllib.request.Request(
@@ -3614,12 +3781,17 @@ def fetch_feed(feed_tuple):
         with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
             raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
         if not raw:
+            if is_tg and not _tg_logged:
+                _mw_tg_record_result(url, 0, 0)
+                _tg_logged = True
             return bucket, name, url, []
 
         parse_cap = max(1200, limit * 8)
         lines = None
         if is_tg:
             lines = extract_uris_and_harvest_from_telegram_html(raw)
+            _mw_tg_record_result(url, len(lines), len(raw))
+            _tg_logged = True
         else:
             if _RE_CLASH_PROXIES.search(raw):
                 lines = parse_clash_yaml_to_uris(raw, max_items=parse_cap)
@@ -3736,6 +3908,8 @@ def fetch_feed(feed_tuple):
                 )
                 out.append(parsed)
     except Exception:
+        if is_tg and not _tg_logged:
+            _mw_tg_record_result(url, 0, 0)
         return bucket, name, url, []
     return bucket, name, url, out
 
@@ -3951,6 +4125,7 @@ def main() -> int:
     t_start = time.monotonic()
     now_ts = int(time.time())
 
+    _mw_tg_reset_run_stats()
     prev_registry = load_json_safe(PREV_REGISTRY_FILE, {})
     if not isinstance(prev_registry, dict):
         prev_registry = {}
@@ -4327,17 +4502,27 @@ def main() -> int:
             _seen_lookup_ips.add(_eip)
             _unique_exit_ips.append(_eip)
 
+    _ip_rep_cache = _mw_prune_ip_rep_cache(sources_state.get("ip_rep_cache", {}), now_ts)
     _ip_rep_map = {}
-    if _unique_exit_ips:
+    _uncached_exit_ips = []
+    for _ip_chk in _unique_exit_ips:
+        _hit = _mw_parse_ip_cache_val(_ip_rep_cache.get(_ip_chk))
+        if _hit is not None:
+            _ip_rep_map[_ip_chk] = _hit[0]
+        else:
+            _uncached_exit_ips.append(_ip_chk)
+    _ip_cache_hits = len(_ip_rep_map)
+
+    if _uncached_exit_ips:
         import json as _json, urllib.request as _ureq
-        for _off in range(0, min(len(_unique_exit_ips), 600), 100):
-            _chunk = _unique_exit_ips[_off:_off + 100]
+        for _off in range(0, min(len(_uncached_exit_ips), 600), 100):
+            _chunk = _uncached_exit_ips[_off:_off + 100]
             try:
                 _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
                 _req = _ureq.Request(
                     "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
                     data=_payload,
-                    headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
+                    headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/7.4"},
                     method="POST",
                 )
                 with _ureq.urlopen(_req, timeout=6) as _resp:
@@ -4348,13 +4533,18 @@ def main() -> int:
                             _q = _row.get("query", "")
                             _meta_str = f"{_row.get('as', '')} {_row.get('isp', '')} {_row.get('org', '')}"
                             if _row.get("proxy") or _HIGH_ABUSE_DC_RE.search(_meta_str):
-                                _ip_rep_map[_q] = 2  # High-Abuse Datacenter / Proxy
+                                _t_val = 2
                             elif not _row.get("hosting"):
-                                _ip_rep_map[_q] = 0  # Clean ISP / Residential
+                                _t_val = 0
                             else:
-                                _ip_rep_map[_q] = 1  # Standard / Niche Cloud
+                                _t_val = 1
+                            _ip_rep_map[_q] = _t_val
+                            _ip_rep_cache[_q] = f"{_t_val}:{now_ts}"
             except Exception:
                 break
+
+    sources_state["ip_rep_cache"] = _mw_prune_ip_rep_cache(_ip_rep_cache, now_ts)
+    print(f"[IP-CACHE] Exit-IP Reputation Cache: Hits={_ip_cache_hits}/{len(_unique_exit_ips)} | API-Queried={len(_uncached_exit_ips)} | Stored={len(sources_state['ip_rep_cache'])}")
 
     _cnt_isp = _cnt_cloud = _cnt_dc = 0
     for _n in verified:
@@ -4603,6 +4793,63 @@ def main() -> int:
     ]
     ordered_final = final_near + final_ai_top + final_eu + final_rest
 
+    # Stability Shield V5.2: Publish Circuit Breaker (never overwrite healthy feed with degraded outage scan)
+    _prev_feed_lines = []
+    if os.path.exists(PREV_FEED_FILE):
+        try:
+            with open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore") as _pf:
+                _prev_feed_lines = [
+                    ln.strip() for ln in _pf
+                    if ln.strip() and not ln.strip().startswith("#") and "://" in ln
+                ]
+        except Exception:
+            _prev_feed_lines = []
+
+    _force_pub = os.environ.get("MW_FORCE_PUBLISH", "").strip() == "1"
+    if _mw_check_circuit_breaker(len(ordered_final), len(cc_counts), _prev_feed_lines, _force_pub):
+        with open("vip_clean.txt", "w", encoding="utf-8") as f:
+            for _ln in _prev_feed_lines:
+                f.write(_ln + "\n")
+        with open("registry.json", "w", encoding="utf-8") as f:
+            json.dump(prev_registry, f, ensure_ascii=False, separators=(",", ":"))
+        _prev_ss = load_json_safe(PREV_SOURCES_FILE, {})
+        if not isinstance(_prev_ss, dict):
+            _prev_ss = {}
+        _prev_ss["ip_rep_cache"] = sources_state.get("ip_rep_cache", _prev_ss.get("ip_rep_cache", {}))
+        with open("sources_state.json", "w", encoding="utf-8") as f:
+            json.dump(_prev_ss, f, ensure_ascii=False, indent=2)
+        _cb_elapsed = round(time.monotonic() - t_start, 1)
+        _cb_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        with _MW_TG_HEALTH_LOCK:
+            _cb_tg_ok = _MW_TG_STATS["ok"]
+            _cb_tg_chk = _MW_TG_STATS["checked"]
+        _cb_msg = (
+            f"⚠️🛡️ [صمّام الأمان] تم إيقاف نشر دورة متدهورة لحماية القائمة!\n"
+            f"⏱ {_cb_utc} | المدة: {_cb_elapsed}s | تيليغرام: {_cb_tg_ok}/{_cb_tg_chk}\n"
+            f"• نتيجة الفحص الهابطة: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
+            f"• الإجراء: الإبقاء على القائمة السليمة السابقة ({len(_prev_feed_lines)} سيرفر) دون تعديل ✓"
+        )
+        with open("stats.txt", "w", encoding="utf-8") as f:
+            f.write(_cb_msg + "\n")
+        if not os.path.exists("feeds_meta.json"):
+            with open("feeds_meta.json", "w", encoding="utf-8") as _mf:
+                json.dump(
+                    {
+                        "version": "7.3",
+                        "updated_utc": _cb_utc,
+                        "published": len(_prev_feed_lines),
+                        "circuit_breaker_triggered": True,
+                        "degraded_published": len(ordered_final),
+                        "degraded_countries": len(cc_counts),
+                    },
+                    _mf,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+        print(_cb_msg)
+        send_telegram(_cb_msg)
+        return 0
+
     with open("vip_clean.txt", "w", encoding="utf-8") as f:
         for n in ordered_final:
             f.write(n["uri"] + "\n")
@@ -4641,6 +4888,15 @@ def main() -> int:
     with open("registry.json", "w", encoding="utf-8") as f:
         json.dump(new_registry, f, ensure_ascii=False, separators=(",", ":"))
 
+    _tg_quar_now, _tg_prom_now, _tg_html_anomaly = _mw_apply_tg_self_healing(
+        sources_state, seed_health, auto_sources, now_ts
+    )
+    if _tg_quar_now or _tg_prom_now or _tg_html_anomaly:
+        print(
+            f"[TG-SELF-HEAL] Quarantined72h={_tg_quar_now} | PromotedWave2={_tg_prom_now} "
+            f"| HtmlAnomaly={_tg_html_anomaly}"
+        )
+
     with open("sources_state.json", "w", encoding="utf-8") as f:
         json.dump(sources_state, f, ensure_ascii=False, indent=2)
 
@@ -4663,7 +4919,7 @@ def main() -> int:
         f"Sources: Active={len(active_feeds)} | Auto-Discovered={len(auto_sources)} (+{newly_discovered_sources}) | Quarantined={quarantined_count}",
         f"Tier-0 Near/MENA Published: {near_added} ({near_cc_str})",
         f"Tier-1 Europe Published: {eu_added} | Filtered: Blocked-CC={blocked_dropped} | Slow-Drop={slow_dropped} | Fake-Near={fake_near_dropped}",
-        f"Performance: RTT min={min(rtts)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
+        f"Performance: RTT min={(min(rtts) if rtts else 0)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
         "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())),
         "Smart-Route Priority: " + (", ".join(f"{c}={cc_counts.get(c, 0)}" for c in sorted(routed_ccs)) or "None"),
         f"Linked Ghost Pool: {ghost_exclusions.get('pool_count', 0)} isolated nodes | Ghost-Overlap-Excluded: {ghost_overlap_excluded} (Zero-Overlap: GUARANTEED)",
@@ -4704,6 +4960,11 @@ def main() -> int:
 
     ev_name = os.environ.get("GITHUB_EVENT_NAME", "").strip()
     utc_hour = datetime.datetime.now(datetime.timezone.utc).hour
+    if _tg_html_anomaly:
+        send_telegram(
+            f"🚨 [تنبيه بنية تيليغرام] كل قنوات t.me/s/ أعادت صفحات HTML كبيرة بـ 0 روابط ({_MW_TG_STATS['html_anomaly']}/{_MW_TG_STATS['checked']})!\n"
+            f"• تم منع الحجر الخاطئ تلقائياً — راجع صيغة HTML تيليغرام أو IP الـ Runner."
+        )
     if ev_name == "workflow_dispatch" or len(ordered_final) < 80 or (utc_hour % 4 == 0):
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
@@ -4713,7 +4974,7 @@ def main() -> int:
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
             f"• الفحص: {len(candidates)} مرشح ⟶ {len(verified)} شغّال\n"
-            f"• السرعة: متوسط {avg_kbps} KB/s | البنغ: {min(rtts)}–{avg_rtt}ms\n"
+            f"• السرعة: متوسط {avg_kbps} KB/s | البنغ: {(min(rtts) if rtts else 0)}–{avg_rtt}ms\n"
             f"• النظافة: CF={cf_published} | AI={ai_published} | قريب/عربي={near_added}\n"
             f"• البروتوكولات: {protos_str}\n"
             f"• أعلى الدول: {top12_str}\n"
