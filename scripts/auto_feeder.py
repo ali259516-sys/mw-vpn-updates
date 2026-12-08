@@ -2296,25 +2296,166 @@ def subnet24_key(host: str) -> str:
     return h
 
 
-def classify_hint_bucket(line: str, feed_bucket: str) -> str:
-    if feed_bucket == "NEAR":
-        return "NEAR"
+# MW_RARE_COUNTRY_ENGINE_V4_2
+_MW_SATURATED_CCS = {"US", "DE", "NL", "FR", "GB", "CA", "SG", "JP"}
+MAX_RARE_CANDIDATES = 1800
+
+def _mw_kw(pat: str):
+    return re.compile(r"(?<![A-Za-z])(?:" + pat + r")(?![A-Za-z])", re.I)
+
+_MW_KW_CC_PATTERNS = [
+    ("AE", _mw_kw(r"UAE|DUBAI|ABU[\s_-]*DHABI|EMIRATES")),
+    ("SA", _mw_kw(r"SAUDI|RIYADH|JEDDAH|DAMMAM")),
+    ("QA", _mw_kw(r"QATAR|DOHA")),
+    ("KW", _mw_kw(r"KUWAIT")),
+    ("BH", _mw_kw(r"BAHRAIN|MANAMA")),
+    ("OM", _mw_kw(r"OMAN|MUSCAT")),
+    ("JO", _mw_kw(r"JORDAN|AMMAN")),
+    ("LB", _mw_kw(r"LEBANON|BEIRUT")),
+    ("EG", _mw_kw(r"EGYPT|CAIRO")),
+    ("TR", _mw_kw(r"TURKEY|TURKIYE|ISTANBUL|ANKARA|IZMIR")),
+    ("CY", _mw_kw(r"CYPRUS|NICOSIA|LIMASSOL")),
+    ("GE", _mw_kw(r"GEORGIA|TBILISI")),
+    ("AM", _mw_kw(r"ARMENIA|YEREVAN")),
+    ("AZ", _mw_kw(r"AZERBAIJAN|BAKU")),
+    ("GR", _mw_kw(r"GREECE|ATHENS")),
+    ("BG", _mw_kw(r"BULGARIA|SOFIA")),
+    ("RO", _mw_kw(r"ROMANIA|BUCHAREST")),
+    ("HU", _mw_kw(r"HUNGARY|BUDAPEST")),
+    ("CZ", _mw_kw(r"CZECH|PRAGUE")),
+    ("SK", _mw_kw(r"SLOVAKIA|BRATISLAVA")),
+    ("SI", _mw_kw(r"SLOVENIA|LJUBLJANA")),
+    ("HR", _mw_kw(r"CROATIA|ZAGREB")),
+    ("RS", _mw_kw(r"SERBIA|BELGRADE")),
+    ("AL", _mw_kw(r"ALBANIA|TIRANA")),
+    ("BA", _mw_kw(r"BOSNIA|SARAJEVO")),
+    ("MK", _mw_kw(r"MACEDONIA|SKOPJE")),
+    ("MT", _mw_kw(r"MALTA")),
+    ("UA", _mw_kw(r"UKRAINE|KYIV|KIEV")),
+    ("MD", _mw_kw(r"MOLDOVA|CHISINAU")),
+    ("PT", _mw_kw(r"PORTUGAL|LISBON")),
+    ("ES", _mw_kw(r"SPAIN|MADRID|BARCELONA")),
+    ("IE", _mw_kw(r"IRELAND|DUBLIN")),
+    ("DK", _mw_kw(r"DENMARK|COPENHAGEN")),
+    ("NO", _mw_kw(r"NORWAY|OSLO")),
+    ("FI", _mw_kw(r"FINLAND|HELSINKI")),
+    ("SE", _mw_kw(r"SWEDEN|STOCKHOLM")),
+    ("PL", _mw_kw(r"POLAND|WARSAW")),
+    ("AT", _mw_kw(r"AUSTRIA|VIENNA")),
+    ("BE", _mw_kw(r"BELGIUM|BRUSSELS")),
+    ("LU", _mw_kw(r"LUXEMBOURG")),
+    ("IS", _mw_kw(r"ICELAND|REYKJAVIK")),
+    ("LT", _mw_kw(r"LITHUANIA|VILNIUS")),
+    ("LV", _mw_kw(r"LATVIA|RIGA")),
+    ("EE", _mw_kw(r"ESTONIA|TALLINN")),
+    ("IT", _mw_kw(r"ITALY|MILAN|ROME")),
+    ("CH", _mw_kw(r"SWITZERLAND|ZURICH|GENEVA")),
+    ("AU", _mw_kw(r"AUSTRALIA|SYDNEY|MELBOURNE|PERTH|BRISBANE")),
+    ("NZ", _mw_kw(r"NEW[\s_-]*ZEALAND|AUCKLAND")),
+    ("BR", _mw_kw(r"BRAZIL|BRASIL|SAO[\s_-]*PAULO|RIO[\s_-]*DE")),
+    ("AR", _mw_kw(r"ARGENTINA|BUENOS[\s_-]*AIRES")),
+    ("MX", _mw_kw(r"MEXICO|QUERETARO")),
+    ("CL", _mw_kw(r"CHILE|SANTIAGO")),
+    ("CO", _mw_kw(r"COLOMBIA|BOGOTA")),
+    ("PE", _mw_kw(r"PERU|LIMA")),
+    ("IN", _mw_kw(r"INDIA|MUMBAI|BANGALORE|CHENNAI|DELHI|HYDERABAD")),
+    ("KR", _mw_kw(r"KOREA|SEOUL|BUSAN")),
+    ("TW", _mw_kw(r"TAIWAN|TAIPEI")),
+    ("ID", _mw_kw(r"INDONESIA|JAKARTA")),
+    ("TH", _mw_kw(r"THAILAND|BANGKOK")),
+    ("VN", _mw_kw(r"VIETNAM|HANOI|HO[\s_-]*CHI")),
+    ("MY", _mw_kw(r"MALAYSIA|KUALA[\s_-]*LUMPUR")),
+    ("PH", _mw_kw(r"PHILIPPINES|MANILA")),
+    ("ZA", _mw_kw(r"SOUTH[\s_-]*AFRICA|JOHANNESBURG|CAPE[\s_-]*TOWN")),
+    ("KZ", _mw_kw(r"KAZAKHSTAN|ALMATY|ASTANA")),
+    ("UZ", _mw_kw(r"UZBEKISTAN|TASHKENT")),
+    ("PK", _mw_kw(r"PAKISTAN|KARACHI|LAHORE")),
+    ("MA", _mw_kw(r"MOROCCO|CASABLANCA")),
+    ("TN", _mw_kw(r"TUNISIA|TUNIS")),
+    ("DZ", _mw_kw(r"ALGERIA|ALGIERS")),
+    ("NG", _mw_kw(r"NIGERIA|LAGOS")),
+    ("KE", _mw_kw(r"KENYA|NAIROBI")),
+    ("IL", _mw_kw(r"ISRAEL|TEL[\s_-]*AVIV")),
+    ("US", _mw_kw(r"USA|UNITED[\s_-]*STATES|AMERICA|NEW[\s_-]*YORK|LOS[\s_-]*ANGELES|DALLAS|MIAMI|SEATTLE|CHICAGO|ASHBURN|SAN[\s_-]*JOSE")),
+    ("DE", _mw_kw(r"GERMANY|FRANKFURT|NUREMBERG|FALKENSTEIN|MUNICH|BERLIN")),
+    ("NL", _mw_kw(r"NETHERLANDS|AMSTERDAM|HOLLAND")),
+    ("FR", _mw_kw(r"FRANCE|PARIS|MARSEILLE|GRAVELINES")),
+    ("GB", _mw_kw(r"UNITED[\s_-]*KINGDOM|BRITAIN|LONDON|ENGLAND")),
+    ("CA", _mw_kw(r"CANADA|TORONTO|MONTREAL|VANCOUVER")),
+    ("SG", _mw_kw(r"SINGAPORE")),
+    ("JP", _mw_kw(r"JAPAN|TOKYO|OSAKA")),
+]
+
+_MW_SAFE_PREFIX_CCS = {
+    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "LB", "EG", "TR", "CY", "GE", "AZ",
+    "GR", "BG", "RO", "HU", "CZ", "SK", "SI", "HR", "RS", "BA", "MK", "MT", "UA",
+    "MD", "PT", "ES", "IE", "DK", "FI", "SE", "PL", "LU", "LT", "LV", "EE", "CH",
+    "AU", "NZ", "BR", "MX", "CL", "CO", "PE", "KR", "TW", "TH", "VN", "PH", "ZA",
+    "KZ", "UZ", "PK", "MA", "TN", "DZ", "NG", "KE", "IL",
+    "US", "DE", "NL", "FR", "GB", "UK", "CA", "SG", "JP",
+}
+_MW_RE_TAG_PREFIX_CC = re.compile(r"^[^A-Za-z0-9@]{0,6}([A-Z]{2})(?=[\s\]\)\|\-_\d]|$)")
+
+
+def _mw_cc_from_text(tag: str) -> str:
+    if not tag:
+        return ""
+    flags = []
+    i = 0
+    n_len = len(tag)
+    while i < n_len - 1:
+        c1, c2 = ord(tag[i]), ord(tag[i + 1])
+        if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
+            cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
+            flags.append("GB" if cc == "UK" else cc)
+            i += 2
+            continue
+        i += 1
+    if flags:
+        for cc in flags:
+            if cc not in BLOCKED_COUNTRIES:
+                return cc
+        return flags[0]
+    for cc, pat in _MW_KW_CC_PATTERNS:
+        if pat.search(tag):
+            return cc
+    m_pre = _MW_RE_TAG_PREFIX_CC.match(tag.upper())
+    if m_pre and m_pre.group(1) in _MW_SAFE_PREFIX_CCS:
+        code = m_pre.group(1)
+        return "GB" if code == "UK" else code
+    return ""
+
+
+def _mw_extract_hint_cc(line: str) -> str:
     h_idx = line.rfind("#")
     if h_idx >= 0 and h_idx + 1 < len(line):
-        tag = urllib.parse.unquote(line[h_idx + 1:])
-        for i in range(len(tag) - 1):
-            c1, c2 = ord(tag[i]), ord(tag[i + 1])
-            if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
-                cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
-                if cc in NEAR_LOW_PING_COUNTRIES:
-                    return "NEAR"
-                if cc in EU_LOW_PING_COUNTRIES:
-                    return "EU"
-        up = tag.upper()
-        if NEAR_TAG_RE.search(up):
+        cc = _mw_cc_from_text(urllib.parse.unquote(line[h_idx + 1:]))
+        if cc:
+            return cc
+    if line.lower().startswith("vmess://"):
+        b64_part = line[8:].split("#", 1)[0].strip()
+        if len(b64_part) >= 16:
+            dec = b64_decode_flex(b64_part)
+            if dec and '"ps"' in dec:
+                try:
+                    obj = json.loads(dec)
+                    if isinstance(obj, dict) and obj.get("ps"):
+                        return _mw_cc_from_text(str(obj["ps"]))
+                except Exception:
+                    pass
+    return ""
+
+
+def classify_hint_bucket(line: str, feed_bucket: str) -> str:
+    cc = _mw_extract_hint_cc(line)
+    if cc and cc not in BLOCKED_COUNTRIES:
+        if cc in NEAR_LOW_PING_COUNTRIES:
             return "NEAR"
-        if EU_TAG_RE.search(up):
+        if cc in EU_LOW_PING_COUNTRIES:
             return "EU"
+        return "GLOBAL"
+    if feed_bucket == "NEAR":
+        return "NEAR"
     return "EU" if feed_bucket == "EU" else "GLOBAL"
 
 
@@ -3465,7 +3606,7 @@ def fetch_feed(feed_tuple):
                     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                     if is_tg
-                    else "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/7.0"
+                    else "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/7.4"
                 ),
                 "Accept-Encoding": "identity",
             },
@@ -3475,14 +3616,15 @@ def fetch_feed(feed_tuple):
         if not raw:
             return bucket, name, url, []
 
+        parse_cap = max(1200, limit * 8)
         lines = None
         if is_tg:
             lines = extract_uris_and_harvest_from_telegram_html(raw)
         else:
             if _RE_CLASH_PROXIES.search(raw):
-                lines = parse_clash_yaml_to_uris(raw, max_items=limit * 2)
+                lines = parse_clash_yaml_to_uris(raw, max_items=parse_cap)
             elif raw.startswith("{") and '"outbounds"' in raw:
-                lines = parse_singbox_json_to_uris(raw, max_items=limit * 2)
+                lines = parse_singbox_json_to_uris(raw, max_items=parse_cap)
 
             if not lines:
                 work_raw = raw
@@ -3491,9 +3633,9 @@ def fetch_feed(feed_tuple):
                     if decoded:
                         work_raw = decoded.lstrip("\ufeff")
                 if _RE_CLASH_PROXIES.search(work_raw):
-                    lines = parse_clash_yaml_to_uris(work_raw, max_items=limit * 2)
+                    lines = parse_clash_yaml_to_uris(work_raw, max_items=parse_cap)
                 elif work_raw.lstrip().startswith("{") and '"outbounds"' in work_raw:
-                    lines = parse_singbox_json_to_uris(work_raw, max_items=limit * 2)
+                    lines = parse_singbox_json_to_uris(work_raw, max_items=parse_cap)
                 elif "://" in work_raw:
                     lines = work_raw.splitlines()
                 else:
@@ -3502,14 +3644,96 @@ def fetch_feed(feed_tuple):
         if not lines:
             return bucket, name, url, []
 
-        for ln in lines:
-            if len(out) >= limit:
+        total_lines = len(lines)
+        if total_lines > 3000:
+            step = total_lines / 3000.0
+            scan_lines = [lines[int(i * step)] for i in range(3000)]
+        else:
+            scan_lines = lines
+
+        rare_by_cc = {}
+        sat_by_cc = {}
+        unknown_lines = []
+        blocked_hint_lines = []
+        for ln in scan_lines:
+            if "://" not in ln:
+                continue
+            cc = _mw_extract_hint_cc(ln)
+            if cc in BLOCKED_COUNTRIES:
+                if len(blocked_hint_lines) < 30:
+                    blocked_hint_lines.append((ln, ""))
+            elif cc:
+                if cc not in _MW_SATURATED_CCS:
+                    lst = rare_by_cc.setdefault(cc, [])
+                    if len(lst) < 10:
+                        lst.append((ln, cc))
+                else:
+                    lst = sat_by_cc.setdefault(cc, [])
+                    if len(lst) < 16:
+                        lst.append((ln, cc))
+            else:
+                unknown_lines.append((ln, ""))
+
+        ordered = []
+        # Priority 1: Round-robin across ALL rare countries found anywhere in the feed
+        if rare_by_cc:
+            r_keys = sorted(
+                rare_by_cc.keys(),
+                key=lambda c: (0 if c in NEAR_LOW_PING_COUNTRIES else (1 if c not in EU_LOW_PING_COUNTRIES else 2), c),
+            )
+            r_idx = {k: 0 for k in r_keys}
+            progressed = True
+            while progressed:
+                progressed = False
+                for k in r_keys:
+                    idx = r_idx[k]
+                    if idx < len(rare_by_cc[k]):
+                        ordered.append(rare_by_cc[k][idx])
+                        r_idx[k] = idx + 1
+                        progressed = True
+
+        # Priority 2: Evenly sampled untagged lines (may hide rare countries)
+        if unknown_lines:
+            u_cap = max(40, limit)
+            if len(unknown_lines) > u_cap:
+                u_step = len(unknown_lines) / float(u_cap)
+                ordered.extend(unknown_lines[int(i * u_step)] for i in range(u_cap))
+            else:
+                ordered.extend(unknown_lines)
+
+        # Priority 3: Saturated giants (US/DE/NL/FR/GB/CA/SG/JP) capped per country per feed
+        if sat_by_cc:
+            s_keys = sorted(sat_by_cc.keys())
+            s_cap_per_cc = max(8, limit // 10)
+            s_idx = {k: 0 for k in s_keys}
+            progressed = True
+            while progressed:
+                progressed = False
+                for k in s_keys:
+                    idx = s_idx[k]
+                    if idx < len(sat_by_cc[k]) and idx < s_cap_per_cc:
+                        ordered.append(sat_by_cc[k][idx])
+                        s_idx[k] = idx + 1
+                        progressed = True
+
+        # Priority 4: Lines with a single blocked-country flag only if room left
+        if blocked_hint_lines:
+            ordered.extend(blocked_hint_lines)
+
+        eff_limit = limit + min(60, sum(len(v) for v in rare_by_cc.values()))
+        for ln, hint_cc in ordered:
+            if len(out) >= eff_limit:
                 break
             parsed = parse_compatible_node(ln)
             if parsed:
                 parsed["src"] = name
                 parsed["is_prev"] = False
-                parsed["hint_bucket"] = classify_hint_bucket(ln, bucket)
+                parsed["hint_cc"] = hint_cc
+                parsed["hint_bucket"] = (
+                    "NEAR" if hint_cc in NEAR_LOW_PING_COUNTRIES else
+                    ("EU" if hint_cc in EU_LOW_PING_COUNTRIES else
+                    ("GLOBAL" if hint_cc else ("NEAR" if bucket == "NEAR" else ("EU" if bucket == "EU" else "GLOBAL"))))
+                )
                 out.append(parsed)
     except Exception:
         return bucket, name, url, []
@@ -3947,10 +4171,58 @@ def main() -> int:
                         return picked
         return picked
 
-    near_cands = round_robin_pick(near_buckets, MAX_NEAR_CANDIDATES)
-    eu_cands = round_robin_pick(eu_buckets, MAX_EU_CANDIDATES)
-    global_cands = round_robin_pick(global_buckets, MAX_GLOBAL_CANDIDATES)
-    candidates = prev_cands + near_cands + eu_cands + global_cands
+    # 4c) Rare-Country Fast-Lane: feed-interleaved Round-Robin across ALL non-saturated countries
+    rare_by_cc_pool = {}
+    _all_feed_buckets = [b for b in (near_buckets + eu_buckets + global_buckets) if b]
+    if _all_feed_buckets:
+        _max_blen = max(len(b) for b in _all_feed_buckets)
+        for _pos in range(_max_blen):
+            for _b in _all_feed_buckets:
+                if _pos < len(_b):
+                    _it = _b[_pos]
+                    _hcc = (_it.get("hint_cc") or "").upper()
+                    if _hcc and _hcc not in _MW_SATURATED_CCS and _hcc not in BLOCKED_COUNTRIES:
+                        rare_by_cc_pool.setdefault(_hcc, []).append(_it)
+
+    rare_cands = []
+    _rare_picked_ids = set()
+    if rare_by_cc_pool:
+        _r_keys = sorted(
+            rare_by_cc_pool.keys(),
+            key=lambda c: (0 if c in NEAR_LOW_PING_COUNTRIES else (1 if c not in EU_LOW_PING_COUNTRIES else 2), c),
+        )
+        _r_idx = {k: 0 for k in _r_keys}
+        while len(rare_cands) < MAX_RARE_CANDIDATES:
+            progressed = False
+            for k in _r_keys:
+                idx = _r_idx[k]
+                arr = rare_by_cc_pool[k]
+                if idx < len(arr):
+                    node_r = arr[idx]
+                    _r_idx[k] = idx + 1
+                    nid = id(node_r)
+                    if nid not in _rare_picked_ids:
+                        _rare_picked_ids.add(nid)
+                        rare_cands.append(node_r)
+                        progressed = True
+                        if len(rare_cands) >= MAX_RARE_CANDIDATES:
+                            break
+            if not progressed:
+                break
+
+    def _strip_rare(buckets):
+        out_b = []
+        for _b in buckets:
+            rem = [_it for _it in _b if id(_it) not in _rare_picked_ids]
+            if rem:
+                out_b.append(rem)
+        return out_b
+
+    near_cands = round_robin_pick(_strip_rare(near_buckets), min(MAX_NEAR_CANDIDATES, 900))
+    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 700))
+    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 1400))
+    candidates = prev_cands + rare_cands + near_cands + eu_cands + global_cands
+    print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
 
     print(
         f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
