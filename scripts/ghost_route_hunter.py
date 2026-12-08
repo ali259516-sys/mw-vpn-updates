@@ -134,22 +134,6 @@ SEED_SOURCES = [
     "https://t.me/s/v2ray_outlineir",
     "https://t.me/s/v2ray_free_conf",
     # === Global v5.0 Expansion Seeds (Asia, Africa, LATAM, Canada & Clean World) ===
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/SG.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/HK.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TW.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AE.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MY.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/ID.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TH.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/TN.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/PE.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MX.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AU.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/US.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/GB.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CH.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/NL.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/DE.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-SG.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-HK.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-TW.txt",
@@ -186,29 +170,10 @@ SEED_SOURCES = [
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Malaysia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Indonesia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Thailand.txt",
-    "https://raw.githubusercontent.com/SoliSpirit/v2go/main/Countries/Mexico.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Mexico.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Australia.txt",
     "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Switzerland.txt",
     # rtwo2/FastNodes (Global 2026 Aggregator — Country + Protocol + Top)
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/top.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/ss.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/trojan.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/vmess.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/protocols/vless.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/PL.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/IN.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CA.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/JP.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/KR.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/BR.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CL.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/AR.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/CO.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/ZA.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/EG.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/MA.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/KE.txt",
-    "https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/countries/NG.txt",
     # Au1rxx/free-vpn-subscriptions (Live-verified per-country & global)
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-PL.txt",
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/country/v2ray-base64-IN.txt",
@@ -735,7 +700,7 @@ def parse_uri_to_outbound(uri, tag):
                 if fp not in VALID_FPS:
                     fp = "chrome"
                 out["tls"] = {
-                    "enabled": True, "server_name": sni, "insecure": True,
+                    "enabled": True, "server_name": sni, "insecure": False,
                     "utls": {"enabled": True, "fingerprint": fp},
                 }
                 proto_label = "vmess-tls"
@@ -797,7 +762,7 @@ def parse_uri_to_outbound(uri, tag):
             sni = q.get("sni") or q.get("host") or host
             out = {
                 "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
-                "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
+                "tls": {"enabled": True, "server_name": sni, "insecure": False, "utls": {"enabled": True, "fingerprint": fp}},
             }
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
@@ -824,7 +789,7 @@ def parse_uri_to_outbound(uri, tag):
                 fp = "chrome"
             out = {
                 "type": "trojan", "tag": tag, "server": host, "server_port": int(port), "password": pwd,
-                "tls": {"enabled": True, "server_name": sni, "insecure": True, "utls": {"enabled": True, "fingerprint": fp}},
+                "tls": {"enabled": True, "server_name": sni, "insecure": False, "utls": {"enabled": True, "fingerprint": fp}},
             }
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
@@ -1696,6 +1661,22 @@ def main():
         "excluded_main_overlaps": total_excluded,
         "countries": by_cc,
     }
+    # MW_P0_PACK1_GHOST: Publish Circuit Breaker (never overwrite healthy route-pool with degraded outage scan)
+    _active_ccs = sum(1 for _arr in by_cc.values() if _arr)
+    _found_total = sum(len(_arr) for _arr in by_cc.values())
+    if os.environ.get("MW_FORCE_PUBLISH", "").strip() != "1" and (_found_total < 10 or _active_ccs < 4):
+        _state_to_save = src_state if ok_sources >= 10 else prev_state
+        with open(os.path.join(OUT_DIR, "ghost_sources_state.json"), "w", encoding="utf-8") as f:
+            json.dump(_state_to_save, f, ensure_ascii=False, separators=(",", ":"))
+        _cb_txt = (
+            f"⚠️🛡️ [صمّام أمان الراصد السري] تم إيقاف نشر دورة متدهورة لحماية route-pool!\n"
+            f"• النتيجة الهابطة: {_found_total} سيرفر ({_active_ccs} دولة) | المصادر: {ok_sources} OK\n"
+            f"• الإجراء: الإبقاء على القائمة السرية السابقة دون تعديل ✓"
+        )
+        print(_cb_txt)
+        send_telegram(_cb_txt)
+        return
+
     with open(os.path.join(OUT_DIR, "route_pool.json"), "w", encoding="utf-8") as f:
         json.dump(pool_json, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(OUT_DIR, "ghost_sources_state.json"), "w", encoding="utf-8") as f:
