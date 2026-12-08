@@ -1,5 +1,7 @@
 name: MW Main Feed AES-256-GCM Encryptor
 on:
+  schedule:
+    - cron: '43 */2 * * *'
   workflow_dispatch:
 
 permissions:
