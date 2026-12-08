@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, gzip, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, gzip, ipaddress, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +14,6 @@ PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzO
 DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
 VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
 GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
-BEACON_URL = "https://mw-beacon.syria148421.workers.dev/"
 
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
@@ -119,6 +118,35 @@ def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, td: str, labe
     )
     if r.returncode != 0:
         raise ValueError(f"invalid {label}")
+
+# MW_P0_PACK1_WATCHDOG
+_WD_CDN_NETS = (
+    ipaddress.ip_network("104.16.0.0/12"), ipaddress.ip_network("172.64.0.0/13"),
+    ipaddress.ip_network("162.158.0.0/15"), ipaddress.ip_network("188.114.96.0/20"),
+    ipaddress.ip_network("198.41.128.0/17"), ipaddress.ip_network("108.162.192.0/18"),
+    ipaddress.ip_network("141.101.64.0/18"), ipaddress.ip_network("190.93.240.0/20"),
+    ipaddress.ip_network("197.234.240.0/22"), ipaddress.ip_network("173.245.48.0/20"),
+    ipaddress.ip_network("103.21.244.0/22"), ipaddress.ip_network("103.22.200.0/22"),
+    ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
+    ipaddress.ip_network("199.232.0.0/16"),
+)
+
+def _is_cdn_anycast_host(host: str) -> bool:
+    if not host:
+        return False
+    try:
+        addr = ipaddress.ip_address(host.strip())
+        return addr.version == 4 and any(addr in net for net in _WD_CDN_NETS)
+    except ValueError:
+        return False
+
+def _safe_epoch(val) -> int:
+    if isinstance(val, bool) or val is None:
+        return 0
+    if isinstance(val, (int, float)):
+        return int(val)
+    s = str(val).strip()
+    return int(s) if s.isdigit() else 0
 
 def host_of(uri: str) -> str:
     u = (uri or "").strip()
@@ -302,7 +330,7 @@ def main():
             lines = [l for l in dec.splitlines() if "://" in l and not l.strip().startswith("#")]
             for l in lines:
                 h = host_of(l)
-                if h:
+                if h and not _is_cdn_anycast_host(h):
                     main_hosts.add(h)
             if len(lines) < MIN_MAIN_SERVERS:
                 alerts.append(f"⚠️ انخفاض سيرفرات الراصد الرئيسي إلى {len(lines)} (الحد الآمن: {MIN_MAIN_SERVERS}).")
@@ -333,11 +361,13 @@ def main():
                 if not isinstance(arr, list):
                     continue
                 for it in arr:
-                    if isinstance(it, dict) and host_of(it.get("uri", "")) in main_hosts:
-                        ov_cnt += 1
+                    if isinstance(it, dict):
+                        gh = host_of(it.get("uri", ""))
+                        if gh and not _is_cdn_anycast_host(gh) and gh in main_hosts:
+                            ov_cnt += 1
         if ov_cnt > 0:
             alerts.append(f"⚠️ اكتشاف تداخل ({ov_cnt} سيرفر) بين الراصد السري والرئيسي!")
-        upd_ep = int((rp.get("updated_epoch") or rp.get("updated_at") or 0)) if isinstance(rp, dict) else 0
+        upd_ep = (_safe_epoch(rp.get("updated_epoch")) or _safe_epoch(rp.get("updated_at"))) if isinstance(rp, dict) else 0
         if upd_ep > 0:
             rp_age_h = (datetime.now(timezone.utc).timestamp() - upd_ep) / 3600.0
         else:
@@ -385,28 +415,13 @@ def main():
         alerts.append("❌ العامل mw-vip1 لا يستجيب (المتوقع HTTP 200).")
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
-    if http_status(BEACON_URL, "GET") != 200:
-        alerts.append("❌ العامل mw-beacon لا يستجيب (المتوقع HTTP 200).")
 
     check_github_health(alerts)
 
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.1):\n\n" + "\n".join(alerts))
+        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.0):\n\n" + "\n".join(alerts))
         sys.exit(1)
-    ok_line = "[✓] Watchdog v5.1: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers (+Beacon), Feeds, Route-Pool, Repo size & Workflows healthy."
-    print(ok_line, flush=True)
-    ev_name = os.environ.get("GITHUB_EVENT_NAME", "").strip().lower()
-    utc_now = datetime.now(timezone.utc)
-    if ev_name == "workflow_dispatch" or utc_now.hour in (8, 9):
-        reason = "فحص يدوي" if ev_name == "workflow_dispatch" else "تقرير يومي"
-        send_tg(
-            f"✅🛡️ تقرير الحارس ({reason} — Watchdog v5.1)\n"
-            f"⏱ {utc_now.strftime('%Y-%m-%d %H:%M UTC')}\n"
-            f"• القنوات الـ 4 و ECDSA ومرآة Cloudflare: سليمة 100% ✓\n"
-            f"• العمال (mirror / relay / vip1 / beacon): متصلة ✓\n"
-            f"• الراصد الرئيسي + الراصد السري + Workflows: سليمة ✓\n"
-            f"• update seq={ch_seqs.get('update.json', 0)} | net seq={ch_seqs.get('network.json', 0)}"
-        )
+    print("[✓] Watchdog v5.0: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers, Feeds, Route-Pool, Repo size & Workflows healthy.")
 
 if __name__ == "__main__":
     main()
