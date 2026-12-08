@@ -1322,7 +1322,7 @@ public final class RealExitVerifier {
         hs[0] = 1; hs[1] = (byte) (bArr.length >>> 16); hs[2] = (byte) (bArr.length >>> 8); hs[3] = (byte) bArr.length;
         System.arraycopy(bArr, 0, hs, 4, bArr.length);
 
-        byte[] pl = new byte[16]; pl[0] = 1; pl[1] = 8;
+        byte[] pl = new byte[16]; pl[0] = 25; pl[1] = 1;
         long sec = System.currentTimeMillis() / 1000L;
         pl[4] = (byte) (sec >>> 24); pl[5] = (byte) (sec >>> 16); pl[6] = (byte) (sec >>> 8); pl[7] = (byte) sec;
         if (sid8 != null) System.arraycopy(sid8, 0, pl, 8, Math.min(8, sid8.length));
@@ -3664,9 +3664,14 @@ def _mw_prune_ip_rep_cache(cache_obj, now_ts: int) -> dict:
     return {ip_k: f"{tier}:{ts}" for ts, ip_k, tier in parsed_fresh}
 
 
+# MW_P0_PACK1_FEEDER
 def _mw_check_circuit_breaker(pub_cnt: int, cc_cnt: int, prev_lines: list, force_flag: bool = False) -> bool:
     if force_flag:
         return False
+    if len(prev_lines) > 0 and pub_cnt == 0:
+        return True
+    if len(prev_lines) >= 30 and pub_cnt < 15:
+        return True
     if len(prev_lines) < CIRCUIT_BREAKER_MIN_NODES:
         return False
     return (pub_cnt < CIRCUIT_BREAKER_MIN_NODES) or (cc_cnt < CIRCUIT_BREAKER_MIN_COUNTRIES)
@@ -3695,11 +3700,11 @@ def _mw_apply_tg_self_healing(sources_state: dict, seed_health: dict, auto_sourc
             canon = ext_tg_urls.get(ulow)
             if canon and canon in seed_health and isinstance(seed_health[canon], dict):
                 seed_health[canon]["quarantine_until"] = 0
-                seed_health[canon]["fails"] = 0
+                seed_health[canon]["zero_runs"] = 0
             acanon = auto_by_low.get(ulow)
             if acanon and acanon in auto_sources and isinstance(auto_sources[acanon], dict):
                 auto_sources[acanon]["quarantine_until"] = 0
-                auto_sources[acanon]["fails"] = 0
+                auto_sources[acanon]["zero_runs"] = 0
         sources_state["seed_health"] = seed_health
         sources_state["auto_sources"] = auto_sources
         return 0, 0, html_anomaly_alert
@@ -3716,7 +3721,7 @@ def _mw_apply_tg_self_healing(sources_state: dict, seed_health: dict, auto_sourc
             sh = dict(seed_health.get(canon, {}))
             if cnt > 0:
                 sh["tg_zero_streak"] = 0
-                sh["fails"] = 0
+                sh["zero_runs"] = 0
                 sh["quarantine_until"] = 0
                 sh["last_ok"] = now_ts
             else:
@@ -3746,7 +3751,8 @@ def _mw_apply_tg_self_healing(sources_state: dict, seed_health: dict, auto_sourc
                 auto_sources[url] = {
                     "bucket": bkt,
                     "name": lbl,
-                    "fails": 0,
+                    "zero_runs": 0,
+                    "ok_runs": 1,
                     "quarantine_until": 0,
                     "promoted_ts": now_ts,
                     "last_ok": now_ts,
@@ -4134,7 +4140,7 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
-    _active_seed_urls = {u for _, _, u, _ in SEED_FEEDS}
+    _active_seed_urls = {u for _, _, u, _ in SEED_FEEDS} | {u for _, _, u, _ in EXTERNAL_NON_GH_FEEDS}
     for _su in list(seed_health.keys()):
         if _su not in _active_seed_urls:
             del seed_health[_su]
@@ -4210,6 +4216,7 @@ def main() -> int:
     feed_stats = []
     near_buckets, eu_buckets, global_buckets = [], [], []
     fp_source_count = {}
+    _tg_failed_wave1 = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
             u_near, u_eu, u_glob = [], [], []
@@ -4234,12 +4241,15 @@ def main() -> int:
             feed_stats.append((name, len(items), len(u_near) + len(u_eu) + len(u_glob)))
 
             # Track source health & quarantine dead sources automatically
+            _is_tg_src = "t.me/s/" in url.lower()
             if url in auto_sources:
                 m = auto_sources[url]
                 if len(items) > 0:
                     m["zero_runs"] = 0
                     m["ok_runs"] = int(m.get("ok_runs", 0)) + 1
                     m["quarantine_until"] = 0
+                elif _is_tg_src:
+                    _tg_failed_wave1.append(url)
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
                     if m["zero_runs"] >= 6:
@@ -4252,10 +4262,28 @@ def main() -> int:
                     sh["zero_runs"] = 0
                     sh["ok_runs"] = int(sh.get("ok_runs", 0)) + 1
                     sh["quarantine_until"] = 0
+                elif _is_tg_src:
+                    _tg_failed_wave1.append(url)
                 else:
                     sh["zero_runs"] = int(sh.get("zero_runs", 0)) + 1
                     if sh["zero_runs"] >= 5:
                         sh["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
+
+    if _tg_failed_wave1:
+        with _MW_TG_HEALTH_LOCK:
+            _tg_wave1_outage = (_MW_TG_STATS["checked"] >= 5 and _MW_TG_STATS["ok"] == 0)
+        if not _tg_wave1_outage:
+            for _tu in _tg_failed_wave1:
+                if _tu in auto_sources:
+                    _m = auto_sources[_tu]
+                    _m["zero_runs"] = int(_m.get("zero_runs", 0)) + 1
+                    if _m["zero_runs"] >= 6:
+                        del auto_sources[_tu]
+                    elif _m["zero_runs"] >= 3:
+                        _m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
+                else:
+                    _sh = seed_health.setdefault(_tu, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
+                    _sh["zero_runs"] = int(_sh.get("zero_runs", 0)) + 1
 
 
     # 4b) Wave 2: Recursive Sub-Link Harvester (workers.dev / pages.dev / GitLab / YAML) + Auto TG Discovery
@@ -4401,7 +4429,7 @@ def main() -> int:
 
     print(
         f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
-        f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
+        f"(Prev={len(prev_cands)}, Rare={len(rare_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
     if not candidates:
@@ -4775,9 +4803,8 @@ def main() -> int:
             elif _cc in EU_LOW_PING_COUNTRIES:
                 eu_added += 1
 
-    if not final_nodes or (prev_line_cnt >= 30 and len(final_nodes) < 15):
-        print(f"[WARN] Safety Floor triggered (found={len(final_nodes)}, prev={prev_line_cnt}) — preserving previous feed.")
-        send_telegram(f"⚠️ صمّام أمان الراصد الرئيسي: عدد السيرفرات الجدد ({len(final_nodes)}) قليل مقارنة بالسابق ({prev_line_cnt}) — تم الإبقاء على القائمة السليمة السابقة.")
+    if not final_nodes and prev_line_cnt == 0:
+        print("[WARN] No verified servers found and no previous feed to preserve.")
         return 0
 
     # Re-order final vip_clean.txt cleanly: NEAR -> Top AI -> EU -> Global (each sorted by quality)
