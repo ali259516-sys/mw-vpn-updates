@@ -12,7 +12,7 @@ on:
       - 'scripts/mirror_and_alert.py'
       - '.github/workflows/mirror_vault_guard.yml'
   schedule:
-    - cron: '30 */6 * * *'
+    - cron: '37 */6 * * *'
   workflow_dispatch:
     inputs:
       target_branch:
