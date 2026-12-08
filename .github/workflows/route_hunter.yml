@@ -2,7 +2,7 @@ name: Global Zero-CF Route Pool Scanner
 
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '11 */3 * * *'
   workflow_dispatch:
 
 concurrency:
