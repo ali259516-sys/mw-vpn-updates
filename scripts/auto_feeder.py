@@ -369,8 +369,8 @@ RARE_COUNTRIES = {
 }
 
 MAX_PREV_CANDIDATES = 1000
-MAX_STAGE1_RAW = 24000
-MAX_STAGE2_ALIVE = 6500
+MAX_STAGE1_RAW = 32000
+MAX_STAGE2_ALIVE = 9500
 MAX_FINAL_NODES = 720
 MAX_RAW_BYTES = 245_000
 MIN_ACCEPTABLE_KBPS = 50
@@ -386,7 +386,7 @@ MAX_PER_HOST_NEAR = 5
 MAX_PER_HOST_GLOBAL = 3
 
 MAX_AUTO_DISCOVERED_SOURCES = 280
-MAX_COUNTRY_HUB_FEEDS = 820
+MAX_COUNTRY_HUB_FEEDS = 1050
 DISCOVERY_INTERVAL_SEC = 3 * 3600
 COUNTRY_HUB_DISCOVERY_INTERVAL_SEC = 6 * 3600
 PREV_GHOST_POOL_FILE = "prev_route_pool.json"
@@ -2311,8 +2311,8 @@ public final class RealExitVerifier {
         if (rows.isEmpty()) return;
 
         // ===== STAGE 1: Ultra-Fast 280-Thread TCP Pre-Filter (Eliminates 80%+ dead nodes in <=65s) =====
-        final long s1DeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
-        int s1Workers = Math.min(400, Math.max(16, rows.size()));
+        final long s1DeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(105);
+        int s1Workers = Math.min(450, Math.max(16, rows.size()));
         ExecutorService s1Pool = Executors.newFixedThreadPool(s1Workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2343,7 +2343,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        s1Latch.await(95, TimeUnit.SECONDS);
+        s1Latch.await(110, TimeUnit.SECONDS);
         s1Pool.shutdownNow();
 
         // Stratified Round-Robin Selection for Stage 2 (guarantees EVERY country gets verified!)
@@ -2369,7 +2369,7 @@ public final class RealExitVerifier {
         int maxListLen = 0;
         for (String ck : ccKeys) {
             List<String[]> lst = new ArrayList<>(aliveByCc.get(ck));
-            int cap = arabSet.contains(ck) ? 180 : ("ZZ".equals(ck) ? 1800 : (megaSet.contains(ck) ? 140 : 110));
+            int cap = arabSet.contains(ck) ? 260 : ("ZZ".equals(ck) ? 2600 : (megaSet.contains(ck) ? 160 : 180));
             if (lst.size() > cap) lst = lst.subList(0, cap);
             ccLists.put(ck, lst);
             if (lst.size() > maxListLen) maxListLen = lst.size();
@@ -2391,7 +2391,7 @@ public final class RealExitVerifier {
         if (stage2Rows.isEmpty()) return;
 
         // ===== STAGE 2: Deep Real-Exit GeoIP (4 Fallbacks + Fast TLS-Fail Cut) + 64KB Speed + CF WAF + AI =====
-        int workers = Math.min(160, Math.max(16, stage2Rows.size()));
+        int workers = Math.min(220, Math.max(16, stage2Rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2457,8 +2457,8 @@ public final class RealExitVerifier {
                             boolean isNearRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 2800 || bwProbes.incrementAndGet() <= 5400)
-                                    : (bwProbes.incrementAndGet() <= 5400);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 4500 || bwProbes.incrementAndGet() <= 8500)
+                                    : (bwProbes.incrementAndGet() <= 8500);
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
@@ -3401,7 +3401,7 @@ def discover_country_hub_feeds(sources_state: dict, now_ts: int) -> int:
             return
         if raw_url in hub_map or cc not in VALID_ISO2_SET:
             return
-        cc_cap = 15 if cc in ARAB_COUNTRIES else (4 if cc in MEGA_COUNTRIES else 9)
+        cc_cap = 18 if cc in ARAB_COUNTRIES else (4 if cc in MEGA_COUNTRIES else 12)
         if per_cc_cnt.get(cc, 0) >= cc_cap:
             return
         bucket = "NEAR" if cc in NEAR_LOW_PING_COUNTRIES else ("EU" if cc in MEGA_COUNTRIES else "RARE")
@@ -3782,7 +3782,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env_java,
-                timeout=490,
+                timeout=560,
             )
             out_bytes = proc.stdout or b""
         except subprocess.TimeoutExpired as te:
@@ -3947,6 +3947,9 @@ def main() -> int:
 
     # 1) Autonomous Country-Hub Tree Crawler + Global Meta-Crawler (v8.0)
     country_hub_feeds = sources_state.setdefault("country_hub_feeds", {})
+    if not sources_state.get("v84_high_ceiling_reset"):
+        sources_state["last_country_hub_ts"] = 0
+        sources_state["v84_high_ceiling_reset"] = True
     if not sources_state.get("v83_tri_zone_reset"):
         for _old_u in [u for u in list(country_hub_feeds.keys()) if "V2RayScrapeByCountry/main/output_configs/" in u]:
             del country_hub_feeds[_old_u]
@@ -4117,7 +4120,7 @@ def main() -> int:
     # Balance candidates INSIDE each country across sources, then interleave 1-per-country for Stage 1!
     cc_balanced = {}
     for hcc, src_buckets in cc_source_lists.items():
-        cap = 6000 if hcc == "ZZ" else (500 if hcc in ARAB_COUNTRIES else (260 if hcc in MEGA_COUNTRIES else 220))
+        cap = 8000 if hcc == "ZZ" else (650 if hcc in ARAB_COUNTRIES else (300 if hcc in MEGA_COUNTRIES else 300))
         cc_balanced[hcc] = round_robin_pick(src_buckets, cap)
 
     arab_hint_counts = {c: len(cc_balanced[c]) for c in sorted(cc_balanced) if c in ARAB_COUNTRIES}
@@ -4134,7 +4137,7 @@ def main() -> int:
     hint_cc_count = len([c for c in ordered_hint_ccs if c != "ZZ"])
 
     print(
-        f"[INFO] Cloud Hunter v8.3 143-CC Hub + Tri-Zone verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v8.4 High-Ceiling + Rare-Shield verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Fresh={len(fresh_cands)}, HintCCs={hint_cc_count}) "
         f"from {len(active_feeds)} active feeds (hubs={len(country_hub_feeds)} +{newly_discovered_hubs}, "
         f"auto={len(auto_sources)} +{newly_discovered_sources}, quarantined={quarantined_count})."
@@ -4189,15 +4192,16 @@ def main() -> int:
                 [n for n in cc_nodes if 15 <= n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
-            max_fb_rtt = 3200 if is_arab_cc else (850 if cc in MEGA_COUNTRIES else 2500)
+            is_rare_cc = cc not in MEGA_COUNTRIES
+            max_fb_rtt = 4200 if is_arab_cc else (850 if cc in MEGA_COUNTRIES else 3800)
             fallback_list = sorted(
                 [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= max_fb_rtt],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
             dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > max_fb_rtt)
             kept_list = list(fast_list)
-            slow_target = 16 if is_arab_cc else 4
-            fb_target = 12 if is_arab_cc else 3
+            slow_target = 18 if is_arab_cc else (6 if is_rare_cc else 4)
+            fb_target = 14 if is_arab_cc else (5 if is_rare_cc else 3)
             if len(kept_list) < slow_target and slow_list:
                 need = slow_target - len(kept_list)
                 kept_list.extend(slow_list[:need])
@@ -4210,6 +4214,17 @@ def main() -> int:
                 slow_dropped += max(0, len(fallback_list) - need_fb) + dropped_ultra
             else:
                 slow_dropped += len(fallback_list) + dropped_ultra
+            # Zero-Extinction Rare Shield: last-resort rescue (up to 6000ms, kbps>0 first) so distant verified rare CCs never drop to 0
+            if not kept_list and is_rare_cc:
+                usable_cands = [n for n in cc_nodes if n["rtt"] <= 6000]
+                if usable_cands:
+                    best_surv = min(
+                        usable_cands,
+                        key=lambda x: (0 if x["kbps"] > 0 else (1 if x["kbps"] < 0 else 2), -x["kbps"], x["rtt"]),
+                    )
+                    kept_list.append(best_surv)
+                    if slow_dropped > 0:
+                        slow_dropped -= 1
             for node in kept_list:
                 verified_fps.add(node["fp"])
                 if node.get("is_prev"):
@@ -4629,7 +4644,7 @@ def main() -> int:
         _occ = str(old_e.get("cc", "")).upper()
         is_arab_cc = _occ in ARAB_COUNTRIES
         is_rare_cc = _occ not in MEGA_COUNTRIES
-        if (streak >= 3 and fails <= 1) or (is_arab_cc and fails <= 4) or (is_rare_cc and streak >= 1 and fails <= 3):
+        if (streak >= 3 and fails <= 1) or (is_arab_cc and fails <= 5) or (is_rare_cc and fails <= 5):
             e_copy = dict(old_e)
             e_copy["fails"] = fails
             new_registry[fp] = e_copy
@@ -4653,7 +4668,7 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.3 143-CC Hub + Tri-Zone + Non-CF GeoIP {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.4 High-Ceiling + Rare-Shield + Non-CF GeoIP {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
@@ -4678,7 +4693,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "8.3",
+        "version": "8.4",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -4706,7 +4721,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.3 143-CC Hub + Tri-Zone)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.4 High-Ceiling + Rare-Shield)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
