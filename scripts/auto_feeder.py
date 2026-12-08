@@ -358,93 +358,27 @@ PREV_FEED_FILE = "prev_vip_clean.txt"
 PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
-MEGA_COUNTRIES = {"US", "DE", "FR", "NL", "GB", "JP", "SG", "CA"}
-ARAB_COUNTRIES = {"AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "LB", "MA", "TN", "DZ", "PS"}
-RARE_COUNTRIES = {
-    "AU", "NZ", "TW", "MY", "TH", "VN", "PH", "ID", "KR", "IN", "KZ", "UZ", "PK", "BD", "LK", "NP", "KH", "LA", "MN", "BN",
-    "BR", "MX", "CL", "AR", "CO", "PE", "PA", "EC", "UY", "CR", "PY", "BO", "DO", "GT", "HN", "SV", "NI", "JM", "TT", "PR",
-    "ZA", "MA", "TN", "DZ", "NG", "KE", "GH", "MU", "SN", "TZ", "RW", "NA", "BW", "UG", "ZM", "AO", "CI", "CM", "ET", "SC",
-    "CZ", "FI", "NO", "IE", "PT", "HU", "UA", "MD", "RS", "HR", "SK", "SI", "LT", "LV", "EE",
-    "DK", "BE", "IS", "LU", "CH", "AT", "ES", "PL", "SE", "IT", "AL", "BA", "MK", "ME", "MT", "AD", "MC", "LI", "SM",
-}
+MAX_PREV_CANDIDATES = 650
+MAX_NEAR_CANDIDATES = 1600
+MAX_EU_CANDIDATES = 1000
+MAX_GLOBAL_CANDIDATES = 2600
 
-MAX_PREV_CANDIDATES = 1000
-MAX_STAGE1_RAW = 32000
-MAX_STAGE2_ALIVE = 9500
-MAX_FINAL_NODES = 720
-MAX_RAW_BYTES = 245_000
+MAX_FINAL_NODES = 480
 MIN_ACCEPTABLE_KBPS = 50
-NEAR_RESERVED_SLOTS = 150
-AI_BRIDGE_RESERVED_SLOTS = 42
-EU_RESERVED_SLOTS = 210
-EU_COUNTRY_CAP = 38
-US_COUNTRY_CAP = 36
-OTHER_COUNTRY_CAP = 30
+NEAR_RESERVED_SLOTS = 140
+AI_BRIDGE_RESERVED_SLOTS = 36
+EU_RESERVED_SLOTS = 180
+EU_COUNTRY_CAP = 36
+US_COUNTRY_CAP = 34
+OTHER_COUNTRY_CAP = 28
 MAX_PER_SUBNET_NEAR = 10
 MAX_PER_SUBNET_GLOBAL = 8
 MAX_PER_HOST_NEAR = 5
 MAX_PER_HOST_GLOBAL = 3
 
-MAX_AUTO_DISCOVERED_SOURCES = 280
-MAX_COUNTRY_HUB_FEEDS = 1050
+MAX_AUTO_DISCOVERED_SOURCES = 340
 DISCOVERY_INTERVAL_SEC = 3 * 3600
-COUNTRY_HUB_DISCOVERY_INTERVAL_SEC = 6 * 3600
 PREV_GHOST_POOL_FILE = "prev_route_pool.json"
-
-# Active 2026 Per-Country Super-Hubs (auto-crawled via GitHub Trees API for 80-130+ live countries)
-COUNTRY_HUB_REPOS = [
-    ("miladtahanian/V2RayScrapeByCountry", "main", ("countries/",)),
-    ("itsyebekhe/PSG", "main", ("subscriptions/locations/normal/", "subscriptions/locations/")),
-    ("0xRadikal/Free-v2ray-Configs", "main", ("countries/",)),
-    ("Danialsamadi/v2go", "main", ("splitted-by-country/",)),
-    ("Au1rxx/free-vpn-subscriptions", "main", ("output/country/",)),
-    ("SoliSpirit/v2ray-configs", "main", ("countries/",)),
-    ("F0rc3Run/F0rc3Run", "main", ("splitted-by-country/",)),
-    ("Argh73/VpnConfigCollector", "main", ("splitted-by-country/",)),
-    ("sakha1370/OpenRay", "main", ("output/country/",)),
-    ("ShatakVPN/ConfigForge-V2Ray", "main", ("configs/",)),
-]
-
-COUNTRY_NAME_TO_ISO2 = {
-    "albania": "AL", "algeria": "DZ", "andorra": "AD", "angola": "AO", "argentina": "AR",
-    "armenia": "AM", "australia": "AU", "austria": "AT", "azerbaijan": "AZ", "bahamas": "BS",
-    "bahrain": "BH", "bangladesh": "BD", "barbados": "BB", "belgium": "BE", "belize": "BZ",
-    "benin": "BJ", "bermuda": "BM", "bhutan": "BT", "bolivia": "BO", "bosnia": "BA",
-    "bosnia_and_herzegovina": "BA", "botswana": "BW", "brazil": "BR", "brunei": "BN",
-    "bulgaria": "BG", "burkina_faso": "BF", "cambodia": "KH", "cameroon": "CM", "canada": "CA",
-    "chile": "CL", "colombia": "CO", "costa_rica": "CR", "cote_divoire": "CI", "ivory_coast": "CI",
-    "croatia": "HR", "cyprus": "CY", "czech": "CZ", "czechia": "CZ", "czech_republic": "CZ",
-    "denmark": "DK", "djibouti": "DJ", "dominican_republic": "DO", "ecuador": "EC", "egypt": "EG",
-    "el_salvador": "SV", "estonia": "EE", "ethiopia": "ET", "fiji": "FJ", "finland": "FI",
-    "france": "FR", "gabon": "GA", "gambia": "GM", "georgia": "GE", "germany": "DE",
-    "ghana": "GH", "gibraltar": "GI", "greece": "GR", "greenland": "GL", "guatemala": "GT",
-    "guinea": "GN", "guyana": "GY", "haiti": "HT", "honduras": "HN", "hungary": "HU",
-    "iceland": "IS", "india": "IN", "indonesia": "ID", "ireland": "IE", "israel": "IL",
-    "italy": "IT", "jamaica": "JM", "japan": "JP", "jordan": "JO", "kazakhstan": "KZ",
-    "kenya": "KE", "korea": "KR", "south_korea": "KR", "republic_of_korea": "KR",
-    "kosovo": "XK", "kuwait": "KW", "kyrgyzstan": "KG", "laos": "LA", "latvia": "LV",
-    "lebanon": "LB", "lesotho": "LS", "liberia": "LR", "liechtenstein": "LI", "lithuania": "LT",
-    "luxembourg": "LU", "macedonia": "MK", "north_macedonia": "MK", "madagascar": "MG",
-    "malawi": "MW", "malaysia": "MY", "maldives": "MV", "mali": "ML", "malta": "MT",
-    "mauritania": "MR", "mauritius": "MU", "mexico": "MX", "moldova": "MD", "monaco": "MC",
-    "mongolia": "MN", "montenegro": "ME", "morocco": "MA", "mozambique": "MZ", "namibia": "NA",
-    "nepal": "NP", "netherlands": "NL", "holland": "NL", "new_zealand": "NZ", "nicaragua": "NI",
-    "niger": "NE", "nigeria": "NG", "norway": "NO", "oman": "OM", "pakistan": "PK",
-    "palestine": "PS", "panama": "PA", "papua_new_guinea": "PG", "paraguay": "PY", "peru": "PE",
-    "philippines": "PH", "poland": "PL", "portugal": "PT", "puerto_rico": "PR", "qatar": "QA",
-    "reunion": "RE", "romania": "RO", "rwanda": "RW", "san_marino": "SM", "saudi": "SA",
-    "saudi_arabia": "SA", "senegal": "SN", "serbia": "RS", "seychelles": "SC",
-    "sierra_leone": "SL", "singapore": "SG", "slovakia": "SK", "slovenia": "SI",
-    "south_africa": "ZA", "spain": "ES", "sri_lanka": "LK", "suriname": "SR", "sweden": "SE",
-    "switzerland": "CH", "taiwan": "TW", "tajikistan": "TJ", "tanzania": "TZ", "thailand": "TH",
-    "togo": "TG", "trinidad_and_tobago": "TT", "tunisia": "TN", "turkey": "TR", "turkiye": "TR",
-    "turkmenistan": "TM", "uganda": "UG", "ukraine": "UA", "uae": "AE",
-    "united_arab_emirates": "AE", "uk": "GB", "britain": "GB", "united_kingdom": "GB",
-    "usa": "US", "united_states": "US", "united_states_of_america": "US", "uruguay": "UY",
-    "uzbekistan": "UZ", "vietnam": "VN", "viet_nam": "VN", "zambia": "ZM",
-}
-VALID_ISO2_SET = set(COUNTRY_NAME_TO_ISO2.values()) - BLOCKED_COUNTRIES
-
 META_DIRECTORIES_V7 = [
     "https://raw.githubusercontent.com/mehdirzfx/v2ray-sub/main/README.md",
     "https://raw.githubusercontent.com/Kolandone/v2raycollector/main/Sources.json",
@@ -464,7 +398,7 @@ GHOST_CDN_NETS = [
     ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
     ipaddress.ip_network("199.232.0.0/16"),
 ]
-SOURCE_QUARANTINE_SEC = 2 * 3600
+SOURCE_QUARANTINE_SEC = 24 * 3600
 
 # Self-contained Zero-Dependency Java 8+ Real Tunnel Exit-IP + 64KB Speed + CF WAF + 2-Gate Fair AI Verifier
 JAVA_VERIFIER_SRC = r"""
@@ -489,9 +423,6 @@ import javax.net.ssl.*;
 public final class RealExitVerifier {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern TRACE_LOC = Pattern.compile("loc=([A-Z]{2})");
-    private static final Pattern TRACE_IP = Pattern.compile("(?m)^ip=([^\\s]+)");
-    private static final Pattern JSON_CC = Pattern.compile("\"country\"\\s*:\\s*\"([A-Z]{2})\"");
-    private static final Pattern JSON_IP = Pattern.compile("\"ip\"\\s*:\\s*\"([^\"]+)\"");
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final byte[] SS_SUBKEY_INFO = "ss-subkey".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] VMESS_MAGIC = "c48619fe-8f02-49e0-b9e9-edf763e17e21".getBytes(StandardCharsets.US_ASCII);
@@ -1796,18 +1727,16 @@ public final class RealExitVerifier {
         }
     }
 
-    private static String queryGeoViaProxy(String[] f, String geoHost, String path, int mode, int[] rttOut, String[] exitIpOut) {
+    private static String queryGeoViaProxy(String[] f, String geoHost, String path, boolean trace, int[] rttOut) {
         Socket proxy = null;
         SSLSocket ssl = null;
-        boolean tlsDone = false;
         try {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return "DEAD";
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isNear);
             if (proxy == null) return "DEAD";
-            ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 4800 : 3200);
-            tlsDone = true;
+            ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 5500 : 3400);
             OutputStream out = ssl.getOutputStream();
             out.write(("GET " + path + " HTTP/1.1\r\nHost: " + geoHost + "\r\nUser-Agent: Mozilla/5.0\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
@@ -1815,7 +1744,7 @@ public final class RealExitVerifier {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(1024);
             byte[] buf = new byte[1024];
             InputStream in = ssl.getInputStream();
-            long rdEnd = System.currentTimeMillis() + (isNear ? 4000L : 3000L);
+            long rdEnd = System.currentTimeMillis() + 3400L;
             try {
                 while (baos.size() < 4096 && System.currentTimeMillis() < rdEnd) {
                     int r = in.read(buf);
@@ -1834,33 +1763,9 @@ public final class RealExitVerifier {
                 body = decodeChunkedBody(body);
             }
             body = body.trim();
-            if (mode == 1) {
+            if (trace) {
                 Matcher m = TRACE_LOC.matcher(body);
-                if (m.find()) {
-                    if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
-                        Matcher ipm = TRACE_IP.matcher(body);
-                        if (ipm.find()) {
-                            String eip = ipm.group(1).trim();
-                            if (eip.length() >= 7 && eip.length() <= 45) exitIpOut[0] = eip;
-                        }
-                    }
-                    return m.group(1).toUpperCase(Locale.ROOT);
-                }
-                return null;
-            }
-            if (mode == 2) {
-                Matcher cm = JSON_CC.matcher(body);
-                if (cm.find()) {
-                    if (exitIpOut != null && exitIpOut.length > 0 && exitIpOut[0].isEmpty()) {
-                        Matcher ipm = JSON_IP.matcher(body);
-                        if (ipm.find()) {
-                            String eip = ipm.group(1).trim();
-                            if (eip.length() >= 7 && eip.length() <= 45) exitIpOut[0] = eip;
-                        }
-                    }
-                    return cm.group(1).toUpperCase(Locale.ROOT);
-                }
-                return null;
+                return m.find() ? m.group(1).toUpperCase(Locale.ROOT) : null;
             }
             for (String ln : body.split("\r?\n")) {
                 String t = ln.trim().toUpperCase(Locale.ROOT);
@@ -1870,7 +1775,7 @@ public final class RealExitVerifier {
             }
             return null;
         } catch (Throwable ignored) {
-            return tlsDone ? null : "TLS_FAIL";
+            return null;
         } finally {
             try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
             try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
@@ -1888,7 +1793,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             String host = "speed.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -1937,7 +1842,7 @@ public final class RealExitVerifier {
                             }
                         } catch (Throwable ignored) {}
                         long durMs = Math.max(15L, (System.nanoTime() - tStart) / 1_000_000L);
-                        if (total >= 4096) {
+                        if (total >= 8192) {
                             out[0] = (int) Math.max(1L, (total * 1000L) / (durMs * 1024L));
                             out[1] = 1;
                             return out;
@@ -1958,7 +1863,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             String host = "cdn.jsdelivr.net";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -1986,7 +1891,7 @@ public final class RealExitVerifier {
                         }
                     } catch (Throwable ignored) {}
                     long durMs = Math.max(15L, (System.nanoTime() - tStart) / 1_000_000L);
-                    if (total >= 4096) {
+                    if (total >= 16384) {
                         out[0] = (int) Math.max(1L, (total * 1000L) / (durMs * 1024L));
                     }
                 }
@@ -2012,7 +1917,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             String host = "www.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2044,7 +1949,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             String host = "generativelanguage.googleapis.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2097,119 +2002,73 @@ public final class RealExitVerifier {
         }
     }
 
-    private static boolean isAllowedAiGl(String cc) {
-        if (cc == null || cc.length() != 2) return false;
-        return "US".equals(cc) || "CA".equals(cc) || "SG".equals(cc)
-                || "JP".equals(cc) || "AU".equals(cc) || "AE".equals(cc) || "SA".equals(cc);
-    }
-
     private static boolean queryGeminiAppCleanViaProxy(String[] f) {
-        String ip = resolvePublicIpv4(f[2]);
-        if (ip == null) return false;
-        boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
-        String curHost = "gemini.google.com";
-        String curPath = "/app";
-
-        for (int hop = 0; hop < 3; hop++) {
-            Socket proxy = null;
-            SSLSocket ssl = null;
+        Socket proxy = null;
+        SSLSocket ssl = null;
+        try {
+            String ip = resolvePublicIpv4(f[2]);
+            if (ip == null) return false;
+            int[] dummyRtt = {0};
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            String host = "gemini.google.com";
+            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
+            if (proxy == null) return false;
+            ssl = wrapStrictTls(proxy, host, 443, 3800);
+            OutputStream out = ssl.getOutputStream();
+            out.write(("GET /app HTTP/1.1\r\n"
+                    + "Host: " + host + "\r\n"
+                    + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
+                    + "Accept-Language: en-US,en;q=0.9\r\n"
+                    + "Accept-Encoding: identity\r\n"
+                    + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
+            byte[] buf = new byte[1024];
+            InputStream in = ssl.getInputStream();
+            long rdDeadline = System.currentTimeMillis() + 3600L;
             try {
-                int[] dummyRtt = {0};
-                proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], curHost, 443, dummyRtt, isNear);
-                if (proxy == null) return false;
-                ssl = wrapStrictTls(proxy, curHost, 443, 4000);
-                OutputStream out = ssl.getOutputStream();
-                out.write(("GET " + curPath + " HTTP/1.1\r\n"
-                        + "Host: " + curHost + "\r\n"
-                        + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
-                        + "Accept-Language: en-US,en;q=0.9\r\n"
-                        + "Accept-Encoding: identity\r\n"
-                        + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                out.flush();
-                ByteArrayOutputStream baos = new ByteArrayOutputStream(8192);
-                byte[] buf = new byte[4096];
-                InputStream in = ssl.getInputStream();
-                long rdDeadline = System.currentTimeMillis() + 3800L;
-                try {
-                    while (baos.size() < 40960 && System.currentTimeMillis() < rdDeadline) {
-                        int r = in.read(buf);
-                        if (r <= 0) break;
-                        baos.write(buf, 0, r);
-                        if (baos.size() >= 4096) {
-                            String headChk = new String(baos.toByteArray(), 0, Math.min(baos.size(), 2048), StandardCharsets.US_ASCII);
-                            if (headChk.contains("\r\n\r\n") && !headChk.startsWith("HTTP/1.1 200") && !headChk.startsWith("HTTP/1.0 200")) {
-                                break;
-                            }
-                        }
-                    }
-                } catch (Throwable ignored) {}
-                if (baos.size() == 0) return false;
-                String sample = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                String lower = sample.toLowerCase(Locale.ROOT);
-                String first = lower.split("\r?\n", 2)[0];
-                String loc = "";
-                for (String ln : sample.split("\r?\n")) {
-                    if (ln.isEmpty()) break;
-                    if (ln.toLowerCase(Locale.ROOT).startsWith("location:")) {
-                        loc = ln.substring(9).trim();
-                        break;
+                while (baos.size() < 8192 && System.currentTimeMillis() < rdDeadline) {
+                    int r = in.read(buf);
+                    if (r <= 0) break;
+                    baos.write(buf, 0, r);
+                    if (baos.size() >= 4096) {
+                        String cur = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                        if (cur.contains("\r\n\r\n") && !cur.startsWith("HTTP/1.1 200")) break;
                     }
                 }
-                String locLow = loc.toLowerCase(Locale.ROOT);
-                if (locLow.contains("consent.")) {
-                    Matcher cGlM = CONSENT_GL_PAT.matcher(loc);
-                    if (cGlM.find() && !isAllowedAiGl(cGlM.group(1).toUpperCase(Locale.ROOT))) {
-                        return false;
-                    }
+            } catch (Throwable ignored) {}
+            if (baos.size() == 0) return false;
+            String sample = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            String lower = sample.toLowerCase(Locale.ROOT);
+            String first = lower.split("\r?\n", 2)[0];
+            String loc = "";
+            for (String ln : sample.split("\r?\n")) {
+                if (ln.isEmpty()) break;
+                if (ln.toLowerCase(Locale.ROOT).startsWith("location:")) {
+                    loc = ln.substring(9).trim().toLowerCase(Locale.ROOT);
+                    break;
                 }
-                if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429") || first.contains(" 503")
-                        || locLow.contains("/faq") || locLow.contains("support.google.com")
-                        || locLow.contains("consent.google.com") || locLow.contains("unsupported")
-                        || locLow.contains("sorry") || locLow.contains("not_available")
-                        || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
-                        || lower.contains("country_not_supported")
-                        || lower.contains("location is not supported") || lower.contains("isn't currently supported")
-                        || lower.contains("isn&#39;t currently supported") || lower.contains("isn&#x27;t currently supported")
-                        || lower.contains("not currently supported in your country")
-                        || lower.contains("not supported in your country")
-                        || lower.contains("not available in your country")
-                        || lower.contains("unavailable in your country")
-                        || lower.contains("not available in your region")) {
-                    return false;
-                }
-                if (first.contains(" 200")) {
-                    return baos.size() >= 1024 && (lower.contains("gemini") || lower.contains("wiz_global_data") || lower.contains("bard"));
-                }
-                if (first.contains(" 301") || first.contains(" 302") || first.contains(" 303") || first.contains(" 307") || first.contains(" 308")) {
-                    if (locLow.contains("accounts.google.com")) {
-                        return true;
-                    }
-                    if (loc.startsWith("/")) {
-                        curPath = loc;
-                        continue;
-                    }
-                    if (locLow.equals("https://gemini.google.com")) {
-                        curHost = "gemini.google.com";
-                        curPath = "/";
-                        continue;
-                    }
-                    if (locLow.startsWith("https://gemini.google.com/")) {
-                        curHost = "gemini.google.com";
-                        curPath = loc.substring("https://gemini.google.com".length());
-                        if (curPath.isEmpty()) curPath = "/";
-                        continue;
-                    }
-                    return false;
-                }
-                return false;
-            } catch (Throwable ignored) {
-                return false;
-            } finally {
-                try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
-                try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
             }
+            Matcher cGlM = CONSENT_GL_PAT.matcher(sample);
+            if (cGlM.find()) {
+                String cGl = cGlM.group(1).toUpperCase(Locale.ROOT);
+                if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
+            }
+            if (first.contains(" 403") || first.contains(" 451") || first.contains(" 429")
+                    || loc.contains("/faq") || loc.contains("unsupported") || loc.contains("sorry")
+                    || lower.contains("google.com/sorry") || lower.contains("unsupported_country")
+                    || lower.contains("location is not supported")) {
+                return false;
+            }
+            return first.contains(" 200")
+                    || ((first.contains(" 301") || first.contains(" 302") || first.contains(" 307"))
+                        && (loc.contains("gemini.google.com") || loc.contains("accounts.google.com") || loc.startsWith("/")));
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
+            try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
         }
-        return false;
     }
 
     private static boolean queryYoutubeGeoCleanViaProxy(String[] f) {
@@ -2219,79 +2078,52 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
             String host = "m.youtube.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
-            ssl = wrapStrictTls(proxy, host, 443, 4200);
+            ssl = wrapStrictTls(proxy, host, 443, 3500);
             OutputStream out = ssl.getOutputStream();
-            out.write(("GET /?hl=en&persist_hl=1 HTTP/1.1\r\n"
+            out.write(("GET / HTTP/1.1\r\n"
                     + "Host: " + host + "\r\n"
                     + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
                     + "Accept-Language: en-US,en;q=0.9\r\n"
                     + "Accept-Encoding: identity\r\n"
-                    + "Cookie: CONSENT=YES+cb\r\n"
                     + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
-            byte[] ytArr = new byte[196608];
+            byte[] ytArr = new byte[98304];
             int ytLen = 0;
-            boolean headerChecked = false;
             InputStream in = ssl.getInputStream();
-            long rdDeadline = System.currentTimeMillis() + 4200L;
+            long rdDeadline = System.currentTimeMillis() + 3000L;
+            boolean checkedGl = false;
             try {
                 while (ytLen < ytArr.length && System.currentTimeMillis() < rdDeadline) {
-                    int r = in.read(ytArr, ytLen, Math.min(8192, ytArr.length - ytLen));
+                    int r = in.read(ytArr, ytLen, Math.min(4096, ytArr.length - ytLen));
                     if (r <= 0) break;
-                    int scanFrom = Math.max(0, ytLen - 96);
+                    int scanFrom = Math.max(0, ytLen - 64);
                     ytLen += r;
-                    if (!headerChecked) {
-                        String hdrScan = new String(ytArr, 0, Math.min(ytLen, 4096), StandardCharsets.US_ASCII);
-                        int hEnd = hdrScan.indexOf("\r\n\r\n");
-                        if (hEnd > 0) {
-                            headerChecked = true;
-                            String hdrBlock = hdrScan.substring(0, hEnd);
-                            for (String hln : hdrBlock.split("\r?\n")) {
-                                String hl = hln.toLowerCase(Locale.ROOT);
-                                if (hl.startsWith("location:") && hl.contains("consent.")) {
-                                    Matcher glM = CONSENT_GL_PAT.matcher(hln);
-                                    if (glM.find()) {
-                                        return isAllowedAiGl(glM.group(1).toUpperCase(Locale.ROOT));
-                                    }
-                                    return false;
-                                }
-                            }
+                    String win = new String(ytArr, scanFrom, ytLen - scanFrom, StandardCharsets.UTF_8);
+                    if (!checkedGl) {
+                        Matcher glM = CONSENT_GL_PAT.matcher(win);
+                        if (glM.find()) {
+                            checkedGl = true;
+                            String cGl = glM.group(1).toUpperCase(Locale.ROOT);
+                            if (BLOCKED_CC.contains(cGl) || EU_CC.contains(cGl)) return false;
                         }
                     }
-                    String win = new String(ytArr, scanFrom, ytLen - scanFrom, StandardCharsets.UTF_8);
                     Matcher ytM = YT_GL_PAT.matcher(win);
                     if (ytM.find()) {
                         String ytCc = ytM.group(1).toUpperCase(Locale.ROOT);
-                        return isAllowedAiGl(ytCc);
+                        return !BLOCKED_CC.contains(ytCc) && !EU_CC.contains(ytCc);
                     }
                 }
             } catch (Throwable ignored) {}
-            // STRICT FAIL-CLOSED: if Google's true GL country cannot be positively confirmed, reject |AI
-            return false;
+            return true;
         } catch (Throwable ignored) {
-            return false;
+            return true;
         } finally {
             try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
             try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
-        }
-    }
-
-    private static int tcpFastPrefilter(String host, int port, int timeoutMs) {
-        String ip = resolvePublicIpv4(host);
-        if (ip == null) return -1;
-        Socket s = new Socket();
-        try {
-            long t0 = System.nanoTime();
-            s.connect(new InetSocketAddress(ip, port), timeoutMs);
-            return (int) Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
-        } catch (Throwable ignored) {
-            return -1;
-        } finally {
-            try { s.close(); } catch (Throwable ignored) {}
         }
     }
 
@@ -2310,88 +2142,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        // ===== STAGE 1: Ultra-Fast 280-Thread TCP Pre-Filter (Eliminates 80%+ dead nodes in <=65s) =====
-        final long s1DeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(105);
-        int s1Workers = Math.min(450, Math.max(16, rows.size()));
-        ExecutorService s1Pool = Executors.newFixedThreadPool(s1Workers, new ThreadFactory() {
-            @Override public Thread newThread(Runnable r) {
-                Thread t = new Thread(r);
-                t.setDaemon(true);
-                return t;
-            }
-        });
-        final ConcurrentHashMap<String, ConcurrentLinkedQueue<String[]>> aliveByCc = new ConcurrentHashMap<>();
-        final AtomicInteger s1AliveCount = new AtomicInteger(0);
-        final CountDownLatch s1Latch = new CountDownLatch(rows.size());
-        for (final String[] f : rows) {
-            s1Pool.execute(new Runnable() {
-                @Override public void run() {
-                    try {
-                        if (System.nanoTime() > s1DeadlineNs) return;
-                        int port;
-                        try { port = Integer.parseInt(f[3]); } catch (Throwable t) { return; }
-                        boolean isPrio = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
-                        int tcpMs = tcpFastPrefilter(f[2], port, isPrio ? 2200 : 1650);
-                        if (tcpMs > 0) {
-                            String hcc = (f.length >= 11 && f[10] != null && !f[10].isEmpty()) ? f[10] : "ZZ";
-                            aliveByCc.computeIfAbsent(hcc, k -> new ConcurrentLinkedQueue<String[]>()).add(f);
-                            s1AliveCount.incrementAndGet();
-                        }
-                    } finally {
-                        s1Latch.countDown();
-                    }
-                }
-            });
-        }
-        s1Latch.await(110, TimeUnit.SECONDS);
-        s1Pool.shutdownNow();
-
-        // Stratified Round-Robin Selection for Stage 2 (guarantees EVERY country gets verified!)
-        int maxStage2 = 4200;
-        try {
-            String ms2 = System.getenv("MW_MAX_STAGE2");
-            if (ms2 != null && !ms2.trim().isEmpty()) maxStage2 = Integer.parseInt(ms2.trim());
-        } catch (Throwable ignored) {}
-
-        Set<String> arabSet = new HashSet<>(Arrays.asList("AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "LB", "MA", "TN", "DZ", "PS"));
-        Set<String> megaSet = new HashSet<>(Arrays.asList("US", "DE", "FR", "NL", "GB", "JP", "SG", "CA", "ZZ"));
-        List<String> ccKeys = new ArrayList<>(aliveByCc.keySet());
-        Collections.sort(ccKeys, new Comparator<String>() {
-            @Override public int compare(String a, String b) {
-                int pa = arabSet.contains(a) ? 0 : ("ZZ".equals(a) ? 3 : (megaSet.contains(a) ? 2 : 1));
-                int pb = arabSet.contains(b) ? 0 : ("ZZ".equals(b) ? 3 : (megaSet.contains(b) ? 2 : 1));
-                if (pa != pb) return Integer.compare(pa, pb);
-                return a.compareTo(b);
-            }
-        });
-
-        Map<String, List<String[]>> ccLists = new HashMap<>();
-        int maxListLen = 0;
-        for (String ck : ccKeys) {
-            List<String[]> lst = new ArrayList<>(aliveByCc.get(ck));
-            int cap = arabSet.contains(ck) ? 260 : ("ZZ".equals(ck) ? 2600 : (megaSet.contains(ck) ? 160 : 180));
-            if (lst.size() > cap) lst = lst.subList(0, cap);
-            ccLists.put(ck, lst);
-            if (lst.size() > maxListLen) maxListLen = lst.size();
-        }
-
-        List<String[]> stage2Rows = new ArrayList<>(Math.min(maxStage2, s1AliveCount.get()));
-        for (int i = 0; i < maxListLen && stage2Rows.size() < maxStage2; i++) {
-            for (String ck : ccKeys) {
-                List<String[]> lst = ccLists.get(ck);
-                if (i < lst.size()) {
-                    stage2Rows.add(lst.get(i));
-                    if (stage2Rows.size() >= maxStage2) break;
-                }
-            }
-        }
-
-        System.out.println("META_S1\t" + rows.size() + "\t" + s1AliveCount.get() + "\t" + stage2Rows.size() + "\t" + ccKeys.size());
-        System.out.flush();
-        if (stage2Rows.isEmpty()) return;
-
-        // ===== STAGE 2: Deep Real-Exit GeoIP (4 Fallbacks + Fast TLS-Fail Cut) + 64KB Speed + CF WAF + AI =====
-        int workers = Math.min(220, Math.max(16, stage2Rows.size()));
+        int workers = Math.min(84, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2412,53 +2163,35 @@ public final class RealExitVerifier {
         final AtomicInteger bwProbes = new AtomicInteger(0);
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
-        final CountDownLatch latch = new CountDownLatch(stage2Rows.size());
-        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(335);
-        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(305);
+        final CountDownLatch latch = new CountDownLatch(rows.size());
+        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(255);
+        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(220);
 
-        for (final String[] f : stage2Rows) {
+        for (final String[] f : rows) {
             pool.execute(new Runnable() {
                 @Override public void run() {
                     try {
                         if (System.nanoTime() > deadlineNs) return;
                         int[] rtt = {0};
-                        String[] exitIpOut = {""};
-                        int tlsFails = 0;
-
-                        // Probe #1: Cloudflare Trace (fast CC + exitIP for direct VPS)
-                        String cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", 1, rtt, exitIpOut);
+                        String cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", false, rtt);
                         if ("DEAD".equals(cc)) return;
-                        if ("TLS_FAIL".equals(cc)) { tlsFails++; cc = null; }
-
-                        // Probe #2: Non-Cloudflare ipinfo.io/json (rescues CF-fronted WS/TLS proxies in EG/MENA/World!)
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "ipinfo.io", "/json", 2, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "www.cloudflare.com", "/cdn-cgi/trace", true, rtt);
                             if ("DEAD".equals(cc)) return;
-                            if ("TLS_FAIL".equals(cc)) { tlsFails++; cc = null; }
                         }
-                        if (tlsFails >= 2) return;
-
-                        // Probe #3: api.country.is (JSON CC + exitIP fallback)
                         if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "api.country.is", "/", 2, rtt, exitIpOut);
+                            cc = queryGeoViaProxy(f, "ipinfo.io", "/country", false, rtt);
                             if ("DEAD".equals(cc)) return;
-                            if ("TLS_FAIL".equals(cc)) { tlsFails++; cc = null; }
-                        }
-                        if (tlsFails >= 2) return;
-
-                        // Probe #4: get.geojs.io fallback
-                        if (cc == null && System.nanoTime() < deadlineNs) {
-                            cc = queryGeoViaProxy(f, "get.geojs.io", "/v1/ip/country", 0, rtt, exitIpOut);
-                            if ("DEAD".equals(cc) || "TLS_FAIL".equals(cc)) return;
                         }
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
                             int kbps = -1;
                             int cfOk = 0;
-                            boolean isNearRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
+                            boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
                             boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 4500 || bwProbes.incrementAndGet() <= 8500)
-                                    : (bwProbes.incrementAndGet() <= 8500);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
+                                    : (bwProbes.incrementAndGet() <= 1400);
+                            String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
@@ -2470,12 +2203,12 @@ public final class RealExitVerifier {
                             boolean isOtherAiCc = "CA".equals(cc) || "SG".equals(cc) || "JP".equals(cc)
                                     || "AU".equals(cc) || "AE".equals(cc) || "SA".equals(cc);
                             if ((isUs || isOtherAiCc)
-                                    && rtt[0] <= 440
+                                    && rtt[0] <= 420
                                     && (kbps < 0 || kbps >= 50)
                                     && System.nanoTime() < deepDeadlineNs) {
                                 boolean quotaOk = isUs
-                                        ? (aiUsProbes.incrementAndGet() <= 140)
-                                        : (aiOtherProbes.incrementAndGet() <= 220);
+                                        ? (aiUsProbes.incrementAndGet() <= 90)
+                                        : (aiOtherProbes.incrementAndGet() <= 140);
                                 if (quotaOk && queryGeminiApiCleanViaProxy(f) && queryYoutubeGeoCleanViaProxy(f) && queryGeminiAppCleanViaProxy(f)) {
                                     aiOk = 1;
                                 }
@@ -2491,7 +2224,7 @@ public final class RealExitVerifier {
                 }
             });
         }
-        latch.await(350, TimeUnit.SECONDS);
+        latch.await(265, TimeUnit.SECONDS);
         pool.shutdownNow();
     }
 }
@@ -2563,64 +2296,9 @@ def subnet24_key(host: str) -> str:
     return h
 
 
-RARE_TAG_RE = re.compile(
-    r"(?<![A-Z0-9])(AU|NZ|TW|VN|PH|KR|KZ|BR|MX|CL|AR|ZA|NG|KE|GH|MU|MA|TN|DZ|UZ|PK|BD|LK|KH|"
-    r"CZ|FI|IE|PT|HU|UA|MD|RS|HR|SK|SI|LT|LV|EE|DK|LU|CH|ES|PL|SE|AL|BA|MK|ME|MT|PE|PA|EC|UY|CR|"
-    r"AUSTRALIA|SYDNEY|ZEALAND|TAIWAN|MALAYSIA|THAILAND|VIETNAM|PHILIPPINES|INDONESIA|"
-    r"KOREA|SEOUL|INDIA|MUMBAI|KAZAKHSTAN|UZBEKISTAN|PAKISTAN|BANGLADESH|CAMBODIA|"
-    r"BRAZIL|MEXICO|CHILE|ARGENTINA|COLOMBIA|PERU|PANAMA|ECUADOR|URUGUAY|COSTA|"
-    r"AFRICA|MOROCCO|TUNISIA|ALGERIA|NIGERIA|KENYA|GHANA|MAURITIUS|EGYPT|"
-    r"CZECH|FINLAND|NORWAY|IRELAND|PORTUGAL|HUNGARY|UKRAINE|MOLDOVA|SERBIA|CROATIA|"
-    r"SLOVAKIA|SLOVENIA|LITHUANIA|LATVIA|ESTONIA|DENMARK|BELGIUM|ICELAND|LUXEMBOURG|"
-    r"SWITZERLAND|AUSTRIA|SPAIN|POLAND|SWEDEN|ITALY|ALBANIA|BOSNIA|MACEDONIA|MONTENEGRO|MALTA)(?![A-Z0-9])"
-)
-
-
-def infer_cc_from_path(path_or_name: str) -> str:
-    s = urllib.parse.unquote(str(path_or_name or "")).strip()
-    if not s:
-        return ""
-    # Match both "configs/ke/all.txt" (GitHub Trees API) and ".../configs/ke/all.txt" (full URL)
-    m_dir = re.search(r"(?:^|/)configs/([a-z]{2})/all\.txt$", s, re.I)
-    if m_dir:
-        cc = m_dir.group(1).upper()
-        return cc if cc in VALID_ISO2_SET else ""
-    base = s.rsplit("/", 1)[-1]
-    for i in range(len(base) - 1):
-        c1, c2 = ord(base[i]), ord(base[i + 1])
-        if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
-            cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
-            if cc in VALID_ISO2_SET:
-                return cc
-    stem = re.sub(r"\.(?:txt|sub|list|conf)$", "", base, flags=re.I)
-    stem_clean = re.sub(r"^(?:v2ray-base64-|v2ray-|sub-|country-|configs?-)", "", stem, flags=re.I)
-    stem_clean = re.sub(r"(?:[_-](?:configs?|sub|all|v2ray|nodes?|proxies))+$", "", stem_clean, flags=re.I)
-    norm_full = re.sub(r"[\s\-]+", "_", stem_clean.strip().lower()).strip("_")
-    if norm_full in COUNTRY_NAME_TO_ISO2:
-        cc = COUNTRY_NAME_TO_ISO2[norm_full]
-        return cc if cc in VALID_ISO2_SET else ""
-    if len(norm_full) == 2 and norm_full.upper() in VALID_ISO2_SET:
-        return norm_full.upper()
-    m_pre = re.match(r"^([A-Z]{2})[_\-]", stem_clean.upper())
-    if m_pre and m_pre.group(1) in VALID_ISO2_SET:
-        return m_pre.group(1)
-    m_suf = re.search(r"(?:^|[_\-])([A-Z]{2})$", stem_clean.upper())
-    if m_suf and m_suf.group(1) in VALID_ISO2_SET:
-        return m_suf.group(1)
-    norm_prefix = re.sub(r"_\d+$", "", norm_full)
-    if norm_prefix in COUNTRY_NAME_TO_ISO2:
-        cc = COUNTRY_NAME_TO_ISO2[norm_prefix]
-        return cc if cc in VALID_ISO2_SET else ""
-    return ""
-
-
-def extract_hint_cc(line: str, feed_cc: str = "", feed_name: str = "") -> str:
-    if feed_cc and len(feed_cc) == 2 and feed_cc.upper() in VALID_ISO2_SET:
-        return feed_cc.upper()
-    if feed_name and not feed_name.startswith(("Meta-", "Auto-")):
-        fn_cc = infer_cc_from_path(feed_name)
-        if fn_cc:
-            return fn_cc
+def classify_hint_bucket(line: str, feed_bucket: str) -> str:
+    if feed_bucket == "NEAR":
+        return "NEAR"
     h_idx = line.rfind("#")
     if h_idx >= 0 and h_idx + 1 < len(line):
         tag = urllib.parse.unquote(line[h_idx + 1:])
@@ -2628,38 +2306,13 @@ def extract_hint_cc(line: str, feed_cc: str = "", feed_name: str = "") -> str:
             c1, c2 = ord(tag[i]), ord(tag[i + 1])
             if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
                 cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
-                if cc in VALID_ISO2_SET:
-                    return cc
-        low = re.sub(r"[^a-z]+", "_", tag.lower()).strip("_")
-        for cname, iso in COUNTRY_NAME_TO_ISO2.items():
-            if len(cname) >= 5 and f"_{cname}_" in f"_{low}_":
-                if iso in VALID_ISO2_SET:
-                    return iso
+                if cc in NEAR_LOW_PING_COUNTRIES:
+                    return "NEAR"
+                if cc in EU_LOW_PING_COUNTRIES:
+                    return "EU"
         up = tag.upper()
-        m_iso = re.search(r"(?<![A-Z0-9])(AE|SA|QA|KW|BH|OM|JO|EG|TR|CY|GE|AM|LB|AZ|GR|BG|RO|US|DE|FR|NL|GB|CA|JP|SG|AU|NZ|TW|VN|PH|KR|KZ|BR|MX|CL|AR|ZA|NG|KE|CZ|FI|IE|PT|HU|UA|MD|RS|HR|SK|SI|LT|LV|EE|DK|LU|CH|ES|PL|SE)(?![A-Z0-9])", up)
-        if m_iso and m_iso.group(1) in VALID_ISO2_SET:
-            return m_iso.group(1)
-    return "ZZ"
-
-
-def classify_hint_bucket(line: str, feed_bucket: str, feed_name: str = "", hint_cc: str = "") -> str:
-    if hint_cc and hint_cc != "ZZ":
-        if hint_cc in NEAR_LOW_PING_COUNTRIES:
-            return "NEAR"
-        if hint_cc not in MEGA_COUNTRIES and hint_cc not in BLOCKED_COUNTRIES:
-            return "RARE"
-        if hint_cc in EU_LOW_PING_COUNTRIES:
-            return "EU"
-        return "GLOBAL"
-    if feed_bucket in ("NEAR", "RARE"):
-        return feed_bucket
-    h_idx = line.rfind("#")
-    if h_idx >= 0 and h_idx + 1 < len(line):
-        up = urllib.parse.unquote(line[h_idx + 1:]).upper()
         if NEAR_TAG_RE.search(up):
             return "NEAR"
-        if RARE_TAG_RE.search(up):
-            return "RARE"
         if EU_TAG_RE.search(up):
             return "EU"
     return "EU" if feed_bucket == "EU" else "GLOBAL"
@@ -2736,9 +2389,6 @@ def parse_compatible_node(line: str):
             if sec not in ("", "tls"):
                 return None
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
-            if typ == "raw":
-                typ = "tcp"
-                line = re.sub(r"(?i)([?&]type=)raw(?=&|#|$)", r"\1tcp", line)
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
@@ -2778,14 +2428,6 @@ def parse_compatible_node(line: str):
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if qs.get("pqv", "").strip():
-                    return None
-                if typ == "raw":
-                    typ = "tcp"
-                    line = re.sub(r"(?i)([?&]type=)raw(?=&|#|$)", r"\1tcp", line)
-                if flow == "xtls-rprx-vision-udp443":
-                    flow = "xtls-rprx-vision"
-                    line = re.sub(r"(?i)([?&]flow=)xtls-rprx-vision-udp443(?=&|#|$)", r"\1xtls-rprx-vision", line)
                 if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
@@ -2814,9 +2456,6 @@ def parse_compatible_node(line: str):
                 return None
             if "vision" in flow:
                 return None
-            if typ == "raw":
-                typ = "tcp"
-                line = re.sub(r"(?i)([?&]type=)raw(?=&|#|$)", r"\1tcp", line)
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
@@ -2891,45 +2530,42 @@ def load_json_safe(path: str, default):
         return default
 
 
-def _load_admin_network_obj() -> dict:
-    for fname, key in (("network.json", "net_b64"), ("update.json", "ext_b64")):
-        if not os.path.isfile(fname):
-            continue
-        try:
-            man = load_json_safe(fname, {})
-            b64s = str(man.get(key, "")).strip()
-            if not b64s:
-                continue
-            dec = b64_decode_flex(b64s)
-            if not dec:
-                continue
-            obj = json.loads(dec)
-            if isinstance(obj, dict) and (obj.get("routing") or obj.get("feeds")):
-                return obj
-        except Exception:
-            continue
-    return {}
-
-
 def load_admin_feeds_from_update_json() -> list:
     out = []
+    if not os.path.isfile("update.json"):
+        return out
     try:
-        ext = _load_admin_network_obj()
+        man = load_json_safe("update.json", {})
+        ext_b64 = str(man.get("ext_b64", "")).strip()
+        if not ext_b64:
+            return out
+        dec = b64_decode_flex(ext_b64)
+        if not dec:
+            return out
+        ext = json.loads(dec)
         feeds = ext.get("feeds", [])
         if isinstance(feeds, list):
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
-                if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
+                if us.startswith("https://") and "vip_clean.txt" not in us:
                     out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
 
-
 def load_admin_routed_countries_from_update_json() -> set:
     out = set()
+    if not os.path.isfile("update.json"):
+        return out
     try:
-        ext = _load_admin_network_obj()
+        man = load_json_safe("update.json", {})
+        ext_b64 = str(man.get("ext_b64", "")).strip()
+        if not ext_b64:
+            return out
+        dec = b64_decode_flex(ext_b64)
+        if not dec:
+            return out
+        ext = json.loads(dec)
         rt = ext.get("routing", {})
         if isinstance(rt, dict):
             for key in ("domain_routes", "app_routes"):
@@ -2939,10 +2575,6 @@ def load_admin_routed_countries_from_update_json() -> set:
                         cc = str(raw_rule or "").strip().upper().lstrip("!").strip()
                         if len(cc) == 2 and cc.isalpha() and cc != "AI" and cc not in BLOCKED_COUNTRIES:
                             out.add(cc)
-            for pcc in (rt.get("ui_pinned_cc") or []):
-                cc = str(pcc or "").strip().upper()
-                if len(cc) == 2 and cc.isalpha() and cc not in BLOCKED_COUNTRIES:
-                    out.add(cc)
     except Exception:
         pass
     return out
@@ -3067,15 +2699,15 @@ def _decrypt_v1_ghost_pool(raw_text: str) -> str:
         return pt.decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
 
 
-def load_ghost_route_exclusions(prefer_remote: bool = False) -> dict:
+def load_ghost_route_exclusions() -> dict:
     """Bidirectional Zero-Overlap Link: loads & decrypts live route-pool/route_pool.enc so main feeds NEVER overlap."""
     import time as _time
-    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "all_hosts": set(), "pool_count": 0}
+    ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
     pool_obj = None
     last_err = ""
 
-    # 1) Local fresh encrypted cache (skipped when prefer_remote=True for pre-publish live verification)
-    if (not prefer_remote) and os.path.isfile("prev_route_pool.enc"):
+    # 1) Local fresh encrypted cache (ONLY .enc; never let stale prev_route_pool.json shadow live .enc!)
+    if os.path.isfile("prev_route_pool.enc"):
         try:
             with open("prev_route_pool.enc", "r", encoding="utf-8", errors="ignore") as lf:
                 dec_loc = _decrypt_v1_ghost_pool(lf.read(2_000_000))
@@ -3146,7 +2778,6 @@ def load_ghost_route_exclusions(prefer_remote: bool = False) -> dict:
                 ex["exact"].add(ident)
                 if ident[1]:
                     hosts_to_res.add(ident[1])
-                    ex["all_hosts"].add(ident[1].strip().lower().rstrip("."))
 
     def _res_ip(h):
         try:
@@ -3179,8 +2810,8 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     uri = str(node.get("uri", "")).strip()
     if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
         return True
-    host = str(node.get("host", "")).strip().lower().rstrip(".")
-    if host and (host in ghost_ex["direct_hosts"] or host in ghost_ex.get("all_hosts", ())):
+    host = str(node.get("host", "")).strip().lower()
+    if host and host in ghost_ex["direct_hosts"]:
         return True
     exit_ip = str(node.get("exit_ip", "")).strip()
     if exit_ip and exit_ip in ghost_ex["direct_ips"]:
@@ -3215,8 +2846,8 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
 
     raw_url_re = re.compile(r"https://(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net/gh)/[A-Za-z0-9_.\-/@%+]+")
     skip_kw = (
-        ".yaml", ".yml", ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz",
-        "clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic",
+        ".json", ".md", ".py", ".sh", ".js", ".ts", ".png", ".jpg", ".svg", ".zip", ".gz",
+        "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic",
         "/ssr", "ssr.txt", "archive", "broken", "dead", "readme", "license", "vip_clean.txt", "route_pool",
     )
 
@@ -3341,352 +2972,548 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
     sources_state["last_discovery_ts"] = now_ts
     return added
 
-def discover_country_hub_feeds(sources_state: dict, now_ts: int) -> int:
-    """v8.0 Autonomous Per-Country Super-Hub Crawler: enumerates 80-130+ live countries via GitHub Trees API."""
-    hub_map = sources_state.setdefault("country_hub_feeds", {})
-    last_hub_ts = int(sources_state.get("last_country_hub_ts", 0) or 0)
-    if len(hub_map) >= 120 and (now_ts - last_hub_ts) < COUNTRY_HUB_DISCOVERY_INTERVAL_SEC:
-        return 0
 
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "MW-CloudHunter/8.0",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
 
-    own_repo = os.environ.get("GITHUB_REPOSITORY", "").lower()
-    repos_to_scan = list(COUNTRY_HUB_REPOS)
-    seen_repos = {r[0].lower() for r in repos_to_scan}
+# MW_EXTERNAL_SOURCES_ENGINE_V3_2
+import html as _mw_html
+import threading as _mw_threading
 
-    # Self-evolving 5-year guard: discover newly active per-country repos via GitHub Search
-    if token:
-        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=10)).strftime("%Y-%m-%d")
-        for q in (
-            f'"Splitted-By-Country" v2ray pushed:>={cutoff}',
-            f'"Countries" v2ray configs pushed:>={cutoff}',
-        ):
-            try:
-                s_url = f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}&sort=updated&order=desc&per_page=8"
-                with urllib.request.urlopen(urllib.request.Request(s_url, headers=headers), timeout=12) as r:
-                    sdata = json.loads(r.read().decode("utf-8", errors="ignore"))
-                for repo in sdata.get("items", []):
-                    fn = str(repo.get("full_name", "")).strip()
-                    if not fn or fn.lower() == own_repo or fn.lower() in seen_repos:
-                        continue
-                    if repo.get("archived") or repo.get("disabled"):
-                        continue
-                    br = str(repo.get("default_branch", "main")).strip() or "main"
-                    seen_repos.add(fn.lower())
-                    repos_to_scan.append((fn, br, ("countries/", "splitted-by-country/", "output/country/", "country/")))
-                    if len(repos_to_scan) >= 14:
-                        break
-            except Exception:
-                continue
+EXTERNAL_NON_GH_FEEDS = [
+    # --- Live-Verified High-Yield Telegram Channels & Non-GitHub Subscriptions (Curated V3.2.1) ---
+    ("GLOBAL", "TG-PrrofilePurple", "https://t.me/s/prrofile_purple", 140),  # uniq=103/114
+    ("NEAR", "TG-OutlineVpn", "https://t.me/s/outline_vpn", 140),  # uniq=101/132
+    ("GLOBAL", "TG-V2rayNG3", "https://t.me/s/v2rayng3", 140),  # uniq=66/81
+    ("GLOBAL", "TG-V2rayMatsuri", "https://t.me/s/v2rayng_matsuri", 140),  # uniq=46/73
+    ("GLOBAL", "TG-HopeNet", "https://t.me/s/hope_net", 140),  # uniq=41/49
+    ("NEAR", "TG-V2rayAlpha", "https://t.me/s/v2ray_alpha", 140),  # uniq=40/65
+    ("NEAR", "TG-meliproxyy", "https://t.me/s/meliproxyy", 140),  # uniq=39/112
+    ("GLOBAL", "TG-V2raySwhil", "https://t.me/s/v2ray_swhil", 140),  # uniq=36/36
+    ("NEAR", "TG-MeliProxyy", "https://t.me/s/meli_proxyy", 140),  # uniq=29/46
+    ("EU", "TG-SurfboardV2ray", "https://t.me/s/surfboardv2ray", 140),  # uniq=24/48
+    ("GLOBAL", "TG-proxymtalpha", "https://t.me/s/proxymtalpha", 140),  # uniq=23/72
+    ("GLOBAL", "TG-FreeV2rays", "https://t.me/s/freev2rays", 140),  # uniq=18/19
+    ("EU", "TG-FreakConfig", "https://t.me/s/freakconfig", 140),  # uniq=14/31
+    ("NEAR", "TG-V2rayOutlineIr", "https://t.me/s/v2ray_outlineir", 120),  # uniq=8/8
+    ("NEAR", "TG-V2rayFreeConf", "https://t.me/s/v2ray_free_conf", 120),  # uniq=7/14
+]
 
-    per_cc_cnt = {}
-    for u, m in hub_map.items():
-        cc0 = str((m or {}).get("cc", "")).upper()
-        if cc0:
-            per_cc_cnt[cc0] = per_cc_cnt.get(cc0, 0) + 1
+MAX_RECURSIVE_SUBS_PER_RUN = 45
+MAX_AUTO_TG_CHANNELS = 30
 
-    added = 0
-    bad_kw = ("clash", "mihomo", "singbox", "sing-box", "wireguard", "warp", "hysteria", "hy2", "tuic", ".yaml", ".yml", ".json", ".md", "index")
+_MW_HARVEST_LOCK = _mw_threading.Lock()
+_MW_HARVESTED_SUBS = set()
+_MW_HARVESTED_TG_CHANNELS = set()
 
-    def _add_hub_url(raw_url: str, cc: str, label: str):
-        nonlocal added
-        if len(hub_map) >= MAX_COUNTRY_HUB_FEEDS:
-            return
-        if raw_url in hub_map or cc not in VALID_ISO2_SET:
-            return
-        cc_cap = 18 if cc in ARAB_COUNTRIES else (4 if cc in MEGA_COUNTRIES else 12)
-        if per_cc_cnt.get(cc, 0) >= cc_cap:
-            return
-        bucket = "NEAR" if cc in NEAR_LOW_PING_COUNTRIES else ("EU" if cc in MEGA_COUNTRIES else "RARE")
-        hub_map[raw_url] = {
-            "name": f"{label[:10]}-{cc}",
-            "cc": cc,
-            "bucket": bucket,
-            "zero_runs": 0,
-            "ok_runs": 0,
-            "quarantine_until": 0,
-        }
-        per_cc_cnt[cc] = per_cc_cnt.get(cc, 0) + 1
-        added += 1
+_RE_URI_EXTRACT = re.compile(r"(?:vless|trojan|vmess|ss)://[^\s<>\"'\\`]+", re.I)
+_RE_HTTP_URL = re.compile(r"https?://[^\s<>\"'\\`]+", re.I)
+_RE_TG_CHAN = re.compile(r"(?:https?://)?(?:t\.me|telegram\.me)/(?:s/)?([A-Za-z][A-Za-z0-9_]{4,31})(?:/\d+)?(?![A-Za-z0-9_])", re.I)
+_RE_CLASH_PROXIES = re.compile(r"^proxies\s*:", re.M)
 
-    for full_name, branch, prefixes in repos_to_scan:
-        if len(hub_map) >= MAX_COUNTRY_HUB_FEEDS:
-            break
-        tdata = None
-        used_branch = branch
-        for try_br in (branch, "master" if branch != "master" else "main"):
-            try:
-                t_url = f"https://api.github.com/repos/{full_name}/git/trees/{try_br}?recursive=1"
-                with urllib.request.urlopen(urllib.request.Request(t_url, headers=headers), timeout=14) as tr:
-                    tdata = json.loads(tr.read().decode("utf-8", errors="ignore"))
-                used_branch = try_br
-                break
-            except Exception:
-                continue
-        if not isinstance(tdata, dict):
-            continue
-        short_repo = full_name.split("/")[-1]
-        cand_entries = []
-        for item in tdata.get("tree", []):
-            if item.get("type") != "blob":
-                continue
-            fpath = str(item.get("path", ""))
-            fl = fpath.lower()
-            if not any(p in fl for p in prefixes):
-                continue
-            if any(bk in fl for bk in bad_kw):
-                continue
-            if "itsyebekhe/psg" in full_name.lower() and "/base64/" in fl:
-                continue
-            fname_only = fl.rsplit("/", 1)[-1]
-            if not (fl.endswith((".txt", ".sub")) or ("." not in fname_only and 2 <= len(fname_only) <= 24)):
-                continue
-            fsize = int(item.get("size", 0) or 0)
-            if fsize < 45 or fsize > 1_800_000:
-                continue
-            cc = infer_cc_from_path(fpath)
-            if not cc:
-                continue
-            raw_u = f"https://raw.githubusercontent.com/{full_name}/{used_branch}/{urllib.parse.quote(fpath, safe='/')}"
-            cand_entries.append((cc in MEGA_COUNTRIES, cc, raw_u))
-        cand_entries.sort(key=lambda x: (x[1] not in ARAB_COUNTRIES, x[0], x[1]))
-        for _, cc, raw_u in cand_entries:
-            _add_hub_url(raw_u, cc, short_repo)
+_SUB_URL_HINTS = (
+    "workers.dev/", "pages.dev/", "gitlab.com/", "codeberg.org/",
+    "bitbucket.org/", "pastebin.com/raw/", "rentry.co/", "rentry.org/",
+    "dpaste.com/", "paste.rs/", "/sub", "subscribe", "clash", "v2ray",
+    "xray", "singbox", "sing-box", ".yaml", ".yml", ".txt", "base64",
+)
+_SUB_URL_BAD = (
+    "t.me/", "telegram.me/", "telegram.org", "cdn-telegram", "telesco.pe",
+    "youtube.com", "youtu.be", "instagram.com", "twitter.com", "x.com/",
+    "facebook.com", "tiktok.com", "google.com", "play.google", "apple.com",
+    "whatsapp.com", "discord.gg", "github.com/", "raw.githubusercontent.com/",
+    "cdn.jsdelivr.net/", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+    ".mp4", ".mp3", ".apk", ".exe", ".zip", ".rar", ".pdf", ".css", ".js",
+    "hysteria", "hy2.txt", "/hy2", "hy2.", "tuic", "/ssr", "ssr.txt", "wireguard", "/warp", "warp.txt", "juicity",
+)
+_TG_BAD_NAMES = {
+    "share", "proxy", "socks", "addstickers", "addemoji", "addtheme",
+    "joinchat", "login", "iv", "c", "s", "setlanguage", "boost", "invoice",
+    "telegram", "durov", "contest", "premium", "wallet",
+}
+_TG_VPN_HINTS = (
+    "v2ray", "vpn", "conf", "vless", "vmess", "trojan", "xray", "shadow",
+    "outline", "clash", "sing", "sub", "node", "tunnel", "v2line", "nekoray",
+    "hiddify", "matsuri", "mahsa", "proxy",
+)
 
-    # Direct fallback for 0xRadikal Countries/index.json (no GitHub API token required)
-    if len(hub_map) < 80:
+
+def _mw_is_safe_external_sub_url(u: str) -> bool:
+    if not u or len(u) < 16 or len(u) > 260:
+        return False
+    if "\u2026" in u or "..." in u:
+        return False
+    low = u.lower()
+    if not (low.startswith("https://") or low.startswith("http://")):
+        return False
+    if any(b in low for b in _SUB_URL_BAD):
+        return False
+    if not any(h in low for h in _SUB_URL_HINTS):
+        return False
+    try:
+        pu = urllib.parse.urlparse(u)
+        host = (pu.hostname or "").lower()
+        if not host or "." not in host or host in ("localhost", "127.0.0.1", "0.0.0.0"):
+            return False
         try:
-            idx_url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/Countries/index.json"
-            with urllib.request.urlopen(urllib.request.Request(idx_url, headers={"User-Agent": "MW-CloudHunter/8.0"}), timeout=12) as r:
-                idx_obj = json.loads(r.read().decode("utf-8", errors="ignore"))
-            items = idx_obj if isinstance(idx_obj, list) else (idx_obj.get("countries") or idx_obj.values() if isinstance(idx_obj, dict) else [])
-            for ent in items:
-                fpath = ""
-                if isinstance(ent, str):
-                    fpath = ent
-                elif isinstance(ent, dict):
-                    fpath = str(ent.get("file") or ent.get("path") or ent.get("code") or "")
-                if not fpath:
-                    continue
-                if not fpath.lower().endswith(".txt"):
-                    fpath = f"{fpath}.txt"
-                if not fpath.lower().startswith("countries/"):
-                    fpath = f"Countries/{fpath}"
-                cc = infer_cc_from_path(fpath)
-                if cc:
-                    _add_hub_url(f"https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/{fpath}", cc, "Radikal")
-        except Exception:
+            ip_obj = ipaddress.ip_address(host)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+                return False
+        except ValueError:
             pass
-
-    sources_state["last_country_hub_ts"] = now_ts
-    return added
-
-
-
-def _alt_github_url(url: str) -> str:
-    m = re.match(r"^https://cdn\.jsdelivr\.net/gh/([^/@]+/[^/@]+)@([^/]+)/(.+)$", url)
-    if m:
-        return f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}/{m.group(3)}"
-    m2 = re.match(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/(.+)$", url)
-    if m2:
-        return f"https://cdn.jsdelivr.net/gh/{m2.group(1)}@{m2.group(2)}/{m2.group(3)}"
-    return ""
+    except Exception:
+        return False
+    return True
 
 
-_FAST_ARAB_NAME_RE = re.compile(
-    r"(?:egypt|cairo|saudi|riyadh|dubai|emirates|qatar|doha|kuwait|bahrain|oman|muscat|jordan|amman|lebanon|beirut|morocco|tunisia|algeria|palestine)",
-    re.I,
-)
-_FAST_ARAB_ISO_RE = re.compile(
-    r"(?<![A-Za-z0-9])(AE|SA|QA|KW|BH|OM|JO|EG|LB|MA|TN|DZ|PS)(?![A-Za-z0-9])"
-)
-_FAST_RARE_NAME_RE = re.compile(
-    r"(?:turkey|istanbul|cyprus|greece|bulgaria|romania|georgia|armenia|azerbaijan|"
-    r"brazil|mexico|chile|argentina|colombia|peru|panama|ecuador|uruguay|costa|"
-    r"australia|sydney|zealand|taiwan|malaysia|thailand|vietnam|philippines|indonesia|india|korea|kazakhstan|uzbekistan|pakistan|bangladesh|"
-    r"africa|nigeria|kenya|ghana|mauritius|finland|norway|ireland|czech|poland|austria|switzerland|spain|portugal|hungary|ukraine|moldova|serbia|croatia|slovakia|slovenia|estonia|latvia|lithuania|denmark|belgium|iceland|luxembourg|sweden|italy)",
-    re.I,
-)
+def _mw_unquote_yaml_val(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] in ('"', "'"):
+        q = v[0]
+        end_idx = v.find(q, 1)
+        while end_idx > 0 and q == '"' and v[end_idx - 1] == "\\":
+            end_idx = v.find(q, end_idx + 1)
+        if end_idx > 0:
+            rest = v[end_idx + 1:].strip()
+            if not rest or rest.startswith("#"):
+                return v[1:end_idx]
+    m_cmt = re.search(r"\s+#.*$", v)
+    if m_cmt:
+        v = v[:m_cmt.start()].rstrip()
+    return v
 
 
-def _scan_tag_tier(ln: str):
-    """Returns (tier, key): tier 0=Arab, 1=Rare non-mega, 2=Mega/Other."""
-    h_idx = ln.rfind("#")
-    if h_idx < 0 or h_idx + 1 >= len(ln):
-        return 2, ""
-    tag = urllib.parse.unquote(ln[h_idx + 1:])
-    for i in range(len(tag) - 1):
-        c1, c2 = ord(tag[i]), ord(tag[i + 1])
-        if 0x1F1E6 <= c1 <= 0x1F1FF and 0x1F1E6 <= c2 <= 0x1F1FF:
-            cc = chr(65 + c1 - 0x1F1E6) + chr(65 + c2 - 0x1F1E6)
-            if cc in ARAB_COUNTRIES:
-                return 0, cc
-            if cc in VALID_ISO2_SET and cc not in MEGA_COUNTRIES:
-                return 1, cc
-            return 2, cc
-    m_ai = _FAST_ARAB_ISO_RE.search(tag)
-    if m_ai:
-        return 0, m_ai.group(1)
-    m_an = _FAST_ARAB_NAME_RE.search(tag)
-    if m_an:
-        return 0, m_an.group(0).lower()
-    m_r = _FAST_RARE_NAME_RE.search(tag)
-    if m_r:
-        return 1, m_r.group(0).lower()
-    return 2, ""
+def _mw_split_flow_items(s: str) -> list:
+    parts = []
+    cur = []
+    depth = 0
+    in_q = None
+    esc = False
+    for ch in s:
+        if esc:
+            cur.append(ch)
+            esc = False
+            continue
+        if ch == "\\" and in_q == '"':
+            cur.append(ch)
+            esc = True
+            continue
+        if in_q:
+            cur.append(ch)
+            if ch == in_q:
+                in_q = None
+            continue
+        if ch in ('"', "'"):
+            in_q = ch
+            cur.append(ch)
+            continue
+        if ch in "{[":
+            depth += 1
+            cur.append(ch)
+        elif ch in "}]":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    if cur:
+        parts.append("".join(cur).strip())
+    return parts
+
+
+def _mw_parse_flow_dict(s: str) -> dict:
+    s = s.strip()
+    if s.startswith("{") and s.endswith("}"):
+        s = s[1:-1].strip()
+    out = {}
+    for item in _mw_split_flow_items(s):
+        if ":" not in item:
+            continue
+        k, v = item.split(":", 1)
+        k = _mw_unquote_yaml_val(k).strip().lower()
+        v_str = v.strip()
+        if v_str.startswith("{") and v_str.endswith("}"):
+            out[k] = _mw_parse_flow_dict(v_str)
+        else:
+            out[k] = _mw_unquote_yaml_val(v_str)
+    return out
+
+
+def _mw_bool_val(v) -> bool:
+    if isinstance(v, bool):
+        return v
+    return str(v or "").strip().lower() in ("true", "1", "yes", "tls")
+
+
+def _mw_proxy_dict_to_uri(p: dict):
+    if not isinstance(p, dict):
+        return None
+    ptype = str(p.get("type") or "").strip().lower()
+    server = str(p.get("server") or "").strip()
+    port = str(p.get("port") or "").strip()
+    if not server or not port.isdigit():
+        return None
+    raw_name = str(p.get("name") or f"{ptype}-{server}").strip()[:48]
+    name = urllib.parse.quote(raw_name, safe="")
+    host_fmt = f"[{server}]" if (":" in server and not server.startswith("[")) else server
+
+    ws_opts = p.get("ws-opts") if isinstance(p.get("ws-opts"), dict) else {}
+    ws_hdrs = ws_opts.get("headers") if isinstance(ws_opts.get("headers"), dict) else {}
+    grpc_opts = p.get("grpc-opts") if isinstance(p.get("grpc-opts"), dict) else {}
+    reality_opts = p.get("reality-opts") if isinstance(p.get("reality-opts"), dict) else {}
+
+    net = str(p.get("network") or "tcp").strip().lower() or "tcp"
+    ws_path = str(ws_opts.get("path") or p.get("ws-path") or "/").strip()
+    ws_host = ""
+    for _hk, _hv in ws_hdrs.items():
+        if str(_hk).strip().lower() == "host" and str(_hv or "").strip():
+            ws_host = str(_hv).strip()
+            break
+    if not ws_host:
+        ws_host = str(p.get("host") or "").strip()
+
+    sni = str(p.get("servername") or p.get("sni") or ws_host or "").strip()
+    fp = str(p.get("client-fingerprint") or p.get("fp") or "").strip()
+
+    if ptype == "vless":
+        uid = str(p.get("uuid") or "").strip()
+        if not uid:
+            return None
+        q = {"encryption": "none", "type": net}
+        pbk = str(reality_opts.get("public-key") or "").strip()
+        sid = str(reality_opts.get("short-id") or "").strip()
+        if pbk:
+            q["security"] = "reality"
+            q["pbk"] = pbk
+            if sid:
+                q["sid"] = sid
+        elif _mw_bool_val(p.get("tls")):
+            q["security"] = "tls"
+        else:
+            q["security"] = "none"
+        if sni:
+            q["sni"] = sni
+        if fp:
+            q["fp"] = fp
+        flow = str(p.get("flow") or "").strip()
+        if flow:
+            q["flow"] = flow
+        if net == "ws":
+            q["path"] = ws_path
+            if ws_host:
+                q["host"] = ws_host
+        elif net == "grpc":
+            sn = str(grpc_opts.get("grpc-service-name") or "").strip()
+            if sn:
+                q["serviceName"] = sn
+        return f"vless://{uid}@{host_fmt}:{port}?{urllib.parse.urlencode(q)}#{name}"
+
+    if ptype == "trojan":
+        pwd = str(p.get("password") or "").strip()
+        if not pwd:
+            return None
+        q = {"security": "tls", "type": net}
+        if sni:
+            q["sni"] = sni
+        if fp:
+            q["fp"] = fp
+        if net == "ws":
+            q["path"] = ws_path
+            if ws_host:
+                q["host"] = ws_host
+        elif net == "grpc":
+            sn = str(grpc_opts.get("grpc-service-name") or "").strip()
+            if sn:
+                q["serviceName"] = sn
+        return f"trojan://{urllib.parse.quote(pwd, safe='')}@{host_fmt}:{port}?{urllib.parse.urlencode(q)}#{name}"
+
+    if ptype == "vmess":
+        uid = str(p.get("uuid") or "").strip()
+        if not uid:
+            return None
+        aid_raw = str(p.get("alterid") if p.get("alterid") is not None else (p.get("alterId") or 0)).strip()
+        obj = {
+            "v": "2",
+            "ps": raw_name,
+            "add": server,
+            "port": int(port),
+            "id": uid,
+            "aid": int(aid_raw) if aid_raw.isdigit() else 0,
+            "scy": str(p.get("cipher") or "auto"),
+            "net": net,
+            "type": "none",
+            "host": ws_host or sni,
+            "path": ws_path if net == "ws" else str(grpc_opts.get("grpc-service-name") or ""),
+            "tls": "tls" if _mw_bool_val(p.get("tls")) else "",
+            "sni": sni,
+        }
+        b64 = base64.b64encode(json.dumps(obj, separators=(",", ":")).encode("utf-8")).decode("ascii")
+        return f"vmess://{b64}"
+
+    if ptype in ("ss", "shadowsocks"):
+        if str(p.get("plugin") or "").strip():
+            return None
+        cipher = str(p.get("cipher") or p.get("method") or "").strip()
+        pwd = str(p.get("password") or "").strip()
+        if not cipher or not pwd:
+            return None
+        cred = base64.urlsafe_b64encode(f"{cipher}:{pwd}".encode("utf-8")).decode("ascii")
+        return f"ss://{cred}@{host_fmt}:{port}#{name}"
+
+    return None
+
+
+def parse_clash_yaml_to_uris(raw: str, max_items: int = 400) -> list:
+    uris = []
+    if not raw:
+        return uris
+    raw = raw.lstrip("\ufeff")
+    if not _RE_CLASH_PROXIES.search(raw):
+        return uris
+    in_proxies = False
+    proxy_indent = None
+    key_indent = None
+    cur = None
+    sub_sec = None
+    sub_sec_indent = None
+    sub_sub = None
+    sub_sub_indent = None
+
+    def flush_cur():
+        nonlocal cur
+        if cur:
+            u = _mw_proxy_dict_to_uri(cur)
+            if u:
+                uris.append(u)
+            cur = None
+
+    for raw_ln in raw.splitlines():
+        if len(uris) >= max_items:
+            break
+        ln = raw_ln.rstrip()
+        st = ln.strip()
+        if not st or st.startswith("#"):
+            continue
+        indent = len(ln) - len(ln.lstrip(" "))
+        if not in_proxies:
+            if indent == 0 and st.startswith("proxies:"):
+                in_proxies = True
+            continue
+        if indent == 0 and not st.startswith("-"):
+            flush_cur()
+            break
+
+        is_list_item = st.startswith("- ") or st == "-"
+        if is_list_item:
+            if proxy_indent is None:
+                proxy_indent = indent
+            if indent > proxy_indent:
+                continue
+            flush_cur()
+            key_indent = None
+            sub_sec = sub_sub = None
+            sub_sec_indent = sub_sub_indent = None
+            rest = st[2:].strip() if st.startswith("- ") else ""
+            if rest.startswith("{") and rest.endswith("}"):
+                d = _mw_parse_flow_dict(rest)
+                u = _mw_proxy_dict_to_uri(d)
+                if u:
+                    uris.append(u)
+                continue
+            cur = {}
+            if ":" in rest:
+                k, v = rest.split(":", 1)
+                cur[k.strip().lower()] = _mw_unquote_yaml_val(v)
+            continue
+
+        if cur is not None and ":" in st:
+            k, v = st.split(":", 1)
+            kl = k.strip().lower()
+            vl = v.strip()
+            if key_indent is None:
+                key_indent = indent
+
+            if indent <= key_indent:
+                sub_sec = sub_sub = None
+                sub_sec_indent = sub_sub_indent = None
+                if not vl:
+                    cur[kl] = {}
+                    sub_sec = kl
+                    sub_sec_indent = indent
+                elif vl.startswith("{") and vl.endswith("}"):
+                    cur[kl] = _mw_parse_flow_dict(vl)
+                else:
+                    cur[kl] = _mw_unquote_yaml_val(vl)
+            elif sub_sec and isinstance(cur.get(sub_sec), dict):
+                if sub_sub is not None and sub_sub_indent is not None and indent > sub_sub_indent and isinstance(cur[sub_sec].get(sub_sub), dict):
+                    cur[sub_sec][sub_sub][kl] = _mw_unquote_yaml_val(vl)
+                else:
+                    sub_sub = None
+                    sub_sub_indent = None
+                    if not vl:
+                        cur[sub_sec][kl] = {}
+                        sub_sub = kl
+                        sub_sub_indent = indent
+                    elif vl.startswith("{") and vl.endswith("}"):
+                        cur[sub_sec][kl] = _mw_parse_flow_dict(vl)
+                    else:
+                        cur[sub_sec][kl] = _mw_unquote_yaml_val(vl)
+
+    flush_cur()
+    return uris
+
+
+def parse_singbox_json_to_uris(raw: str, max_items: int = 400) -> list:
+    uris = []
+    st = (raw or "").lstrip("\ufeff").strip()
+    if not (st.startswith("{") and '"outbounds"' in st):
+        return uris
+    try:
+        obj = json.loads(st)
+    except Exception:
+        return uris
+    outbounds = obj.get("outbounds")
+    if not isinstance(outbounds, list):
+        return uris
+    for ob in outbounds:
+        if len(uris) >= max_items:
+            break
+        if not isinstance(ob, dict):
+            continue
+        t = str(ob.get("type") or "").lower()
+        if t not in ("vless", "trojan", "vmess", "shadowsocks"):
+            continue
+        tr = ob.get("transport") if isinstance(ob.get("transport"), dict) else {}
+        tls = ob.get("tls") if isinstance(ob.get("tls"), dict) else {}
+        rl = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
+        ut = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
+        p = {
+            "name": ob.get("tag") or f"{t}-{ob.get('server', '')}",
+            "type": "ss" if t == "shadowsocks" else t,
+            "server": ob.get("server") or "",
+            "port": ob.get("server_port") or "",
+            "uuid": ob.get("uuid") or "",
+            "password": ob.get("password") or "",
+            "plugin": ob.get("plugin") or "",
+            "cipher": ob.get("method") or ob.get("security") or "auto",
+            "alterid": ob.get("alter_id", 0),
+            "flow": ob.get("flow") or "",
+            "network": tr.get("type") or "tcp",
+            "tls": bool(tls.get("enabled", False)),
+            "servername": tls.get("server_name") or "",
+            "client-fingerprint": ut.get("fingerprint") or "",
+            "ws-opts": {"path": tr.get("path") or "/", "headers": tr.get("headers") or {}},
+            "grpc-opts": {"grpc-service-name": tr.get("service_name") or ""},
+            "reality-opts": {"public-key": rl.get("public_key") or "", "short-id": rl.get("short_id") or ""},
+        }
+        u = _mw_proxy_dict_to_uri(p)
+        if u:
+            uris.append(u)
+    return uris
+
+
+def extract_uris_and_harvest_from_telegram_html(raw_html: str) -> list:
+    if not raw_html:
+        return []
+    found_subs = set()
+    found_tgs = set()
+
+    for m in _RE_HTTP_URL.findall(raw_html):
+        u = _mw_html.unescape(m).rstrip(").,;:]'\"")
+        if _mw_is_safe_external_sub_url(u):
+            found_subs.add(u)
+    for ch_name in _RE_TG_CHAN.findall(raw_html):
+        cl = ch_name.lower()
+        if (
+            cl in _TG_BAD_NAMES
+            or cl.endswith("bot")
+            or any(b in cl for b in ("mtproto", "adsvpn", "vpnads", "_ads", "ads_", "group", "chat", "amozesh", "shop", "store", "buy", "sell", "support", "admin", "tabligh", "panel", "_gap", "gap_"))
+        ):
+            continue
+        if any(h in cl for h in _TG_VPN_HINTS):
+            found_tgs.add(f"https://t.me/s/{cl}")
+
+    if found_subs or found_tgs:
+        with _MW_HARVEST_LOCK:
+            _MW_HARVESTED_SUBS.update(found_subs)
+            _MW_HARVESTED_TG_CHANNELS.update(found_tgs)
+
+    txt = re.sub(r"<br\s*/?>", "\n", raw_html, flags=re.I)
+    txt = re.sub(r"</(?:p|div|code|pre|li)>", "\n", txt, flags=re.I)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = _mw_html.unescape(txt)
+    uris = []
+    seen = set()
+    for m in _RE_URI_EXTRACT.findall(txt):
+        u = m.strip().rstrip(".,;)]}")
+        if u and u not in seen:
+            seen.add(u)
+            uris.append(u)
+    return uris
 
 
 def fetch_feed(feed_tuple):
-    if len(feed_tuple) >= 5:
-        bucket, name, url, limit, feed_cc = feed_tuple[:5]
-    else:
-        bucket, name, url, limit = feed_tuple[:4]
-        feed_cc = "" if str(name).startswith(("Meta-", "Auto-")) else (infer_cc_from_path(name) or infer_cc_from_path(url))
-    try_urls = [url]
-    alt = _alt_github_url(url)
-    if alt and alt != url:
-        if "raw.githubusercontent.com" in alt:
-            try_urls = [alt, url]
+    bucket, name, url, limit = feed_tuple
+    out = []
+    is_tg = "t.me/s/" in url.lower()
+    timeout_sec = 9 if is_tg else (7 if name.startswith("Sub-") else 14)
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                    if is_tg
+                    else "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/7.0"
+                ),
+                "Accept-Encoding": "identity",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
+        if not raw:
+            return bucket, name, url, []
+
+        lines = None
+        if is_tg:
+            lines = extract_uris_and_harvest_from_telegram_html(raw)
         else:
-            try_urls.append(alt)
+            if _RE_CLASH_PROXIES.search(raw):
+                lines = parse_clash_yaml_to_uris(raw, max_items=limit * 2)
+            elif raw.startswith("{") and '"outbounds"' in raw:
+                lines = parse_singbox_json_to_uris(raw, max_items=limit * 2)
 
-    for u_try in try_urls:
-        out = []
-        try:
-            req = urllib.request.Request(
-                u_try,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MaintenanceWorldVPN-Hunter/8.2",
-                    "Accept-Encoding": "identity",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=9) as resp:
-                raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore").strip()
-            if "://" not in raw:
-                raw = b64_decode_flex(raw)
-            if not raw or "://" not in raw:
-                continue
-
-            all_lines = [ln for ln in raw.splitlines() if "://" in ln]
-            if not all_lines:
-                continue
-
-            # For big aggregator files (> 2*limit lines), scan ENTIRE file in RAM:
-            # 1) Balanced Arab-tagged lines first (<=25 per Arab CC so AE never starves EG/SA/JO/MA),
-            # 2) Balanced non-mega Rare countries (<=18 per CC), 3) Evenly sampled rest
-            if (not feed_cc) and len(all_lines) > limit * 2:
-                scan_lines = all_lines[:25000]
-                arab_lines = []
-                rare_lines = []
-                other_lines = []
-                for ln in scan_lines:
-                    tier, tkey = _scan_tag_tier(ln)
-                    if tier == 0:
-                        arab_lines.append((ln, tkey))
-                    elif tier == 1:
-                        rare_lines.append((ln, tkey))
-                    else:
-                        other_lines.append(ln)
-
-                arab_added = 0
-                arab_key_cnt = {}
-                for ln, tkey in arab_lines:
-                    if arab_added >= 150:
-                        break
-                    if arab_key_cnt.get(tkey, 0) >= 25:
-                        continue
-                    parsed = parse_compatible_node(ln)
-                    if parsed:
-                        hcc = extract_hint_cc(ln, feed_cc, name)
-                        parsed["src"] = name
-                        parsed["is_prev"] = False
-                        parsed["hint_cc"] = hcc
-                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
-                        out.append(parsed)
-                        arab_added += 1
-                        arab_key_cnt[tkey] = arab_key_cnt.get(tkey, 0) + 1
-
-                rare_cap = max(limit, 360)
-                per_key_cnt = {}
-                for ln, tkey in rare_lines:
-                    if len(out) >= rare_cap:
-                        break
-                    if per_key_cnt.get(tkey, 0) >= 18:
-                        continue
-                    parsed = parse_compatible_node(ln)
-                    if parsed:
-                        hcc = extract_hint_cc(ln, feed_cc, name)
-                        parsed["src"] = name
-                        parsed["is_prev"] = False
-                        parsed["hint_cc"] = hcc
-                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
-                        out.append(parsed)
-                        per_key_cnt[tkey] = per_key_cnt.get(tkey, 0) + 1
-
-                rem_budget = max(40, limit - min(len(out), limit // 2))
-                if other_lines and rem_budget > 0:
-                    step = max(1, len(other_lines) // (rem_budget * 2))
-                    added_other = 0
-                    for ln in other_lines[::step]:
-                        if added_other >= rem_budget:
-                            break
-                        parsed = parse_compatible_node(ln)
-                        if parsed:
-                            hcc = extract_hint_cc(ln, feed_cc, name)
-                            parsed["src"] = name
-                            parsed["is_prev"] = False
-                            parsed["hint_cc"] = hcc
-                            parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
-                            out.append(parsed)
-                            added_other += 1
-            else:
-                if len(all_lines) > limit:
-                    # Tri-Zone Interleaved Sampling: Head (ping-sorted repos) + Tail reversed (append repos) + Middle
-                    third = max(20, limit // 2)
-                    head_part = all_lines[:third * 2]
-                    tail_part = list(reversed(all_lines[-third * 2:]))
-                    mid_slice = all_lines[third:-third] if len(all_lines) > third * 2 else []
-                    mid_step = max(1, len(mid_slice) // max(1, third)) if mid_slice else 1
-                    mid_part = mid_slice[::mid_step] if mid_slice else []
-                    pick_pool = []
-                    seen_ln = set()
-                    max_z = max(len(head_part), len(tail_part), len(mid_part))
-                    for _zi in range(max_z):
-                        for _zarr in (head_part, tail_part, mid_part):
-                            if _zi < len(_zarr):
-                                _cand = _zarr[_zi]
-                                if _cand not in seen_ln:
-                                    seen_ln.add(_cand)
-                                    pick_pool.append(_cand)
+            if not lines:
+                work_raw = raw
+                if "://" not in work_raw:
+                    decoded = b64_decode_flex(work_raw)
+                    if decoded:
+                        work_raw = decoded.lstrip("\ufeff")
+                if _RE_CLASH_PROXIES.search(work_raw):
+                    lines = parse_clash_yaml_to_uris(work_raw, max_items=limit * 2)
+                elif work_raw.lstrip().startswith("{") and '"outbounds"' in work_raw:
+                    lines = parse_singbox_json_to_uris(work_raw, max_items=limit * 2)
+                elif "://" in work_raw:
+                    lines = work_raw.splitlines()
                 else:
-                    pick_pool = all_lines
-                for ln in pick_pool:
-                    if len(out) >= limit:
-                        break
-                    parsed = parse_compatible_node(ln)
-                    if parsed:
-                        hcc = extract_hint_cc(ln, feed_cc, name)
-                        parsed["src"] = name
-                        parsed["is_prev"] = False
-                        parsed["hint_cc"] = hcc
-                        parsed["hint_bucket"] = classify_hint_bucket(ln, bucket, name, hcc)
-                        out.append(parsed)
-            if out:
-                return bucket, name, url, out
-        except urllib.error.HTTPError as he:
-            if he.code == 404 and "raw.githubusercontent.com" in u_try:
+                    lines = []
+
+        if not lines:
+            return bucket, name, url, []
+
+        for ln in lines:
+            if len(out) >= limit:
                 break
-            continue
-        except Exception:
-            continue
-    return bucket, name, url, []
+            parsed = parse_compatible_node(ln)
+            if parsed:
+                parsed["src"] = name
+                parsed["is_prev"] = False
+                parsed["hint_bucket"] = classify_hint_bucket(ln, bucket)
+                out.append(parsed)
+    except Exception:
+        return bucket, name, url, []
+    return bucket, name, url, out
 
 
 def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
@@ -3715,11 +3542,8 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
             parsed["is_prev"] = True
             parsed["prev_streak"] = int(ent.get("streak", 1))
             cc_hint = str(ent.get("cc", "")).upper()
-            parsed["hint_cc"] = cc_hint if cc_hint in VALID_ISO2_SET else extract_hint_cc(uri)
             if cc_hint in NEAR_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "NEAR"
-            elif cc_hint and len(cc_hint) == 2 and cc_hint not in MEGA_COUNTRIES and cc_hint not in BLOCKED_COUNTRIES:
-                parsed["hint_bucket"] = "RARE"
             elif cc_hint in EU_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "EU"
             else:
@@ -3742,8 +3566,7 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
                         parsed["src"] = "PREV-FEED"
                         parsed["is_prev"] = True
                         parsed["prev_streak"] = 1
-                        parsed["hint_cc"] = extract_hint_cc(ln)
-                        parsed["hint_bucket"] = classify_hint_bucket(ln, "GLOBAL", "", parsed["hint_cc"])
+                        parsed["hint_bucket"] = classify_hint_bucket(ln, "GLOBAL")
                         prev_nodes.append(parsed)
         except Exception:
             pass
@@ -3766,8 +3589,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
         for idx, n in enumerate(candidates):
             row = "\t".join([
                 str(idx), n["j_proto"], n["host"], str(n["port"]), n["auth"],
-                n["sni"], n["ws_host"], n["ws_path"], n["transport"],
-                n.get("hint_bucket", "GLOBAL"), n.get("hint_cc", "ZZ")
+                n["sni"], n["ws_host"], n["ws_path"], n["transport"], n.get("hint_bucket", "GLOBAL")
             ])
             tsv_lines.append(row)
         stdin_data = ("\n".join(tsv_lines) + "\n").encode("utf-8")
@@ -3777,12 +3599,12 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
             env_java["MW_ROUTED_CC"] = ",".join(sorted(routed_ccs))
         try:
             proc = subprocess.run(
-                [java, "-Xmx512m", "-cp", tmp_dir, "RealExitVerifier"],
+                [java, "-Xmx384m", "-cp", tmp_dir, "RealExitVerifier"],
                 input=stdin_data,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env_java,
-                timeout=560,
+                timeout=290,
             )
             out_bytes = proc.stdout or b""
         except subprocess.TimeoutExpired as te:
@@ -3917,17 +3739,6 @@ def main() -> int:
     for _su in list(seed_health.keys()):
         if _su not in _active_seed_urls:
             del seed_health[_su]
-    if not sources_state.get("v77_raw_fallback_reset"):
-        for _sm in seed_health.values():
-            if isinstance(_sm, dict):
-                _sm["quarantine_until"] = 0
-                _sm["zero_runs"] = 0
-        for _au_u in list(auto_sources.keys()):
-            _am = auto_sources[_au_u]
-            if isinstance(_am, dict) and int(_am.get("zero_runs", 0) or 0) >= 2:
-                del auto_sources[_au_u]
-        sources_state["last_discovery_ts"] = 0
-        sources_state["v77_raw_fallback_reset"] = True
     _seed_repos = {m.group(1).lower() for _, _, u, _ in SEED_FEEDS for m in [re.search(r"(?:/gh/|raw\.githubusercontent\.com/)([^/@]+/[^/@]+)(?:@|/)", u)] if m}
     _repo_cnt = {}
     for _u in list(auto_sources.keys()):
@@ -3945,145 +3756,86 @@ def main() -> int:
     ghost_exclusions = load_ghost_route_exclusions()
     ghost_overlap_excluded = 0
 
-    # 1) Autonomous Country-Hub Tree Crawler + Global Meta-Crawler (v8.0)
-    country_hub_feeds = sources_state.setdefault("country_hub_feeds", {})
-    if not sources_state.get("v84_high_ceiling_reset"):
-        sources_state["last_country_hub_ts"] = 0
-        sources_state["v84_high_ceiling_reset"] = True
-    if not sources_state.get("v83_tri_zone_reset"):
-        for _old_u in [u for u in list(country_hub_feeds.keys()) if "V2RayScrapeByCountry/main/output_configs/" in u]:
-            del country_hub_feeds[_old_u]
-        sources_state["last_country_hub_ts"] = 0
-        sources_state["v83_tri_zone_reset"] = True
-    if not sources_state.get("v82_anti_decay_reset"):
-        for _m_dict in (country_hub_feeds, seed_health, auto_sources):
-            for _sm in _m_dict.values():
-                if isinstance(_sm, dict):
-                    _sm["quarantine_until"] = 0
-                    _sm["zero_runs"] = 0
-        sources_state["last_country_hub_ts"] = 0
-        sources_state["v82_anti_decay_reset"] = True
-    if not sources_state.get("v81_arab_boost_reset"):
-        sources_state["last_country_hub_ts"] = 0
-        sources_state["v81_arab_boost_reset"] = True
-    if not sources_state.get("v80_ultra_global_reset"):
-        for _sm in seed_health.values():
-            if isinstance(_sm, dict):
-                _sm["quarantine_until"] = 0
-                _sm["zero_runs"] = 0
-        sources_state["last_country_hub_ts"] = 0
-        sources_state["v80_ultra_global_reset"] = True
-
-    newly_discovered_hubs = discover_country_hub_feeds(sources_state, now_ts)
+    # 1) Autonomous Global Meta-Crawler & GitHub discovery (v7.0)
     newly_discovered_sources = discover_github_feeds(sources_state, now_ts)
 
-    # 2) Build active feed list (Country Super-Hubs + Admin + Seed + Auto-discovered)
+    # 2) Build active feed list (Seed + Admin update.json feeds + Auto-discovered, skipping quarantined)
     active_feeds = []
     seen_feed_urls = set()
-    seen_norm_urls = set()
     quarantined_count = 0
 
-    def _norm_feed_u(u: str) -> str:
-        return re.sub(
-            r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/",
-            r"https://cdn.jsdelivr.net/gh/\1@\2/",
-            u,
-        ).lower()
-
     for item in load_admin_feeds_from_update_json():
-        nu = _norm_feed_u(item[2])
-        if item[2] not in seen_feed_urls and nu not in seen_norm_urls:
+        if item[2] not in seen_feed_urls:
             seen_feed_urls.add(item[2])
-            seen_norm_urls.add(nu)
-            active_feeds.append((item[0], item[1], item[2], item[3], ""))
+            active_feeds.append(item)
 
-    # Priority A: Auto-crawled Per-Country Super-Hubs (80-130+ live countries!)
-    for url, meta in list(country_hub_feeds.items()):
-        nu = _norm_feed_u(url)
-        if url in seen_feed_urls or nu in seen_norm_urls:
+    seen_norm_seeds = set()
+    for bucket, name, url, limit in SEED_FEEDS:
+        _norm_u = re.sub(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/", r"https://cdn.jsdelivr.net/gh/\1@\2/", url).lower()
+        if url in seen_feed_urls or _norm_u in seen_norm_seeds:
             continue
-        if int((meta or {}).get("quarantine_until", 0) or 0) > now_ts:
+        seen_norm_seeds.add(_norm_u)
+        sh = seed_health.get(url, {})
+        if int(sh.get("quarantine_until", 0)) > now_ts:
             quarantined_count += 1
             continue
         seen_feed_urls.add(url)
-        seen_norm_urls.add(nu)
-        cc_h = str((meta or {}).get("cc", "")).upper()
-        hub_lim = 360 if cc_h in ARAB_COUNTRIES else (140 if cc_h in MEGA_COUNTRIES else 240)
-        active_feeds.append(((meta or {}).get("bucket", "RARE"), (meta or {}).get("name", f"Hub-{cc_h}"), url, hub_lim, cc_h))
+        active_feeds.append((bucket, name, url, limit))
 
-    # Extra verified high-volume aggregators (scanned end-to-end by Full-File Rare Scanner)
-    for _eb, _en, _eu, _el in (
-        ("GLOBAL", "BarryFar-All", "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt", 320),
-        ("GLOBAL", "MatinGhanbari-All", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/base64/all_sub.txt", 320),
-    ):
-        _enu = _norm_feed_u(_eu)
-        if _eu not in seen_feed_urls and _enu not in seen_norm_urls:
-            seen_feed_urls.add(_eu)
-            seen_norm_urls.add(_enu)
-            active_feeds.append((_eb, _en, _eu, _el, ""))
-
-    # Priority B: Curated Seed Feeds
-    for bucket, name, url, limit in SEED_FEEDS:
-        nu = _norm_feed_u(url)
-        if url in seen_feed_urls or nu in seen_norm_urls:
+    _seen_urls_lower = {u.lower() for u in seen_feed_urls}
+    for bucket, name, url, limit in EXTERNAL_NON_GH_FEEDS:
+        if url.lower() in _seen_urls_lower:
             continue
         sh = seed_health.get(url, {})
         if int(sh.get("quarantine_until", 0)) > now_ts:
             quarantined_count += 1
             continue
         seen_feed_urls.add(url)
-        seen_norm_urls.add(nu)
-        active_feeds.append((bucket, name, url, limit, infer_cc_from_path(name) or infer_cc_from_path(url)))
+        _seen_urls_lower.add(url.lower())
+        active_feeds.append((bucket, name, url, limit))
 
-    # Priority C: Auto-discovered Global Aggregators
     for url, meta in list(auto_sources.items()):
-        nu = _norm_feed_u(url)
-        if url in seen_feed_urls or nu in seen_norm_urls:
+        if url in seen_feed_urls:
             continue
         if int(meta.get("quarantine_until", 0)) > now_ts:
             quarantined_count += 1
             continue
         seen_feed_urls.add(url)
-        seen_norm_urls.add(nu)
-        active_feeds.append((meta.get("bucket", "GLOBAL"), meta.get("name", "AutoFeed"), url, 130, infer_cc_from_path(url)))
+        active_feeds.append((meta.get("bucket", "GLOBAL"), meta.get("name", "AutoFeed"), url, 120))
 
     # 3) Load previous high-reputation nodes FIRST
     seen_keys = set()
     prev_cands = load_previous_candidates(prev_registry, seen_keys)
 
-    # 4) Fetch all active feeds in parallel & stratify by exact hint_cc
+    # 4) Fetch all active feeds in parallel and update source health
     feed_stats = []
-    cc_source_lists = {}
+    near_buckets, eu_buckets, global_buckets = [], [], []
     fp_source_count = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=48) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
-            per_cc_local = {}
-            uniq_tot = 0
+            u_near, u_eu, u_glob = [], [], []
             for item in items:
                 fp = node_fingerprint(item)
                 fp_source_count[fp] = fp_source_count.get(fp, 0) + 1
                 if fp not in seen_keys:
                     seen_keys.add(fp)
-                    hcc = item.get("hint_cc") or "ZZ"
-                    per_cc_local.setdefault(hcc, []).append(item)
-                    uniq_tot += 1
-            for hcc, arr in per_cc_local.items():
-                cc_source_lists.setdefault(hcc, []).append(arr)
-            feed_stats.append((name, len(items), uniq_tot))
+                    hb = item["hint_bucket"]
+                    if hb == "NEAR":
+                        u_near.append(item)
+                    elif hb == "EU":
+                        u_eu.append(item)
+                    else:
+                        u_glob.append(item)
+            if u_near:
+                near_buckets.append(u_near)
+            if u_eu:
+                eu_buckets.append(u_eu)
+            if u_glob:
+                global_buckets.append(u_glob)
+            feed_stats.append((name, len(items), len(u_near) + len(u_eu) + len(u_glob)))
 
-            if url in country_hub_feeds:
-                m = country_hub_feeds[url]
-                if len(items) > 0:
-                    m["zero_runs"] = 0
-                    m["ok_runs"] = int(m.get("ok_runs", 0)) + 1
-                    m["quarantine_until"] = 0
-                else:
-                    m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 12:
-                        del country_hub_feeds[url]
-                    elif m["zero_runs"] >= 4:
-                        m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
-            elif url in auto_sources:
+            # Track source health & quarantine dead sources automatically
+            if url in auto_sources:
                 m = auto_sources[url]
                 if len(items) > 0:
                     m["zero_runs"] = 0
@@ -4091,9 +3843,9 @@ def main() -> int:
                     m["quarantine_until"] = 0
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 5:
+                    if m["zero_runs"] >= 6:
                         del auto_sources[url]
-                    elif m["zero_runs"] >= 2:
+                    elif m["zero_runs"] >= 3:
                         m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
@@ -4106,6 +3858,84 @@ def main() -> int:
                     if sh["zero_runs"] >= 5:
                         sh["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
 
+
+    # 4b) Wave 2: Recursive Sub-Link Harvester (workers.dev / pages.dev / GitLab / YAML) + Auto TG Discovery
+    with _MW_HARVEST_LOCK:
+        _raw_subs = list(_MW_HARVESTED_SUBS)
+        _raw_tgs = list(_MW_HARVESTED_TG_CHANNELS)
+        _MW_HARVESTED_SUBS.clear()
+        _MW_HARVESTED_TG_CHANNELS.clear()
+
+    _all_seen_lower = {u.lower() for u in seen_feed_urls} | {u.lower() for u in auto_sources}
+    wave2_feeds = []
+    for _su in _raw_subs:
+        if len(wave2_feeds) >= MAX_RECURSIVE_SUBS_PER_RUN:
+            break
+        if _su.lower() in _all_seen_lower:
+            continue
+        seen_feed_urls.add(_su)
+        _all_seen_lower.add(_su.lower())
+        _host_lbl = (urllib.parse.urlparse(_su).hostname or "ext")[:22]
+        wave2_feeds.append(("GLOBAL", f"Sub-{_host_lbl}", _su, 120))
+
+    if wave2_feeds:
+        _w2_ok = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex2:
+            for bucket, name, url, items in ex2.map(fetch_feed, wave2_feeds):
+                if not items:
+                    continue
+                _w2_ok += 1
+                u_near, u_eu, u_glob = [], [], []
+                for item in items:
+                    fp = node_fingerprint(item)
+                    fp_source_count[fp] = fp_source_count.get(fp, 0) + 1
+                    if fp not in seen_keys:
+                        seen_keys.add(fp)
+                        hb = item["hint_bucket"]
+                        if hb == "NEAR":
+                            u_near.append(item)
+                        elif hb == "EU":
+                            u_eu.append(item)
+                        else:
+                            u_glob.append(item)
+                if u_near:
+                    near_buckets.append(u_near)
+                if u_eu:
+                    eu_buckets.append(u_eu)
+                if u_glob:
+                    global_buckets.append(u_glob)
+                feed_stats.append((name, len(items), len(u_near) + len(u_eu) + len(u_glob)))
+                if url not in auto_sources and len(auto_sources) < MAX_AUTO_DISCOVERED_SOURCES:
+                    auto_sources[url] = {
+                        "name": name,
+                        "bucket": "GLOBAL",
+                        "ok_runs": 1,
+                        "zero_runs": 0,
+                        "quarantine_until": 0,
+                    }
+                    newly_discovered_sources += 1
+        print(f"[WAVE2-SUBS] Harvested {len(wave2_feeds)} non-GH sub links -> {_w2_ok} yielded valid nodes")
+
+    _cur_auto_tgs = sum(1 for _k in auto_sources if "t.me/s/" in _k.lower())
+    _added_tgs = 0
+    for _tg_u in _raw_tgs:
+        if _cur_auto_tgs + _added_tgs >= MAX_AUTO_TG_CHANNELS or len(auto_sources) >= MAX_AUTO_DISCOVERED_SOURCES:
+            break
+        if _tg_u.lower() in _all_seen_lower:
+            continue
+        _all_seen_lower.add(_tg_u.lower())
+        _ch_lbl = _tg_u.rsplit("/", 1)[-1][:18]
+        auto_sources[_tg_u] = {
+            "name": f"TG-Auto-{_ch_lbl}",
+            "bucket": "GLOBAL",
+            "ok_runs": 0,
+            "zero_runs": 0,
+            "quarantine_until": 0,
+        }
+        _added_tgs += 1
+        newly_discovered_sources += 1
+    if _added_tgs:
+        print(f"[WAVE2-TG] Auto-discovered {_added_tgs} new Telegram channels for next runs")
     def round_robin_pick(buckets, limit):
         picked = []
         max_len = max((len(b) for b in buckets), default=0)
@@ -4117,30 +3947,15 @@ def main() -> int:
                         return picked
         return picked
 
-    # Balance candidates INSIDE each country across sources, then interleave 1-per-country for Stage 1!
-    cc_balanced = {}
-    for hcc, src_buckets in cc_source_lists.items():
-        cap = 8000 if hcc == "ZZ" else (650 if hcc in ARAB_COUNTRIES else (300 if hcc in MEGA_COUNTRIES else 300))
-        cc_balanced[hcc] = round_robin_pick(src_buckets, cap)
-
-    arab_hint_counts = {c: len(cc_balanced[c]) for c in sorted(cc_balanced) if c in ARAB_COUNTRIES}
-    ordered_hint_ccs = sorted(
-        cc_balanced.keys(),
-        key=lambda c: (
-            4 if c == "ZZ" else (0 if c in ARAB_COUNTRIES else (1 if c in NEAR_LOW_PING_COUNTRIES else (2 if c not in MEGA_COUNTRIES else 3))),
-            c,
-        ),
-    )
-    fresh_budget = max(2000, MAX_STAGE1_RAW - len(prev_cands))
-    fresh_cands = round_robin_pick([cc_balanced[c] for c in ordered_hint_ccs], fresh_budget)
-    candidates = prev_cands + fresh_cands
-    hint_cc_count = len([c for c in ordered_hint_ccs if c != "ZZ"])
+    near_cands = round_robin_pick(near_buckets, MAX_NEAR_CANDIDATES)
+    eu_cands = round_robin_pick(eu_buckets, MAX_EU_CANDIDATES)
+    global_cands = round_robin_pick(global_buckets, MAX_GLOBAL_CANDIDATES)
+    candidates = prev_cands + near_cands + eu_cands + global_cands
 
     print(
-        f"[INFO] Cloud Hunter v8.4 High-Ceiling + Rare-Shield verifying {len(candidates)} candidates "
-        f"(Prev={len(prev_cands)}, Fresh={len(fresh_cands)}, HintCCs={hint_cc_count}) "
-        f"from {len(active_feeds)} active feeds (hubs={len(country_hub_feeds)} +{newly_discovered_hubs}, "
-        f"auto={len(auto_sources)} +{newly_discovered_sources}, quarantined={quarantined_count})."
+        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
+        f"(Prev={len(prev_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
+        f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
     if not candidates:
         print("[WARN] No compatible candidates fetched.")
@@ -4154,7 +3969,6 @@ def main() -> int:
     newly_verified = 0
     mode_label = "Autonomous Hunter + 64KB Speed + CF/AI (Java Engine)"
 
-    arab_verified_counts = {}
     routed_ccs = load_admin_routed_countries_from_update_json()
     java_res = verify_candidates_java_real_exit(candidates, routed_ccs)
     verified_fps = set()
@@ -4183,48 +3997,32 @@ def main() -> int:
             node["uri"] = rewrite_clean_uri_tag(node["uri"], cc, rtt_ms, ai_ok, cf_ok)
             raw_by_cc.setdefault(cc, []).append(node)
 
-        arab_verified_counts = {k: len(v) for k, v in sorted(raw_by_cc.items()) if k in ARAB_COUNTRIES}
         for cc, cc_nodes in raw_by_cc.items():
-            is_arab_cc = cc in ARAB_COUNTRIES
-            min_speed = 15 if is_arab_cc else (25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS)
+            min_speed = 25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
             fast_list = [n for n in cc_nodes if n["kbps"] < 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
                 [n for n in cc_nodes if 15 <= n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
-            is_rare_cc = cc not in MEGA_COUNTRIES
-            max_fb_rtt = 4200 if is_arab_cc else (850 if cc in MEGA_COUNTRIES else 3800)
             fallback_list = sorted(
-                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= max_fb_rtt],
+                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= 850],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
-            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > max_fb_rtt)
+            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > 850)
             kept_list = list(fast_list)
-            slow_target = 18 if is_arab_cc else (6 if is_rare_cc else 4)
-            fb_target = 14 if is_arab_cc else (5 if is_rare_cc else 3)
-            if len(kept_list) < slow_target and slow_list:
-                need = slow_target - len(kept_list)
+            # Protect rare countries: rescue up to 4 nodes from slow_list, then up to 2 responsive nodes if still scarce
+            if len(kept_list) < 4 and slow_list:
+                need = 4 - len(kept_list)
                 kept_list.extend(slow_list[:need])
                 slow_dropped += max(0, len(slow_list) - need)
             else:
                 slow_dropped += len(slow_list)
-            if len(kept_list) < fb_target and fallback_list:
-                need_fb = fb_target - len(kept_list)
+            if len(kept_list) < 2 and fallback_list:
+                need_fb = 2 - len(kept_list)
                 kept_list.extend(fallback_list[:need_fb])
                 slow_dropped += max(0, len(fallback_list) - need_fb) + dropped_ultra
             else:
                 slow_dropped += len(fallback_list) + dropped_ultra
-            # Zero-Extinction Rare Shield: last-resort rescue (up to 6000ms, kbps>0 first) so distant verified rare CCs never drop to 0
-            if not kept_list and is_rare_cc:
-                usable_cands = [n for n in cc_nodes if n["rtt"] <= 6000]
-                if usable_cands:
-                    best_surv = min(
-                        usable_cands,
-                        key=lambda x: (0 if x["kbps"] > 0 else (1 if x["kbps"] < 0 else 2), -x["kbps"], x["rtt"]),
-                    )
-                    kept_list.append(best_surv)
-                    if slow_dropped > 0:
-                        slow_dropped -= 1
             for node in kept_list:
                 verified_fps.add(node["fp"])
                 if node.get("is_prev"):
@@ -4251,34 +4049,21 @@ def main() -> int:
     )
     _unique_exit_ips = []
     _seen_lookup_ips = set()
-    for _n in sorted(verified, key=lambda x: 0 if x.get("ai_ok") else 1):
-        _eip = (_n.get("exit_ip") or "").strip().lower()
-        if not _eip:
-            _h_cand = (_n.get("host") or "").strip().lower()
-            if IPV4_RE.match(_h_cand):
-                _eip = _h_cand
-        if _eip and _eip not in _seen_lookup_ips and ("." in _eip or ":" in _eip):
+    for _n in verified:
+        _eip = (_n.get("exit_ip") or "").strip()
+        if _eip and _eip not in _seen_lookup_ips and _eip.count(".") == 3:
             _seen_lookup_ips.add(_eip)
             _unique_exit_ips.append(_eip)
 
-    _AI_TOXIC_ASN_RE = re.compile(
-        r"(alibaba|aliyun|tencent|huawei|claw|ucloud|baidu|bytedance|volcengine|chinanet|"
-        r"china telecom|china unicom|china mobile|cmi|cmhk|zenlayer|hong kong|pccw|hkbn|"
-        r"stark industries|aeza|vdsina|selectel|melbicom)",
-        re.I,
-    )
-    _AI_ALLOWED_CCS = {"US", "CA", "SG", "JP", "AU", "AE", "SA"}
     _ip_rep_map = {}
-    _ai_toxic_ips = set()
-    _ai_split_geo_ips = set()
     if _unique_exit_ips:
         import json as _json, urllib.request as _ureq
-        for _off in range(0, min(len(_unique_exit_ips), 900), 100):
+        for _off in range(0, min(len(_unique_exit_ips), 600), 100):
             _chunk = _unique_exit_ips[_off:_off + 100]
             try:
                 _payload = _json.dumps([{"query": _ip} for _ip in _chunk]).encode("utf-8")
                 _req = _ureq.Request(
-                    "http://ip-api.com/batch?fields=status,query,countryCode,as,isp,org,hosting,proxy",
+                    "http://ip-api.com/batch?fields=status,query,as,isp,org,hosting,proxy",
                     data=_payload,
                     headers={"Content-Type": "application/json", "User-Agent": "MW-Hunter/6.7"},
                     method="POST",
@@ -4288,13 +4073,8 @@ def main() -> int:
                 if isinstance(_rows, list):
                     for _row in _rows:
                         if isinstance(_row, dict) and _row.get("status") == "success":
-                            _q = (_row.get("query") or "").strip().lower()
+                            _q = _row.get("query", "")
                             _meta_str = f"{_row.get('as', '')} {_row.get('isp', '')} {_row.get('org', '')}"
-                            _ip_cc = (_row.get("countryCode") or "").strip().upper()
-                            if _AI_TOXIC_ASN_RE.search(_meta_str):
-                                _ai_toxic_ips.add(_q)
-                            if _ip_cc and _ip_cc not in _AI_ALLOWED_CCS:
-                                _ai_split_geo_ips.add(_q)
                             if _row.get("proxy") or _HIGH_ABUSE_DC_RE.search(_meta_str):
                                 _ip_rep_map[_q] = 2  # High-Abuse Datacenter / Proxy
                             elif not _row.get("hosting"):
@@ -4305,20 +4085,10 @@ def main() -> int:
                 break
 
     _cnt_isp = _cnt_cloud = _cnt_dc = 0
-    _ai_asn_stripped = 0
     for _n in verified:
-        _eip = (_n.get("exit_ip") or "").strip().lower()
-        _hk_l = (_n.get("host") or "").strip().lower()
-        _lookup_k = _eip if _eip else (_hk_l if IPV4_RE.match(_hk_l) else "")
-        _tier = _ip_rep_map.get(_lookup_k, 1)
+        _eip = (_n.get("exit_ip") or "").strip()
+        _tier = _ip_rep_map.get(_eip, 1)
         _n["cf_rep_tier"] = _tier
-        if _n.get("ai_ok") and _lookup_k and (
-            _lookup_k in _ai_toxic_ips
-            or _lookup_k in _ai_split_geo_ips
-        ):
-            _n["ai_ok"] = False
-            _n["uri"] = rewrite_clean_uri_tag(_n["uri"], _n.get("real_cc", "UN"), int(_n.get("rtt", 100) or 100), False, bool(_n.get("cf_ok")))
-            _ai_asn_stripped += 1
         if _tier == 0:
             _cnt_isp += 1
         elif _tier == 2:
@@ -4371,7 +4141,7 @@ def main() -> int:
             continue
         _eip = (_n.get("exit_ip") or "").strip()
         if _eip:
-            _cap = 3 if _n.get("real_cc") in ARAB_COUNTRIES else (2 if _n.get("real_cc") in NEAR_LOW_PING_COUNTRIES else 1)
+            _cap = 2 if _n.get("real_cc") in NEAR_LOW_PING_COUNTRIES else 1
             _cur = _exit_ip_counts.get(_eip, 0)
             if _cur >= _cap:
                 _exit_ip_dups += 1
@@ -4381,7 +4151,7 @@ def main() -> int:
 
     print(
         f"[INFO] Anti-Turnstile v6.7: ISP-Clean={_cnt_isp} | Niche-Cloud={_cnt_cloud} "
-        f"| HighAbuse-DC={_cnt_dc} | AI-Stripped={_ai_asn_stripped} | ExitIP-DupDropped={_exit_ip_dups} (LookedUp={len(_ip_rep_map)}/{len(_unique_exit_ips)})"
+        f"| HighAbuse-DC={_cnt_dc} | ExitIP-DupDropped={_exit_ip_dups} (LookedUp={len(_ip_rep_map)}/{len(_unique_exit_ips)})"
     )
     near_verified = [n for n in all_sorted if n.get("real_cc") in NEAR_LOW_PING_COUNTRIES]
     eu_verified = [n for n in all_sorted if n.get("real_cc") in EU_LOW_PING_COUNTRIES]
@@ -4403,12 +4173,12 @@ def main() -> int:
     cf_published = 0
     reality_published = 0
 
-    def try_add(n, max_per_host, max_per_subnet, bypass_reality_cap=False):
+    def try_add(n, max_per_host, max_per_subnet):
         nonlocal ai_published, cf_published, reality_published
         nid = id(n)
         if nid in added_ids or len(final_nodes) >= MAX_FINAL_NODES:
             return False
-        if (not bypass_reality_cap) and n.get("proto") == "VLESS-REALITY" and reality_published >= 380:
+        if n.get("proto") == "VLESS-REALITY" and reality_published >= 180:
             return False
         hk = n["host"].lower()
         if host_counts.get(hk, 0) >= max_per_host:
@@ -4445,12 +4215,11 @@ def main() -> int:
     for cc in ordered_ccs:
         seated = 0
         for n in by_cc[cc]:
-            if seated >= 3:
+            if seated >= 2:
                 break
             is_near = cc in NEAR_LOW_PING_COUNTRIES
             if try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
-                       MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL,
-                       bypass_reality_cap=True):
+                       MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL):
                 seated += 1
 
     # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
@@ -4517,11 +4286,6 @@ def main() -> int:
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
 
     prev_line_cnt = sum(1 for _ in open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore")) if os.path.isfile(PREV_FEED_FILE) else 0
-    _fresh_ghost = load_ghost_route_exclusions(prefer_remote=True)
-    if _fresh_ghost.get("pool_count", 0) > 0:
-        for _gk in ("uris", "exact", "direct_hosts", "direct_ips", "all_hosts"):
-            ghost_exclusions.setdefault(_gk, set()).update(_fresh_ghost.get(_gk, ()))
-        ghost_exclusions["pool_count"] = max(int(ghost_exclusions.get("pool_count", 0)), int(_fresh_ghost.get("pool_count", 0)))
     if ghost_exclusions.get('pool_count', 0) > 0:
         _clean_final = []
         for _fn in final_nodes:
@@ -4567,52 +4331,6 @@ def main() -> int:
     ]
     ordered_final = final_near + final_ai_top + final_eu + final_rest
 
-    # Dynamic Encrypted Size Guard: keep raw <= MAX_RAW_BYTES (so vip_clean.enc stays <= 340KB < 393KB Android limit)
-    def _raw_bytes_len(nodes_list):
-        return sum(len(x["uri"].encode("utf-8")) + 1 for x in nodes_list)
-
-    trimmed_any = False
-    while len(ordered_final) > 60 and _raw_bytes_len(ordered_final) > MAX_RAW_BYTES:
-        cur_cc_cnt = {}
-        for _x in ordered_final:
-            _c = _x.get("real_cc", "UN")
-            cur_cc_cnt[_c] = cur_cc_cnt.get(_c, 0) + 1
-        drop_idx = -1
-        best_score = (-1, -1)
-        for idx_i in range(len(ordered_final) - 1, -1, -1):
-            _c = ordered_final[idx_i].get("real_cc", "UN")
-            cnt_c = cur_cc_cnt.get(_c, 0)
-            min_keep = 12 if _c in ARAB_COUNTRIES else (8 if _c in MEGA_COUNTRIES else 4)
-            if cnt_c > min_keep:
-                sc = (1 if _c in MEGA_COUNTRIES else 0, cnt_c)
-                if sc > best_score:
-                    best_score = sc
-                    drop_idx = idx_i
-        if drop_idx < 0:
-            break
-        ordered_final.pop(drop_idx)
-        trimmed_any = True
-
-    if trimmed_any:
-        cc_counts = {}
-        proto_counts = {}
-        ai_published = 0
-        cf_published = 0
-        near_added = 0
-        eu_added = 0
-        for _fn in ordered_final:
-            _cc = _fn.get("real_cc", "UN")
-            cc_counts[_cc] = cc_counts.get(_cc, 0) + 1
-            proto_counts[_fn["proto"]] = proto_counts.get(_fn["proto"], 0) + 1
-            if _fn.get("ai_ok"):
-                ai_published += 1
-            if _fn.get("cf_ok"):
-                cf_published += 1
-            if _cc in NEAR_LOW_PING_COUNTRIES:
-                near_added += 1
-            elif _cc in EU_LOW_PING_COUNTRIES:
-                eu_added += 1
-
     with open("vip_clean.txt", "w", encoding="utf-8") as f:
         for n in ordered_final:
             f.write(n["uri"] + "\n")
@@ -4637,14 +4355,12 @@ def main() -> int:
 
     grace_kept = 0
     for fp, old_e in prev_registry.items():
-        if fp in new_registry or fp in verified_fps or len(new_registry) >= 1200:
+        if fp in new_registry or fp in verified_fps or len(new_registry) >= 620:
             continue
         streak = int(old_e.get("streak", 0))
         fails = int(old_e.get("fails", 0)) + 1
-        _occ = str(old_e.get("cc", "")).upper()
-        is_arab_cc = _occ in ARAB_COUNTRIES
-        is_rare_cc = _occ not in MEGA_COUNTRIES
-        if (streak >= 3 and fails <= 1) or (is_arab_cc and fails <= 5) or (is_rare_cc and fails <= 5):
+        # Golden servers (streak >= 3) get 1 cycle grace in registry (NOT published to vip_clean.txt while down)
+        if streak >= 3 and fails <= 1:
             e_copy = dict(old_e)
             e_copy["fails"] = fails
             new_registry[fp] = e_copy
@@ -4668,13 +4384,12 @@ def main() -> int:
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v8.4 High-Ceiling + Rare-Shield + Non-CF GeoIP {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
         f"Sources: Active={len(active_feeds)} | Auto-Discovered={len(auto_sources)} (+{newly_discovered_sources}) | Quarantined={quarantined_count}",
         f"Tier-0 Near/MENA Published: {near_added} ({near_cc_str})",
-        "Arab-Funnel: HintCands=" + (",".join(f"{k}:{v}" for k, v in sorted(arab_hint_counts.items())) or "0") + " | RealVerified=" + (",".join(f"{k}:{v}" for k, v in sorted(arab_verified_counts.items())) or "0") + " | Published=" + (",".join(f"{k}:{cc_counts[k]}" for k in sorted(cc_counts) if k in ARAB_COUNTRIES) or "0"),
         f"Tier-1 Europe Published: {eu_added} | Filtered: Blocked-CC={blocked_dropped} | Slow-Drop={slow_dropped} | Fake-Near={fake_near_dropped}",
         f"Performance: RTT min={min(rtts)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
         "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())),
@@ -4693,7 +4408,7 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "8.4",
+        "version": "7.3",
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -4721,7 +4436,7 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v8.4 High-Ceiling + Rare-Shield)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.3)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
@@ -4730,7 +4445,6 @@ def main() -> int:
             f"• النظافة: CF={cf_published} | AI={ai_published} | قريب/عربي={near_added}\n"
             f"• البروتوكولات: {protos_str}\n"
             f"• أعلى الدول: {top12_str}\n"
-            f"• الدول العربية: " + (", ".join(f"{k}={cc_counts[k]}" for k in sorted(cc_counts) if k in ARAB_COUNTRIES) or "لا يوجد") + "\n"
             f"• العزل الصفري: Ghost={ghost_exclusions.get('pool_count', 0)} | مستبعد={ghost_overlap_excluded} ✓"
         )
         send_telegram(tg_msg)
