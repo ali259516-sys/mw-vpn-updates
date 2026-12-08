@@ -2,7 +2,7 @@ name: Monthly Repo Keepalive & Hygiene
 
 on:
   schedule:
-    - cron: '0 4 1 * *'
+    - cron: '29 4 1 * *'
   workflow_dispatch:
 
 permissions:
