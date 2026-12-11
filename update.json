@@ -1,17 +1,17 @@
 {
-  "seq": 1796770042,
-  "version_code": 264,
-  "version_name": "1.3.24",
+  "seq": 1797013492,
+  "version_code": 265,
+  "version_name": "1.3.25",
   "min_version_code": 0,
-  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.24/MW_VPN_v1.3.24_Official.apk",
-  "apk_sha256": "8f8f23bef81d6213dc3e0d9834134a380c09a12cf28d6fc8b65182542336b4aa",
-  "apk_size": 361092,
-  "changelog": "تحسين الأستقرار",
+  "apk_url": "https://mw-ctrl-mirror.ali259516.workers.dev/apk/v1.3.25/MW_VPN_v1.3.25_Official.apk",
+  "apk_sha256": "e530ae2cdf446dbd6f570f20acf5e26a478b72a15ddf870507803caaae7de5fa",
+  "apk_size": 377476,
+  "changelog": "تحسينات في السرعة والاستقرار والأمان.",
   "kill_switch": false,
   "kill_message": "تم إيقاف التطبيق مؤقتاً للصيانة من قبل مركز عالم الصيانة.",
   "revoked_devices": [],
   "ext_b64": "eyJkbXNnIjp7Ik1XLTVCMTQtQjY5RC05RTlEIjp7ImlkIjoxNzk2NzQ3OTE4LCJ0ZXh0Ijoi2KrZhSDYp9mH2K_Yp9ihINio2KfZgtipINij2LPYqNmI2LnZitipINmF2KzYp9mG2YrYqSDZhNit2LPYp9io2YMg2YrYsdis2Ykg2YXYsdin2KzYudipINmF2LHZg9iyINi52KfZhNmFINin2YTYtdmK2KfZhtipINio2LnYryDYp9iz2KjZiNi5INmE2YTYqtmB2LnZitmEINmF2K_YqSDYp9mE2K3Zitin2Kkg2LnZhNmJINis2YfYp9iy2YMg2KjZgtmK2YXYqSAyNTAg2YTZitix2Kkg2KzYr9mK2K_YqSDZiNi02YPYsdinIn19LCJncmFudHMiOnsiTVctQTk3My0wN0E1LTQ0QzQiOnsiZXhwIjowfSwiTVctQThFMC03NTkyLUM4QTgiOnsiZXhwIjowfSwiTVctNjFGQy1GRkU1LTM1MDkiOnsiZXhwIjowfSwiTVctODdBMy1GQzU0LTNEMDAiOnsiZXhwIjoxNzk2Mzg0NDYxMTY3fSwiTVctMUVBQS1FQUQ3LURDOTMiOnsiZXhwIjowfSwiTVctRkY1Mi05QzU2LTExNUEiOnsiZXhwIjoxODAzNTcxNjI4ODY1fSwiTVctOTM1MC0xNDU5LTY3QjMiOnsiZXhwIjoxODAzNTc4MDA0OTUzfSwiTVctMDEzNy1GNkI2LUVBNjAiOnsiZXhwIjoxODAzNjQ2NjIxMTExfSwiTVctMEYyNC0zNjBDLUQyNDMiOnsiZXhwIjowfSwiTVctRTMzRS1GOTBGLTM4RjciOnsiZXhwIjowfSwiTVctMTY1OC1EOTJCLUIwOTIiOnsiZXhwIjoxODAzNzYwMjkzMzMxfSwiTVctMUEyMy01MjIwLTU2NzIiOnsiZXhwIjowfSwiTVctQjA0MC02NzkxLTNDRTYiOnsiZXhwIjoxNzk4ODIwNDczNzUyfSwiTVctRDE2NS1DOUFGLTkwNTIiOnsiZXhwIjowfSwiTVctNEZGNS00RkI1LThGODEiOnsiZXhwIjoxNzk5MjI1MDIwNTczfSwiTVctQUNFQi1BQ0VELUFFQUMiOnsiZXhwIjoxNzk3MzMyNTEzOTI4fX0sImdpZnQiOnsib24iOnRydWUsImRheXMiOjcsImNpZCI6MTc5NjYzNDYzNywic2NvcGUiOiJuZXciLCJ0aXRsZSI6IvCfjokg2KPYs9io2YjYuSDZhdis2KfZhtmKINmH2K_ZitipINil2YTZgyEiLCJtc2ciOiLZhdio2LHZiNmDISDYrdi12YTYqiDYudmE2YkgNyDYo9mK2KfZhSDYp9i02KrYsdin2YMg2YPYp9mF2YQg2YXYrNin2YbYp9mLINmH2K_ZitipINmF2YYg2YXYsdmD2LIg2LnYp9mE2YUg2KfZhNi12YrYp9mG2KkuINin2KrZkdi12YQg2YfZhNmCINmI2KfYs9iq2YXYqti5INio2KPYs9ix2Lkg2KfZhNiz2YrYsdmB2LHYp9iqINmI2KrYtdmB2K0g2YXZgdiq2YjYrSDYudmE2Ykg2YXYr9in2LEg2KfZhNiz2KfYudipIn19",
-  "sig_ext": "MEYCIQC2OUOfCsIouifGGCOGBjD94Yi-A1wbUZs--9T45UGQWwIhAJpGVtQcUwVAscb1OCmBtdqX40fG5MvCRQ8-IvS35hgR",
-  "sig": "MEYCIQCPV4DCrFc0gK24kYvkC3jaG4u_3z97_MKEVmf-51h4pwIhAIcDw_zUNoSXF_bfENjOfx9P2nuqKdECrULuzuxX-yM0",
-  "sig_v2": "MEUCICTKEX-2XOzSlT9VNJD6nq4aDyIb8Yw5Xi1o3spUQdVAAiEA4lG1HQUI-tTVS3Ux7ivM4LfnoXPvf6TiQSMAepdgK9M"
+  "sig_ext": "MEQCIHXIEPYZ8_ayNG4kj9yi2hqk-QXcr2za5O2GiQF-oIRoAiBAlnZkTscIYM9UKNmv5rpdOdRFeeH3D7VajKUNeyocfA",
+  "sig": "MEUCIApgqEA4mHTCOxE9HxOPhSbhYDgQOQixd02Ht12ZjF-KAiEAwTUAHkuIALPbM25iwq0MvuzSGFqZPZdqzSUUeEKMeDs",
+  "sig_v2": "MEYCIQD-mawIH0TIfnUYyhmoCzSSSiT5jjUxumonfh2rU1_oyQIhALrIVwi4XRA3Z37_Ihvtv4kwhO1Mc9uPnPl_-ANvokG2"
 }
