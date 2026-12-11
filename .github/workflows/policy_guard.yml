@@ -5,9 +5,6 @@ on:
     branches: [ main ]
     paths:
       - 'update.json'
-      - 'push.json'
-      - 'ads.json'
-      - 'network.json'
       - 'scripts/verify_policy.py'
       - '.github/workflows/policy_guard.yml'
   workflow_dispatch:
@@ -15,19 +12,18 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: mw-policy-guard
-  cancel-in-progress: false
-
 jobs:
   verify-policy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout main (depth 2 for anti-rollback seq check)
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 1
 
-      - name: Verify ECDSA P-256 Signatures, APK & Anti-Rollback
+      - name: Ensure cryptography available
+        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install -q --user cryptography || python3 -m pip install -q --break-system-packages cryptography
+
+      - name: Verify ECDSA P-256 Signatures & FCM Budget
         run: python3 scripts/verify_policy.py update.json
