@@ -4,83 +4,46 @@ on:
   push:
     branches:
       - main
+      - admin-vault
     paths:
       - 'update.json'
-      - 'push.json'
-      - 'ads.json'
-      - 'network.json'
+      - 'admin_vault.enc'
       - 'scripts/mirror_and_alert.py'
       - '.github/workflows/mirror_vault_guard.yml'
-  schedule:
-    - cron: '37 */6 * * *'
   workflow_dispatch:
     inputs:
       target_branch:
-        description: 'Branch to mirror'
-        required: true
-        type: choice
+        description: 'Branch to mirror (main or admin-vault)'
+        required: false
         default: 'main'
-        options:
-          - main
-          - admin-vault
 
 permissions:
   contents: read
-
-concurrency:
-  group: mw-mirror-${{ github.event.inputs.target_branch || github.event_name }}
-  cancel-in-progress: false
 
 jobs:
   mirror-and-notify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      EVENT_BRANCH: ${{ github.event.inputs.target_branch || (github.event_name == 'schedule' && 'admin-vault' || 'main') }}
+      EVENT_BRANCH: ${{ github.event.inputs.target_branch || github.ref_name }}
       GITLAB_PROJECT: ${{ secrets.GITLAB_PROJECT }}
       GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
-      - name: Check if target branch exists
-        id: branch_chk
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
-          echo "::add-mask::$AUTH_B64"
-          if git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
-            ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" "$EVENT_BRANCH" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "[INFO] Branch '${EVENT_BRANCH}' does not exist yet — skipping mirror cleanly."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout target branch
-        if: steps.branch_chk.outputs.exists == 'true'
         uses: actions/checkout@v4
         with:
           ref: ${{ env.EVENT_BRANCH }}
-          fetch-depth: 2
-
-      - name: Checkout main scripts (when mirroring admin-vault)
-        if: steps.branch_chk.outputs.exists == 'true' && env.EVENT_BRANCH != 'main'
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: _main_scripts
           fetch-depth: 1
 
+      - name: Ensure cryptography available (if main)
+        if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
+        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install -q --user cryptography || python3 -m pip install -q --break-system-packages cryptography
+
       - name: Verify ECDSA Signatures (if main)
-        if: steps.branch_chk.outputs.exists == 'true' && env.EVENT_BRANCH == 'main'
+        if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
         run: python3 scripts/verify_policy.py update.json
 
       - name: Mirror to GitLab & Send Telegram Notification
-        if: steps.branch_chk.outputs.exists == 'true'
-        run: |
-          if [ "$EVENT_BRANCH" != "main" ] && [ -f "_main_scripts/scripts/mirror_and_alert.py" ]; then
-            python3 _main_scripts/scripts/mirror_and_alert.py
-          else
-            python3 scripts/mirror_and_alert.py
-          fi
+        run: python3 scripts/mirror_and_alert.py
