@@ -1,0 +1,22 @@
+{
+  "updated_at": 1797091798,
+  "total_countries": 15,
+  "total_nodes": 86,
+  "counts": {
+    "CA": 4,
+    "CH": 3,
+    "CZ": 1,
+    "DE": 12,
+    "FI": 4,
+    "FR": 8,
+    "GB": 3,
+    "IT": 3,
+    "JP": 12,
+    "KR": 4,
+    "NL": 8,
+    "PL": 2,
+    "SE": 3,
+    "SG": 11,
+    "US": 8
+  }
+}

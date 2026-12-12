@@ -1,0 +1,16 @@
+# MW Secret Route Pool v11 | Nodes: 86 | Countries: 15 | 2026-12-12 16:09:58 UTC
+DE: 12
+JP: 12
+SG: 11
+FR: 8
+NL: 8
+US: 8
+CA: 4
+FI: 4
+KR: 4
+CH: 3
+GB: 3
+IT: 3
+SE: 3
+PL: 2
+CZ: 1

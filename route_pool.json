@@ -1,0 +1,142 @@
+{
+  "updated_at": 1797091798,
+  "updated_epoch": 1797091798,
+  "engine": "v11-global-clean",
+  "total_nodes": 86,
+  "total_countries": 15,
+  "counts": {
+    "CA": 4,
+    "CH": 3,
+    "CZ": 1,
+    "DE": 12,
+    "FI": 4,
+    "FR": 8,
+    "GB": 3,
+    "IT": 3,
+    "JP": 12,
+    "KR": 4,
+    "NL": 8,
+    "PL": 2,
+    "SE": 3,
+    "SG": 11,
+    "US": 8
+  },
+  "countries": {
+    "DE": [
+      "ENC-DE-1",
+      "ENC-DE-2",
+      "ENC-DE-3",
+      "ENC-DE-4",
+      "ENC-DE-5",
+      "ENC-DE-6",
+      "ENC-DE-7",
+      "ENC-DE-8",
+      "ENC-DE-9",
+      "ENC-DE-10",
+      "ENC-DE-11",
+      "ENC-DE-12"
+    ],
+    "JP": [
+      "ENC-JP-1",
+      "ENC-JP-2",
+      "ENC-JP-3",
+      "ENC-JP-4",
+      "ENC-JP-5",
+      "ENC-JP-6",
+      "ENC-JP-7",
+      "ENC-JP-8",
+      "ENC-JP-9",
+      "ENC-JP-10",
+      "ENC-JP-11",
+      "ENC-JP-12"
+    ],
+    "SG": [
+      "ENC-SG-1",
+      "ENC-SG-2",
+      "ENC-SG-3",
+      "ENC-SG-4",
+      "ENC-SG-5",
+      "ENC-SG-6",
+      "ENC-SG-7",
+      "ENC-SG-8",
+      "ENC-SG-9",
+      "ENC-SG-10",
+      "ENC-SG-11"
+    ],
+    "FR": [
+      "ENC-FR-1",
+      "ENC-FR-2",
+      "ENC-FR-3",
+      "ENC-FR-4",
+      "ENC-FR-5",
+      "ENC-FR-6",
+      "ENC-FR-7",
+      "ENC-FR-8"
+    ],
+    "NL": [
+      "ENC-NL-1",
+      "ENC-NL-2",
+      "ENC-NL-3",
+      "ENC-NL-4",
+      "ENC-NL-5",
+      "ENC-NL-6",
+      "ENC-NL-7",
+      "ENC-NL-8"
+    ],
+    "US": [
+      "ENC-US-1",
+      "ENC-US-2",
+      "ENC-US-3",
+      "ENC-US-4",
+      "ENC-US-5",
+      "ENC-US-6",
+      "ENC-US-7",
+      "ENC-US-8"
+    ],
+    "CA": [
+      "ENC-CA-1",
+      "ENC-CA-2",
+      "ENC-CA-3",
+      "ENC-CA-4"
+    ],
+    "FI": [
+      "ENC-FI-1",
+      "ENC-FI-2",
+      "ENC-FI-3",
+      "ENC-FI-4"
+    ],
+    "KR": [
+      "ENC-KR-1",
+      "ENC-KR-2",
+      "ENC-KR-3",
+      "ENC-KR-4"
+    ],
+    "CH": [
+      "ENC-CH-1",
+      "ENC-CH-2",
+      "ENC-CH-3"
+    ],
+    "GB": [
+      "ENC-GB-1",
+      "ENC-GB-2",
+      "ENC-GB-3"
+    ],
+    "IT": [
+      "ENC-IT-1",
+      "ENC-IT-2",
+      "ENC-IT-3"
+    ],
+    "SE": [
+      "ENC-SE-1",
+      "ENC-SE-2",
+      "ENC-SE-3"
+    ],
+    "PL": [
+      "ENC-PL-1",
+      "ENC-PL-2"
+    ],
+    "CZ": [
+      "ENC-CZ-1"
+    ]
+  }
+}
