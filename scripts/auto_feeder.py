@@ -4608,18 +4608,37 @@ def fetch_feed(feed_tuple):
     return bucket, name, url, out
 
 
+def compute_mtbf_score(ok_runs: int, fail_runs: int, streak: int, age_hours: float, cur_fails: int = 0) -> int:
+    ok_r = max(0, int(ok_runs or 0))
+    fail_r = max(0, int(fail_runs or 0))
+    st = max(0, int(streak or 0))
+    cf = max(0, int(cur_fails or 0))
+    age_h = max(0.0, float(age_hours or 0.0))
+    # Bayesian-smoothed uptime ratio (new node ok=1,fail=0 starts at 0.50, not 1.00)
+    uptime = (ok_r + 1.0) / (ok_r + fail_r + 3.0)
+    uptime_pts = uptime * 45.0
+    streak_pts = min(30.0, st * 5.0)
+    age_pts = min(25.0, (age_h / 48.0) * 25.0) if st >= 2 else min(6.0, (age_h / 48.0) * 6.0)
+    flap_pen = min(28.0, fail_r * 6.0) + (cf * 12.0)
+    return int(round(max(0.0, min(100.0, uptime_pts + streak_pts + age_pts - flap_pen))))
+
+
 def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
     prev_nodes = []
-    # 1) Prioritize high-reputation nodes from registry.json (including golden nodes in 1-run grace)
+    # 1) Prioritize high-MTBF / high-reputation nodes from registry.json (including veteran/golden grace)
     reg_entries = list(prev_registry.values()) if isinstance(prev_registry, dict) else []
-    reg_entries.sort(
-        key=lambda e: (
-            int(e.get("fails", 0)),
-            -int(e.get("streak", 0)),
-            -int(e.get("kbps", 0)),
-            int(e.get("rtt", 999)),
-        )
-    )
+    now_ref = int(time.time())
+    def _reg_sort_key(e):
+        st = int(e.get("streak", 0) or 0)
+        cf = int(e.get("fails", 0) or 0)
+        ok_r = int(e.get("ok_runs", max(1, st)) or max(1, st))
+        fail_r = int(e.get("fail_runs", cf) or cf)
+        fs = int(e.get("first_seen", now_ref) or now_ref)
+        mtbf = int(e.get("mtbf_score", compute_mtbf_score(ok_r, fail_r, st, max(0.0, (now_ref - fs) / 3600.0), cf)) or 0)
+        ek = int(e.get("ewma_kbps", e.get("kbps", 0)) or 0)
+        er = int(e.get("ewma_rtt", e.get("rtt", 999)) or 999)
+        return (cf, -mtbf, -st, -ek, er)
+    reg_entries.sort(key=_reg_sort_key)
     # Pass 1: Always preserve up to 6 golden nodes per unique rare country before major giants fill the cap
     _reg_rare_counts = {}
     _deferred_entries = []
@@ -4819,6 +4838,12 @@ def run_self_test() -> int:
     assert sample is not None and sample["j_proto"] == "SS-AES256"
     r_sample = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=a1b2&sni=www.microsoft.com&flow=xtls-rprx-vision#DE")
     assert r_sample is not None and r_sample["j_proto"] == "VLESS-REALITY-VISION"
+    # Verify MTBF scoring invariants (Veteran > Proven > New > Flapping)
+    _m_vet = compute_mtbf_score(ok_runs=10, fail_runs=0, streak=8, age_hours=48.0, cur_fails=0)
+    _m_prv = compute_mtbf_score(ok_runs=3, fail_runs=0, streak=3, age_hours=12.0, cur_fails=0)
+    _m_new = compute_mtbf_score(ok_runs=1, fail_runs=0, streak=1, age_hours=0.0, cur_fails=0)
+    _m_flp = compute_mtbf_score(ok_runs=5, fail_runs=5, streak=1, age_hours=24.0, cur_fails=0)
+    assert _m_vet >= 80 and _m_vet > _m_prv > _m_new > _m_flp, (_m_vet, _m_prv, _m_new, _m_flp)
 
     tmp_dir = tempfile.mkdtemp(prefix="mw_selftest_v6_")
     try:
@@ -5213,7 +5238,23 @@ def main() -> int:
                 fake_near_dropped += 1
             fp = node_fingerprint(node)
             old_reg = prev_registry.get(fp, {})
-            streak = int(old_reg.get("streak", 0)) + 1
+            old_streak = int(old_reg.get("streak", 0) or 0)
+            old_cur_fails = int(old_reg.get("fails", 0) or 0)
+            old_ok_runs = int(old_reg.get("ok_runs", old_streak) or old_streak)
+            old_fail_runs = int(old_reg.get("fail_runs", old_cur_fails) or old_cur_fails)
+            first_seen = int(old_reg.get("first_seen", now_ts) or now_ts)
+            # Recovery from grace halves prior streak so outages leave a real stability trace
+            streak = (old_streak + 1) if old_cur_fails == 0 else max(1, (old_streak // 2) + 1)
+            ok_runs = old_ok_runs + 1
+            age_hours = max(0.0, (now_ts - first_seen) / 3600.0)
+            old_ek = int(old_reg.get("ewma_kbps", old_reg.get("kbps", 0)) or 0)
+            if kbps > 0:
+                ewma_kbps = int(round(old_ek * 0.65 + kbps * 0.35)) if old_ek > 0 else kbps
+            else:
+                ewma_kbps = old_ek if old_ek > 0 else kbps
+            old_er = int(old_reg.get("ewma_rtt", old_reg.get("rtt", 0)) or 0)
+            ewma_rtt = int(round(old_er * 0.60 + rtt_ms * 0.40)) if old_er > 0 else rtt_ms
+            mtbf_score = compute_mtbf_score(ok_runs, old_fail_runs, streak, age_hours, 0)
             node["fp"] = fp
             node["real_cc"] = cc
             node["rtt"] = rtt_ms
@@ -5221,6 +5262,13 @@ def main() -> int:
             node["cf_ok"] = cf_ok
             node["kbps"] = kbps
             node["streak"] = streak
+            node["ok_runs"] = ok_runs
+            node["fail_runs"] = old_fail_runs
+            node["first_seen"] = first_seen
+            node["age_hours"] = round(age_hours, 1)
+            node["ewma_kbps"] = ewma_kbps
+            node["ewma_rtt"] = ewma_rtt
+            node["mtbf_score"] = mtbf_score
             node["exit_ip"] = exit_ip
             node["src_count"] = fp_source_count.get(fp, 1)
             node["uri"] = rewrite_clean_uri_tag(node["uri"], cc, rtt_ms, ai_ok, cf_ok)
@@ -5347,34 +5395,51 @@ def main() -> int:
     proto_priority = {"VLESS-REALITY": 0, "SS-2022": 1, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
-        # Turbo Composite Score v8: CF-Clean -> ISP/ASN -> Rarity -> Direct VPS -> High-Speed Tier -> Proto -> Unclamped Effective Latency
+        # Turbo Composite Score v9 (MTBF-Aware): CF-Clean -> ISP/ASN -> Rarity -> Direct -> Effective Speed -> MTBF Tier -> Proto -> Effective Latency
         cf_rep = int(n.get("cf_rep_tier", 1))
         src_cnt = int(n.get("src_count", 1))
         rarity_tier = 0 if src_cnt <= 1 else (1 if src_cnt <= 2 else 2)
-        kbps = max(0, int(n.get("kbps", 0) or 0))
-        rtt = max(1, int(n.get("rtt", 999) or 999))
+        raw_kbps = max(0, int(n.get("kbps", 0) or 0))
+        ewma_kbps = max(0, int(n.get("ewma_kbps", raw_kbps) or raw_kbps))
+        eff_kbps = ewma_kbps if ewma_kbps > 0 else raw_kbps
+        raw_rtt = max(1, int(n.get("rtt", 999) or 999))
+        ewma_rtt = max(1, int(n.get("ewma_rtt", raw_rtt) or raw_rtt))
+        eff_rtt = int(round(raw_rtt * 0.55 + ewma_rtt * 0.45))
+        streak = int(n.get("streak", 1) or 1)
+        mtbf = int(n.get("mtbf_score", compute_mtbf_score(streak, 0, streak, 0.0, 0)) or 0)
+        # MTBF tiers: 0=Veteran (multi-run rock-solid), 1=Proven, 2=New/Volatile
+        if mtbf >= 65 and streak >= 4 and eff_kbps >= 220:
+            mtbf_tier = 0
+        elif mtbf >= 42 and streak >= 2 and eff_kbps >= 150:
+            mtbf_tier = 1
+        else:
+            mtbf_tier = 2
         speed_tier = (
-            0 if kbps >= 1500 else
-            (1 if kbps >= 600 else
-            (2 if kbps >= 220 else
-            (3 if kbps >= 90 else 4)))
+            0 if eff_kbps >= 1500 else
+            (1 if eff_kbps >= 600 else
+            (2 if eff_kbps >= 220 else
+            (3 if eff_kbps >= 90 else 4)))
         )
+        # Veteran stability promotion: a proven multi-day 280+ KB/s node outranks a transient 650 KB/s newcomer
+        if mtbf_tier == 0 and speed_tier == 2 and eff_kbps >= 280:
+            speed_tier = 1
         direct_pen = 0 if n.get("direct") else 45
-        streak_bonus = min(60, int(n.get("streak", 1) or 1) * 6)
-        speed_bonus = min(90, kbps // 45)
+        mtbf_bonus = min(115, int(round(mtbf * 1.15)))
+        speed_bonus = min(90, eff_kbps // 45)
         cc = str(n.get("real_cc", "") or "").upper()
         geo_bonus = (
             28 if cc in ("TR", "CY", "LB", "JO", "GR", "BG", "RO", "AE", "EG") else
             (18 if cc in NEAR_LOW_PING_COUNTRIES else
             (12 if cc in ("DE", "IT", "AT", "NL", "CH", "FR") else 0))
         )
-        effective_ms = 1000 + rtt + direct_pen - streak_bonus - speed_bonus - geo_bonus
+        effective_ms = 1000 + eff_rtt + direct_pen - mtbf_bonus - speed_bonus - geo_bonus
         return (
             0 if n.get("cf_ok") else 1,
             cf_rep,
             rarity_tier,
             0 if n.get("direct") else 1,
             speed_tier,
+            mtbf_tier,
             proto_priority.get(n.get("proto", ""), 4),
             effective_ms,
         )
@@ -5668,34 +5733,66 @@ def main() -> int:
         for n in ordered_final:
             f.write(n["uri"] + "\n")
 
-    # Build updated Reputation Registry (all currently verified + 1-run grace for golden nodes)
+    # Build updated MTBF Reputation Registry (published + verified reserve + adaptive grace for golden/veteran nodes)
     new_registry = {}
-    for n in ordered_final:
-        fp = n["fp"]
-        old_e = prev_registry.get(fp, {})
-        new_registry[fp] = {
+    def _build_reg_entry(n):
+        fp_k = n["fp"]
+        old_e = prev_registry.get(fp_k, {})
+        fs = int(n.get("first_seen", old_e.get("first_seen", now_ts)) or now_ts)
+        st = int(n.get("streak", 1) or 1)
+        ok_r = int(n.get("ok_runs", int(old_e.get("ok_runs", max(0, st - 1)) or 0) + 1))
+        fail_r = int(n.get("fail_runs", old_e.get("fail_runs", 0)) or 0)
+        ek = int(n.get("ewma_kbps", n.get("kbps", 0)) or 0)
+        er = int(n.get("ewma_rtt", n["rtt"]) or n["rtt"])
+        mtbf = int(n.get("mtbf_score", compute_mtbf_score(ok_r, fail_r, st, max(0.0, (now_ts - fs) / 3600.0), 0)) or 0)
+        return {
             "uri": n["uri"],
             "cc": n.get("real_cc", "UN"),
             "rtt": n["rtt"],
             "kbps": n.get("kbps", 0),
+            "ewma_rtt": er,
+            "ewma_kbps": ek,
             "ai_ok": bool(n.get("ai_ok")),
             "cf_ok": bool(n.get("cf_ok")),
-            "streak": int(n.get("streak", 1)),
+            "streak": st,
+            "ok_runs": ok_r,
+            "fail_runs": fail_r,
+            "mtbf_score": mtbf,
             "fails": 0,
-            "first_seen": int(old_e.get("first_seen", now_ts)),
+            "first_seen": fs,
             "last_seen": now_ts,
         }
+
+    for n in ordered_final:
+        new_registry[n["fp"]] = _build_reg_entry(n)
+
+    # Also track top verified reserve nodes (not published this cycle) so their MTBF history isn't lost
+    for n in all_sorted:
+        if len(new_registry) >= 720:
+            break
+        fp_r = n.get("fp")
+        if fp_r and fp_r not in new_registry:
+            new_registry[fp_r] = _build_reg_entry(n)
 
     grace_kept = 0
     for fp, old_e in prev_registry.items():
         if fp in new_registry or fp in verified_fps or len(new_registry) >= 900:
             continue
-        streak = int(old_e.get("streak", 0))
-        fails = int(old_e.get("fails", 0)) + 1
-        # Golden servers (streak >= 3) get 1 cycle grace in registry (NOT published to vip_clean.txt while down)
-        if streak >= 3 and fails <= 1:
+        streak = int(old_e.get("streak", 0) or 0)
+        ok_r = int(old_e.get("ok_runs", streak) or streak)
+        fails = int(old_e.get("fails", 0) or 0) + 1
+        fail_r = int(old_e.get("fail_runs", max(0, fails - 1)) or 0) + 1
+        fs = int(old_e.get("first_seen", now_ts) or now_ts)
+        age_h = max(0.0, (now_ts - fs) / 3600.0)
+        pre_outage_mtbf = compute_mtbf_score(ok_r, max(0, fail_r - fails), streak, age_h, 0)
+        # Adaptive Grace: Veterans (pre-outage mtbf>=65 & ok>=6) get 2 grace cycles; Golden (streak>=3) get 1 cycle (never published while down)
+        max_grace = 2 if (pre_outage_mtbf >= 65 and ok_r >= 6) else (1 if streak >= 3 else 0)
+        if max_grace > 0 and fails <= max_grace:
             e_copy = dict(old_e)
             e_copy["fails"] = fails
+            e_copy["ok_runs"] = ok_r
+            e_copy["fail_runs"] = fail_r
+            e_copy["mtbf_score"] = compute_mtbf_score(ok_r, fail_r, streak, age_h, fails)
             new_registry[fp] = e_copy
             grace_kept += 1
 
@@ -5723,13 +5820,17 @@ def main() -> int:
     near_cc_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items()) if k in NEAR_LOW_PING_COUNTRIES) or "None"
     top_cc_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:24])
     dead_prev = max(0, len(prev_cands) - kept_from_prev)
+    mtbf_scores = [int(n.get("mtbf_score", 0) or 0) for n in ordered_final]
+    avg_mtbf = int(sum(mtbf_scores) / max(1, len(mtbf_scores)))
+    veteran_cnt = sum(1 for n in ordered_final if int(n.get("mtbf_score", 0) or 0) >= 65 and int(n.get("streak", 0) or 0) >= 4)
+    proven_cnt = sum(1 for n in ordered_final if int(n.get("mtbf_score", 0) or 0) >= 42 and int(n.get("streak", 0) or 0) >= 2)
 
     lines = [
         "==========================================================",
         f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
-        f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified}",
+        f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified} | MTBF avg={avg_mtbf} (Veteran={veteran_cnt}, Proven={proven_cnt})",
         f"Sources: Active={len(active_feeds)} | Auto-Discovered={len(auto_sources)} (+{newly_discovered_sources}) | Quarantined={quarantined_count}",
         f"Tier-0 Near/MENA Published: {near_added} ({near_cc_str})",
         f"Tier-1 Europe Published: {eu_added} | Filtered: Blocked-CC={blocked_dropped} | Slow-Drop={slow_dropped} | Fake-Near={fake_near_dropped}",
