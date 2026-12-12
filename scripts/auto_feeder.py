@@ -349,6 +349,9 @@ SS_CIPHER_MAP = {
     "aead_aes_128_gcm": "SS-AES128",
     "chacha20-ietf-poly1305": "SS-CHACHA",
     "aead_chacha20_poly1305": "SS-CHACHA",
+    "2022-blake3-aes-128-gcm": "SS2022-AES128",
+    "2022-blake3-aes-256-gcm": "SS2022-AES256",
+    "2022-blake3-chacha20-poly1305": "SS2022-CHACHA",
 }
 
 IPV4_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$")
@@ -984,6 +987,280 @@ public final class RealExitVerifier {
                 rawOut.write(wire);
             } catch (Throwable t) { throw new IOException(t); }
         }
+        @Override public InputStream getInputStream() { return sIn; }
+        @Override public OutputStream getOutputStream() { return sOut; }
+    }
+
+    private static final byte[] SS2022_SESSION_CTX = "shadowsocks 2022 session subkey".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] SS2022_IDENTITY_CTX = "shadowsocks 2022 identity subkey".getBytes(StandardCharsets.US_ASCII);
+    private static final int[] B3_IV = {
+        0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+        0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19
+    };
+    private static final int[] B3_PERM = {2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8};
+
+    private static void b3G(int[] s, int a, int b, int c, int d, int mx, int my) {
+        s[a] = s[a] + s[b] + mx; s[d] = Integer.rotateRight(s[d] ^ s[a], 16);
+        s[c] = s[c] + s[d];      s[b] = Integer.rotateRight(s[b] ^ s[c], 12);
+        s[a] = s[a] + s[b] + my; s[d] = Integer.rotateRight(s[d] ^ s[a], 8);
+        s[c] = s[c] + s[d];      s[b] = Integer.rotateRight(s[b] ^ s[c], 7);
+    }
+
+    private static int[] b3Compress(int[] cv, int[] bw, long ctr, int bLen, int fl) {
+        int[] s = new int[16];
+        System.arraycopy(cv, 0, s, 0, 8);
+        s[8] = B3_IV[0]; s[9] = B3_IV[1]; s[10] = B3_IV[2]; s[11] = B3_IV[3];
+        s[12] = (int) ctr; s[13] = (int) (ctr >>> 32); s[14] = bLen; s[15] = fl;
+        int[] m = bw.clone(), nm = new int[16];
+        for (int r = 0; r < 7; r++) {
+            b3G(s, 0, 4, 8, 12, m[0], m[1]);   b3G(s, 1, 5, 9, 13, m[2], m[3]);
+            b3G(s, 2, 6, 10, 14, m[4], m[5]);  b3G(s, 3, 7, 11, 15, m[6], m[7]);
+            b3G(s, 0, 5, 10, 15, m[8], m[9]);  b3G(s, 1, 6, 11, 12, m[10], m[11]);
+            b3G(s, 2, 7, 8, 13, m[12], m[13]); b3G(s, 3, 4, 9, 14, m[14], m[15]);
+            if (r < 6) {
+                for (int i = 0; i < 16; i++) nm[i] = m[B3_PERM[i]];
+                int[] t = m; m = nm; nm = t;
+            }
+        }
+        for (int i = 0; i < 8; i++) { s[i] ^= s[i + 8]; s[i + 8] ^= cv[i]; }
+        return s;
+    }
+
+    private static byte[] b3Chunk(int[] kw, byte[] in, int baseFl, int outLen) {
+        int[] cv = kw.clone(), bw = new int[16], st = null;
+        int tot = in.length, nB = (tot == 0) ? 1 : ((tot + 63) / 64);
+        for (int b = 0; b < nB; b++) {
+            int off = b * 64, bLen = Math.min(64, tot - off);
+            Arrays.fill(bw, 0);
+            for (int i = 0; i < bLen; i++) bw[i >>> 2] |= (in[off + i] & 0xFF) << ((i & 3) * 8);
+            int fl = baseFl | (b == 0 ? 1 : 0) | (b == nB - 1 ? 10 : 0);
+            st = b3Compress(cv, bw, 0L, bLen, fl);
+            if (b < nB - 1) System.arraycopy(st, 0, cv, 0, 8);
+        }
+        byte[] out = new byte[outLen];
+        for (int i = 0; i < outLen; i++) out[i] = (byte) (st[i >>> 2] >>> ((i & 3) * 8));
+        return out;
+    }
+
+    private static byte[] b3Hash(byte[] in, int outLen) { return b3Chunk(B3_IV, in, 0, outLen); }
+
+    private static byte[] b3DeriveKey(byte[] ctx, byte[] mat, int outLen) {
+        byte[] ck = b3Chunk(B3_IV, ctx, 32, 32);
+        int[] kw = new int[8];
+        for (int i = 0; i < 8; i++) {
+            int o = i * 4;
+            kw[i] = (ck[o] & 0xFF) | ((ck[o + 1] & 0xFF) << 8) | ((ck[o + 2] & 0xFF) << 16) | ((ck[o + 3] & 0xFF) << 24);
+        }
+        return b3Chunk(kw, mat, 64, outLen);
+    }
+
+    private static byte[] ss2022Subkey(byte[] ctx, byte[] psk, byte[] salt, int keyLen) {
+        byte[] mat = new byte[psk.length + salt.length];
+        System.arraycopy(psk, 0, mat, 0, psk.length);
+        System.arraycopy(salt, 0, mat, psk.length, salt.length);
+        return b3DeriveKey(ctx, mat, keyLen);
+    }
+
+    private static byte[] decodeB64Flex(String s) {
+        String c = s.trim().replace('-', '+').replace('_', '/');
+        int mod = c.length() % 4;
+        if (mod == 1) return null;
+        if (mod == 2) c += "==";
+        else if (mod == 3) c += "=";
+        try { return Base64.getDecoder().decode(c); } catch (Throwable t) { return null; }
+    }
+
+    private static final class Ss2022Socket extends BaseWrapSocket {
+        private final boolean isChaCha;
+        private final int keyLen;
+        private final byte[][] psks;
+        private final byte[] uPsk, txSalt, addrHdr;
+        private final SecretKeySpec txKeySpec;
+        private final Cipher txCipher;
+        private final byte[] txNonce = new byte[12];
+        private final DataInputStream rawIn;
+        private final OutputStream rawOut;
+        private final Object wLock = new Object();
+        private volatile boolean hdrSent = false;
+        private final InputStream sIn;
+        private final OutputStream sOut;
+
+        Ss2022Socket(Socket base, String proto, String pw, String destHost, int destPort) throws Exception {
+            super(base);
+            this.isChaCha = "SS2022-CHACHA".equals(proto);
+            if (isChaCha && CHACHA_ALG == null) throw new IOException("No ChaCha20");
+            this.keyLen = "SS2022-AES128".equals(proto) ? 16 : 32;
+            String[] parts = pw.split(":", -1);
+            if (parts.length < 1 || parts.length > 5 || (isChaCha && parts.length != 1)) {
+                throw new IOException("Bad SS2022 PSK parts");
+            }
+            this.psks = new byte[parts.length][];
+            for (int i = 0; i < parts.length; i++) {
+                byte[] d = decodeB64Flex(parts[i]);
+                if (d == null || d.length != keyLen) throw new IOException("Bad SS2022 PSK len");
+                this.psks[i] = d;
+            }
+            this.uPsk = this.psks[this.psks.length - 1];
+            this.addrHdr = buildSocks5DomainAddr(destHost, destPort);
+            this.txSalt = new byte[keyLen];
+            RNG.nextBytes(txSalt);
+            byte[] txSub = ss2022Subkey(SS2022_SESSION_CTX, uPsk, txSalt, keyLen);
+            this.txKeySpec = new SecretKeySpec(txSub, isChaCha ? "ChaCha20" : "AES");
+            this.txCipher = Cipher.getInstance(isChaCha ? CHACHA_ALG : "AES/GCM/NoPadding");
+            this.rawIn = new DataInputStream(new BufferedInputStream(base.getInputStream(), 32768));
+            this.rawOut = base.getOutputStream();
+
+            this.sOut = new OutputStream() {
+                @Override public void write(int b) throws IOException { write(new byte[]{(byte) b}, 0, 1); }
+                @Override public void write(byte[] b, int off, int len) throws IOException {
+                    if (len <= 0) return;
+                    synchronized (wLock) {
+                        if (!hdrSent) {
+                            hdrSent = true;
+                            int taken = sendInitHeaders(b, off, len);
+                            int pos = off + taken, end = off + len;
+                            while (pos < end) { int ch = Math.min(0x3FFF, end - pos); writeChunk(b, pos, ch); pos += ch; }
+                            return;
+                        }
+                        int pos = off, end = off + len;
+                        while (pos < end) { int ch = Math.min(0x3FFF, end - pos); writeChunk(b, pos, ch); pos += ch; }
+                    }
+                }
+                @Override public void flush() throws IOException { synchronized (wLock) { rawOut.flush(); } }
+                @Override public void close() throws IOException { Ss2022Socket.this.close(); }
+            };
+
+            this.sIn = new InputStream() {
+                private SecretKeySpec rxKeySpec = null;
+                private Cipher rxCipher = null;
+                private final byte[] rxNonce = new byte[12];
+                private byte[] pBuf = null;
+                private int pPos = 0, pLen = 0;
+
+                @Override public int read() throws IOException {
+                    byte[] one = new byte[1];
+                    int r = read(one, 0, 1);
+                    return r == -1 ? -1 : (one[0] & 0xFF);
+                }
+
+                @Override public int read(byte[] b, int off, int len) throws IOException {
+                    if (len <= 0) return 0;
+                    if (!hdrSent) { synchronized (wLock) { if (!hdrSent) { hdrSent = true; sendInitHeaders(null, 0, 0); rawOut.flush(); } } }
+                    while (pPos >= pLen) {
+                        try {
+                            if (rxKeySpec == null) {
+                                byte[] rs = new byte[keyLen];
+                                rawIn.readFully(rs);
+                                if (MessageDigest.isEqual(rs, txSalt)) return -1;
+                                byte[] rSub = ss2022Subkey(SS2022_SESSION_CTX, uPsk, rs, keyLen);
+                                rxKeySpec = new SecretKeySpec(rSub, isChaCha ? "ChaCha20" : "AES");
+                                rxCipher = Cipher.getInstance(isChaCha ? CHACHA_ALG : "AES/GCM/NoPadding");
+                                byte[] encFixed = new byte[11 + keyLen + 16];
+                                rawIn.readFully(encFixed);
+                                byte[] decFixed = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, encFixed, 0, encFixed.length);
+                                incNonceLE(rxNonce);
+                                if (decFixed.length != 11 + keyLen || decFixed[0] != 1) return -1;
+                                long srvTs = 0L;
+                                for (int i = 0; i < 8; i++) srvTs = (srvTs << 8) | (decFixed[1 + i] & 0xFFL);
+                                if (Math.abs((System.currentTimeMillis() / 1000L) - srvTs) > 60L) return -1;
+                                byte[] echoed = Arrays.copyOfRange(decFixed, 9, 9 + keyLen);
+                                if (!MessageDigest.isEqual(echoed, txSalt)) return -1;
+                                int initLen = ((decFixed[9 + keyLen] & 0xFF) << 8) | (decFixed[10 + keyLen] & 0xFF);
+                                if (initLen <= 0 || initLen > 0xFFFF) return -1;
+                                byte[] eInit = new byte[initLen + 16];
+                                rawIn.readFully(eInit);
+                                pBuf = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, eInit, 0, eInit.length);
+                                incNonceLE(rxNonce);
+                                pPos = 0; pLen = pBuf.length;
+                                continue;
+                            }
+                            byte[] eLen = new byte[18];
+                            rawIn.readFully(eLen);
+                            byte[] dLen = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, eLen, 0, 18);
+                            incNonceLE(rxNonce);
+                            int pl = ((dLen[0] & 0xFF) << 8) | (dLen[1] & 0xFF);
+                            if (pl <= 0 || pl > 0xFFFF) return -1;
+                            byte[] ePay = new byte[pl + 16];
+                            rawIn.readFully(ePay);
+                            pBuf = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, ePay, 0, ePay.length);
+                            incNonceLE(rxNonce);
+                            pPos = 0; pLen = pBuf.length;
+                        } catch (EOFException e) { return -1; }
+                        catch (Throwable t) { throw new IOException(t); }
+                    }
+                    int cp = Math.min(pLen - pPos, len);
+                    System.arraycopy(pBuf, pPos, b, off, cp);
+                    pPos += cp;
+                    return cp;
+                }
+                @Override public void close() throws IOException { Ss2022Socket.this.close(); }
+            };
+        }
+
+        private byte[] aead(Cipher c, int mode, SecretKeySpec k, byte[] n, byte[] in, int off, int len) throws Exception {
+            if (isChaCha) c.init(mode, k, new IvParameterSpec(n));
+            else c.init(mode, k, new GCMParameterSpec(128, n));
+            return c.doFinal(in, off, len);
+        }
+
+        private int sendInitHeaders(byte[] initBuf, int initOff, int initLen) throws IOException {
+            try {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream(1024);
+                baos.write(txSalt);
+                if (psks.length > 1) {
+                    Cipher ecb = Cipher.getInstance("AES/ECB/NoPadding");
+                    for (int i = 0; i < psks.length - 1; i++) {
+                        byte[] idSub = ss2022Subkey(SS2022_IDENTITY_CTX, psks[i], txSalt, keyLen);
+                        byte[] nh16 = b3Hash(psks[i + 1], 16);
+                        ecb.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(idSub, "AES"));
+                        baos.write(ecb.doFinal(nh16));
+                    }
+                }
+                int padLen = 16 + RNG.nextInt(64);
+                int maxInit = Math.max(0, 0x3FFF - addrHdr.length - 2 - padLen);
+                int take = (initBuf != null && initLen > 0) ? Math.min(initLen, maxInit) : 0;
+                int varLen = addrHdr.length + 2 + padLen + take;
+                byte[] varP = new byte[varLen];
+                int vp = 0;
+                System.arraycopy(addrHdr, 0, varP, vp, addrHdr.length); vp += addrHdr.length;
+                varP[vp++] = (byte) ((padLen >>> 8) & 0xFF);
+                varP[vp++] = (byte) (padLen & 0xFF);
+                byte[] pad = new byte[padLen]; RNG.nextBytes(pad);
+                System.arraycopy(pad, 0, varP, vp, padLen); vp += padLen;
+                if (take > 0) System.arraycopy(initBuf, initOff, varP, vp, take);
+
+                byte[] fixP = new byte[11];
+                fixP[0] = 0;
+                long nowSec = System.currentTimeMillis() / 1000L;
+                for (int i = 0; i < 8; i++) fixP[1 + i] = (byte) ((nowSec >>> (56 - i * 8)) & 0xFFL);
+                fixP[9] = (byte) ((varLen >>> 8) & 0xFF);
+                fixP[10] = (byte) (varLen & 0xFF);
+
+                byte[] eFix = aead(txCipher, Cipher.ENCRYPT_MODE, txKeySpec, txNonce, fixP, 0, 11);
+                incNonceLE(txNonce);
+                byte[] eVar = aead(txCipher, Cipher.ENCRYPT_MODE, txKeySpec, txNonce, varP, 0, varLen);
+                incNonceLE(txNonce);
+                baos.write(eFix);
+                baos.write(eVar);
+                rawOut.write(baos.toByteArray());
+                return take;
+            } catch (Throwable t) { throw new IOException(t); }
+        }
+
+        private void writeChunk(byte[] pt, int off, int len) throws IOException {
+            try {
+                byte[] lb = {(byte) ((len >>> 8) & 0xFF), (byte) (len & 0xFF)};
+                byte[] eLen = aead(txCipher, Cipher.ENCRYPT_MODE, txKeySpec, txNonce, lb, 0, 2);
+                incNonceLE(txNonce);
+                byte[] ePay = aead(txCipher, Cipher.ENCRYPT_MODE, txKeySpec, txNonce, pt, off, len);
+                incNonceLE(txNonce);
+                byte[] wire = new byte[eLen.length + ePay.length];
+                System.arraycopy(eLen, 0, wire, 0, eLen.length);
+                System.arraycopy(ePay, 0, wire, eLen.length, ePay.length);
+                rawOut.write(wire);
+            } catch (Throwable t) { throw new IOException(t); }
+        }
+
         @Override public InputStream getInputStream() { return sIn; }
         @Override public OutputStream getOutputStream() { return sOut; }
     }
@@ -1685,6 +1962,9 @@ public final class RealExitVerifier {
                 carrier = new BufSocket(carrier, bis);
             }
 
+            if (proto.startsWith("SS2022-")) {
+                return new Ss2022Socket(carrier, proto, auth, destHost, destPort);
+            }
             if (proto.startsWith("SS-")) {
                 return new SsSocket(carrier, proto, auth, destHost, destPort);
             }
@@ -2620,8 +2900,28 @@ def parse_compatible_node(line: str):
             method, pwd = ui.split(":", 1)
             j_proto = SS_CIPHER_MAP.get(method.lower().strip())
             pwd = sanitize_token(pwd)
-            if not j_proto or not pwd or len(pwd) > 160:
+            if not j_proto or not pwd or len(pwd) > 256:
                 return None
+            proto_lbl = "SS-AEAD"
+            if j_proto.startswith("SS2022-"):
+                need_klen = 16 if j_proto == "SS2022-AES128" else 32
+                allow_eih = (j_proto != "SS2022-CHACHA")
+                psk_parts = pwd.split(":")
+                if not (1 <= len(psk_parts) <= 5) or (not allow_eih and len(psk_parts) != 1):
+                    return None
+                for _pp in psk_parts:
+                    _c = re.sub(r"\s+", "", _pp).replace("-", "+").replace("_", "/")
+                    if not _c or (len(_c) % 4) == 1:
+                        return None
+                    if len(_c) % 4:
+                        _c += "=" * (4 - (len(_c) % 4))
+                    try:
+                        _dec_k = base64.b64decode(_c, validate=True)
+                    except Exception:
+                        return None
+                    if len(_dec_k) != need_klen:
+                        return None
+                proto_lbl = "SS-2022"
             hp = hp.strip().rstrip("/")
             if hp.startswith("[") or ":" not in hp:
                 return None
@@ -2631,7 +2931,7 @@ def parse_compatible_node(line: str):
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
             return {
-                "proto": "SS-AEAD", "j_proto": j_proto, "host": host, "port": port,
+                "proto": proto_lbl, "j_proto": j_proto, "host": host, "port": port,
                 "auth": pwd, "outer_tls": False, "transport": "tcp",
                 "sni": "", "ws_host": "", "ws_path": "", "uri": line, "direct": True,
             }
@@ -5044,7 +5344,7 @@ def main() -> int:
         else:
             _cnt_cloud += 1
 
-    proto_priority = {"VLESS-REALITY": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
+    proto_priority = {"VLESS-REALITY": 0, "SS-2022": 1, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
         # Turbo Composite Score v8: CF-Clean -> ISP/ASN -> Rarity -> Direct VPS -> High-Speed Tier -> Proto -> Unclamped Effective Latency
