@@ -1793,7 +1793,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "speed.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -2160,7 +2160,7 @@ public final class RealExitVerifier {
             int preWorkers = Math.min(480, Math.max(64, totalIn));
             ExecutorService prePool = Executors.newFixedThreadPool(preWorkers, daemonFactory);
             final CountDownLatch preLatch = new CountDownLatch(totalIn);
-            final long preDeadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(62);
+            final long preDeadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(72);
             for (int rIdx = 0; rIdx < totalIn; rIdx++) {
                 final int slotIdx = rIdx;
                 final String[] row = rows.get(rIdx);
@@ -2187,11 +2187,11 @@ public final class RealExitVerifier {
                     }
                 });
             }
-            preLatch.await(66, TimeUnit.SECONDS);
+            preLatch.await(76, TimeUnit.SECONDS);
             prePool.shutdownNow();
 
             List<String[]> survivors = new ArrayList<>(Math.min(totalIn, 4096));
-            for (int rIdx = 0; rIdx < totalIn && survivors.size() < 5500; rIdx++) {
+            for (int rIdx = 0; rIdx < totalIn && survivors.size() < 6500; rIdx++) {
                 String[] okRow = liveSlots.get(rIdx);
                 if (okRow != null) {
                     survivors.add(okRow);
@@ -2355,7 +2355,7 @@ def subnet24_key(host: str) -> str:
 
 # MW_RARE_COUNTRY_ENGINE_V4_2
 _MW_SATURATED_CCS = {"US", "DE", "NL", "FR", "GB", "CA", "SG", "JP"}
-MAX_RARE_CANDIDATES = 7500
+MAX_RARE_CANDIDATES = 9500
 
 def _mw_kw(pat: str):
     return re.compile(r"(?<![A-Za-z])(?:" + pat + r")(?![A-Za-z])", re.I)
@@ -4076,31 +4076,61 @@ def fetch_feed(feed_tuple):
 
         feed_cc = _mw_cc_from_feed_meta(name, url)
         is_dedicated_rare_feed = bool(feed_cc and feed_cc not in _MW_SATURATED_CCS)
-        per_rare_cc_cap = min(max(limit, 40), 80) if is_dedicated_rare_feed else 28
+        per_rare_cc_cap = min(max(limit, 180), 260) if is_dedicated_rare_feed else 45
+        per_sat_cc_cap = 32 if (feed_cc in _MW_SATURATED_CCS) else 16
+        max_unk_compatible = max(1800, limit * 8)
 
         rare_by_cc = {}
         sat_by_cc = {}
         unknown_lines = []
         blocked_hint_lines = []
-        for ln in scan_lines:
-            if "://" not in ln:
+        parsed_cache = {}
+        seen_scan_lns = set()
+        for raw_ln in scan_lines:
+            ln = raw_ln.strip().lstrip("\ufeff")
+            if not ln or ln in seen_scan_lns:
                 continue
+            lo_ln = ln.lower()
+            if not lo_ln.startswith(("vless://", "trojan://", "vmess://", "ss://")):
+                continue
+            seen_scan_lns.add(ln)
             cc = _mw_extract_hint_cc(ln)
             if (not cc or cc in BLOCKED_COUNTRIES) and feed_cc:
                 cc = feed_cc
             if cc in BLOCKED_COUNTRIES:
-                if len(blocked_hint_lines) < 30:
-                    blocked_hint_lines.append((ln, ""))
+                if len(blocked_hint_lines) >= 30:
+                    continue
+                p_node = parse_compatible_node(ln)
+                if p_node is None:
+                    continue
+                parsed_cache[ln] = p_node
+                blocked_hint_lines.append((ln, ""))
             elif cc:
                 if cc not in _MW_SATURATED_CCS:
                     lst = rare_by_cc.setdefault(cc, [])
-                    if len(lst) < per_rare_cc_cap:
-                        lst.append((ln, cc))
+                    if len(lst) >= per_rare_cc_cap:
+                        continue
+                    p_node = parse_compatible_node(ln)
+                    if p_node is None:
+                        continue
+                    parsed_cache[ln] = p_node
+                    lst.append((ln, cc))
                 else:
                     lst = sat_by_cc.setdefault(cc, [])
-                    if len(lst) < 16:
-                        lst.append((ln, cc))
+                    if len(lst) >= per_sat_cc_cap:
+                        continue
+                    p_node = parse_compatible_node(ln)
+                    if p_node is None:
+                        continue
+                    parsed_cache[ln] = p_node
+                    lst.append((ln, cc))
             else:
+                if len(unknown_lines) >= max_unk_compatible:
+                    continue
+                p_node = parse_compatible_node(ln)
+                if p_node is None:
+                    continue
+                parsed_cache[ln] = p_node
                 unknown_lines.append((ln, ""))
 
         ordered = []
@@ -4149,11 +4179,13 @@ def fetch_feed(feed_tuple):
         if blocked_hint_lines:
             ordered.extend(blocked_hint_lines)
 
-        eff_limit = limit + min(280, sum(len(v) for v in rare_by_cc.values()))
+        eff_limit = limit + min(480, sum(len(v) for v in rare_by_cc.values()))
         for ln, hint_cc in ordered:
             if len(out) >= eff_limit:
                 break
-            parsed = parse_compatible_node(ln)
+            parsed = parsed_cache.pop(ln, None)
+            if parsed is None:
+                parsed = parse_compatible_node(ln)
             if parsed:
                 parsed["src"] = name
                 parsed["is_prev"] = False
