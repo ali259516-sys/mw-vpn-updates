@@ -1635,8 +1635,8 @@ public final class RealExitVerifier {
                                            String destHost, int destPort, int[] rttOut, boolean isNear) throws Exception {
         Socket raw = new Socket();
         try {
-            int cTo = isNear ? 4300 : 2400;
-            int rTo = isNear ? 5400 : 3400;
+            int cTo = isNear ? 4300 : 2800;
+            int rTo = isNear ? 5400 : 3900;
             raw.setTcpNoDelay(true);
             long t0 = System.nanoTime();
             raw.connect(new InetSocketAddress(ip, port), cTo);
@@ -2157,7 +2157,7 @@ public final class RealExitVerifier {
             final int totalIn = rows.size();
             final java.util.concurrent.atomic.AtomicReferenceArray<String[]> liveSlots =
                     new java.util.concurrent.atomic.AtomicReferenceArray<>(totalIn);
-            int preWorkers = Math.min(480, Math.max(64, totalIn));
+            int preWorkers = Math.min(640, Math.max(64, totalIn));
             ExecutorService prePool = Executors.newFixedThreadPool(preWorkers, daemonFactory);
             final CountDownLatch preLatch = new CountDownLatch(totalIn);
             final long preDeadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(72);
@@ -2191,7 +2191,7 @@ public final class RealExitVerifier {
             prePool.shutdownNow();
 
             List<String[]> survivors = new ArrayList<>(Math.min(totalIn, 4096));
-            for (int rIdx = 0; rIdx < totalIn && survivors.size() < 6500; rIdx++) {
+            for (int rIdx = 0; rIdx < totalIn && survivors.size() < 9000; rIdx++) {
                 String[] okRow = liveSlots.get(rIdx);
                 if (okRow != null) {
                     survivors.add(okRow);
@@ -2204,7 +2204,7 @@ public final class RealExitVerifier {
         }
 
         // Stage 2: Deep Real-Exit + 64KB Speed + CF/AI Verification on TCP-alive nodes only
-        int workers = Math.min(200, Math.max(8, activeRows.size()));
+        int workers = Math.min(260, Math.max(8, activeRows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, daemonFactory);
         final Object outLock = new Object();
         final Set<String> routedCcSet = new HashSet<>();
@@ -2245,8 +2245,8 @@ public final class RealExitVerifier {
                             boolean isPriorityRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
                             boolean isPriorityBw = isPriorityRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 1500 || bwProbes.incrementAndGet() <= 2600)
-                                    : (bwProbes.incrementAndGet() <= 2600);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 2200 || bwProbes.incrementAndGet() <= 3800)
+                                    : (bwProbes.incrementAndGet() <= 3800);
                             String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
@@ -4080,15 +4080,90 @@ def fetch_feed(feed_tuple):
         per_sat_cc_cap = 32 if (feed_cc in _MW_SATURATED_CCS) else 16
         max_unk_compatible = max(1800, limit * 8)
 
+        import html as _html_unesc
+        _ext_cdn_fn = globals().get("_is_cdn_ip_v7")
+
+        def _is_cf_cdn_ipv4(ip_s: str) -> bool:
+            if not IPV4_RE.match(ip_s):
+                return False
+            if callable(_ext_cdn_fn):
+                try:
+                    if _ext_cdn_fn(ip_s):
+                        return True
+                except Exception:
+                    pass
+            try:
+                p0, p1 = int(ip_s.split(".", 2)[0]), int(ip_s.split(".", 2)[1])
+            except Exception:
+                return False
+            return (
+                (p0 == 104 and 16 <= p1 <= 31)
+                or (p0 == 172 and 64 <= p1 <= 71)
+                or (p0 == 162 and p1 in (158, 159))
+                or (p0 == 188 and p1 == 114)
+                or (p0 == 198 and p1 == 41)
+                or (p0 == 141 and p1 == 101)
+                or (p0 == 108 and p1 == 162)
+                or (p0 == 173 and p1 == 245)
+                or (p0 == 190 and p1 == 93)
+                or (p0 == 197 and p1 == 234)
+                or (p0 == 103 and p1 in (21, 22, 31))
+            )
+
+        def _extract_backend_host(pn: dict, raw_uri: str) -> str:
+            for _k in ("j_wshost", "ws_host", "wshost", "wsHost", "j_sni", "sni"):
+                _v = str(pn.get(_k, "") or "").lower().strip()
+                if _v and not IPV4_RE.match(_v):
+                    return _v
+            _m = re.search(r"[?&](?:host|sni|peer)=([^&#]+)", raw_uri, re.I)
+            if _m:
+                _v = urllib.parse.unquote(_m.group(1)).lower().strip()
+                if _v and not IPV4_RE.match(_v):
+                    return _v
+            return ""
+
+        def _is_cf_worker_node(pn: dict, raw_uri: str) -> bool:
+            for _k, _v in pn.items():
+                if _k == "uri" or not isinstance(_v, str):
+                    continue
+                _vl = _v.lower().strip()
+                if ".workers.dev" in _vl or ".pages.dev" in _vl:
+                    return True
+            _lo_u = raw_uri.split("#", 1)[0].lower()
+            return ".workers.dev" in _lo_u or ".pages.dev" in _lo_u
+
+        def _cdn_clone_key(pn: dict, raw_uri: str):
+            _h = str(pn.get("host", "") or "").lower().strip()
+            if not (_h and _is_cf_cdn_ipv4(_h)):
+                return None
+            _bhost = _extract_backend_host(pn, raw_uri)
+            if not _bhost:
+                return None
+            _auth = ""
+            for _ak in ("j_auth", "auth", "uuid", "id", "password"):
+                _av = str(pn.get(_ak, "") or "").strip()
+                if _av:
+                    _auth = _av
+                    break
+            if not _auth and "@" in raw_uri:
+                _auth = raw_uri.split("://", 1)[-1].split("@", 1)[0].strip()
+            return (str(pn.get("proto") or ""), _auth[:40], _bhost)
+
         rare_by_cc = {}
         sat_by_cc = {}
         unknown_lines = []
         blocked_hint_lines = []
         parsed_cache = {}
         seen_scan_lns = set()
+        cdn_backend_counts = {}
+        worker_demoted_cnt = 0
         for raw_ln in scan_lines:
             ln = raw_ln.strip().lstrip("\ufeff")
-            if not ln or ln in seen_scan_lns:
+            if not ln:
+                continue
+            if "&amp;" in ln:
+                ln = _html_unesc.unescape(ln)
+            if ln in seen_scan_lns:
                 continue
             lo_ln = ln.lower()
             if not lo_ln.startswith(("vless://", "trojan://", "vmess://", "ss://")):
@@ -4113,6 +4188,19 @@ def fetch_feed(feed_tuple):
                     p_node = parse_compatible_node(ln)
                     if p_node is None:
                         continue
+                    if _is_cf_worker_node(p_node, ln):
+                        # Workers/Pages always exit near the runner (US/EU), never hog RARE-LANE
+                        if worker_demoted_cnt < 24 and len(unknown_lines) < max_unk_compatible:
+                            worker_demoted_cnt += 1
+                            parsed_cache[ln] = p_node
+                            unknown_lines.append((ln, ""))
+                        continue
+                    _ck = _cdn_clone_key(p_node, ln)
+                    if _ck is not None:
+                        _cnt = cdn_backend_counts.get(_ck, 0)
+                        if _cnt >= 2:
+                            continue
+                        cdn_backend_counts[_ck] = _cnt + 1
                     parsed_cache[ln] = p_node
                     lst.append((ln, cc))
                 else:
@@ -4122,6 +4210,12 @@ def fetch_feed(feed_tuple):
                     p_node = parse_compatible_node(ln)
                     if p_node is None:
                         continue
+                    _ck = _cdn_clone_key(p_node, ln)
+                    if _ck is not None:
+                        _cnt = cdn_backend_counts.get(_ck, 0)
+                        if _cnt >= 2:
+                            continue
+                        cdn_backend_counts[_ck] = _cnt + 1
                     parsed_cache[ln] = p_node
                     lst.append((ln, cc))
             else:
@@ -4130,6 +4224,17 @@ def fetch_feed(feed_tuple):
                 p_node = parse_compatible_node(ln)
                 if p_node is None:
                     continue
+                if _is_cf_worker_node(p_node, ln):
+                    if worker_demoted_cnt >= 36:
+                        continue
+                    worker_demoted_cnt += 1
+                else:
+                    _ck = _cdn_clone_key(p_node, ln)
+                    if _ck is not None:
+                        _cnt = cdn_backend_counts.get(_ck, 0)
+                        if _cnt >= 2:
+                            continue
+                        cdn_backend_counts[_ck] = _cnt + 1
                 parsed_cache[ln] = p_node
                 unknown_lines.append((ln, ""))
 
@@ -4457,6 +4562,14 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
+    if not sources_state.get("v10_unquar_done"):
+        _cc_markers = ("/countries/", "/country/", "/configs/", "splitted-by-country", "/location/")
+        for _tbl in (seed_health, auto_sources):
+            for _hk, _hv in _tbl.items():
+                if isinstance(_hv, dict) and any(k in _hk.lower() for k in _cc_markers):
+                    _hv["quarantine_until"] = 0
+                    _hv["zero_runs"] = 0
+        sources_state["v10_unquar_done"] = 1
     _cached_live_urls = {
         x[2] for x in (sources_state.get("live_country_feeds") or [])
         if isinstance(x, (list, tuple)) and len(x) == 4
@@ -4762,9 +4875,9 @@ def main() -> int:
                 out_b.append(rem)
         return out_b
 
-    near_cands = round_robin_pick(_strip_rare(near_buckets), min(MAX_NEAR_CANDIDATES, 2200))
-    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 900))
-    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 2400))
+    near_cands = round_robin_pick(_strip_rare(near_buckets), 3200)
+    eu_cands = round_robin_pick(_strip_rare(eu_buckets), 2200)
+    global_cands = round_robin_pick(_strip_rare(global_buckets), 6500)
     candidates = prev_cands + rare_cands + near_cands + eu_cands + global_cands
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
 
@@ -4816,7 +4929,7 @@ def main() -> int:
         for cc, cc_nodes in raw_by_cc.items():
             is_rare_cc = cc not in _MW_SATURATED_CCS
             min_speed = 25 if (cc in NEAR_LOW_PING_COUNTRIES or is_rare_cc) else MIN_ACCEPTABLE_KBPS
-            max_fb_rtt = 1200 if is_rare_cc else 850
+            max_fb_rtt = 1800 if is_rare_cc else 900
             fast_list = [n for n in cc_nodes if n["kbps"] < 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
                 [n for n in cc_nodes if 12 <= n["kbps"] < min_speed],
