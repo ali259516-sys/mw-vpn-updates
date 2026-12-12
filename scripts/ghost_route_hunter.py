@@ -9,6 +9,7 @@ import re
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.parse
@@ -318,7 +319,58 @@ GEO_CSV_URLS = [
     "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv4.csv",
 ]
 
-ALLOWED_SS = {"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"}
+SS2022_KEY_LEN = {
+    "2022-blake3-aes-128-gcm": (16, True),
+    "2022-blake3-aes-256-gcm": (32, True),
+    "2022-blake3-chacha20-poly1305": (32, False),
+}
+ALLOWED_SS = {"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"} | set(SS2022_KEY_LEN.keys())
+IPV4_ONLY_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+UUID_HEX32_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+
+
+def _b64_decode_flex_bytes(s: str):
+    c = re.sub(r"\s+", "", s or "").replace("-", "+").replace("_", "/")
+    if not c or (len(c) % 4) == 1:
+        return None
+    if len(c) % 4:
+        c += "=" * (4 - (len(c) % 4))
+    try:
+        return base64.b64decode(c, validate=True)
+    except Exception:
+        return None
+
+
+def _b64_decode_flex_str(s: str) -> str:
+    raw = _b64_decode_flex_bytes(s)
+    return raw.decode("utf-8", "ignore") if raw is not None else ""
+
+
+def is_valid_uuid_str(u: str) -> bool:
+    return bool(u and UUID_HEX32_RE.match(u.replace("-", "")))
+
+
+def sanitize_grpc_service(raw: str) -> str:
+    s = (raw or "").strip()
+    s = s.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/")
+    return s or "GunService"
+
+
+def normalize_ss2022_psk(method: str, pwd: str):
+    spec = SS2022_KEY_LEN.get(method)
+    if not spec:
+        return pwd
+    need_len, allow_eih = spec
+    parts = pwd.split(":")
+    if not (1 <= len(parts) <= 5) or (not allow_eih and len(parts) != 1):
+        return None
+    norm = []
+    for p in parts:
+        dec = _b64_decode_flex_bytes(p)
+        if dec is None or len(dec) != need_len:
+            return None
+        norm.append(base64.b64encode(dec).decode("ascii"))
+    return ":".join(norm)
 VALID_FPS = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "sing-box")
 OUT_DIR = os.environ.get("ROUTE_OUT_DIR", "/tmp/route_out")
@@ -376,6 +428,39 @@ def load_sources_state():
         return obj if isinstance(obj, dict) else {}
     except Exception:
         return {}
+
+
+def load_prev_route_pool():
+    repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo_slug:
+        return {}
+    try:
+        raw = http_get(f"https://raw.githubusercontent.com/{repo_slug}/route-pool/route_pool.json", timeout=12)
+        obj = json.loads(raw)
+        return obj if isinstance(obj, dict) else {}
+    except Exception:
+        return {}
+
+
+def compute_ghost_mtbf_score(ok_runs: int, fail_runs: int, streak: int, ewma_kbps: int, ewma_ttfb: int) -> int:
+    ok_r = max(0, int(ok_runs or 0))
+    fl_r = max(0, int(fail_runs or 0))
+    st_r = max(0, int(streak or 0))
+    spd = max(0, int(ewma_kbps or 0))
+    rtt = max(1, int(ewma_ttfb or 1200))
+    reliability = (ok_r + 1.0) / (ok_r + fl_r + 2.0)
+    longevity = min(1.0, st_r / 8.0)
+    perf_spd = min(1.0, spd / 1200.0)
+    perf_rtt = max(0.0, min(1.0, (2500.0 - rtt) / 2100.0))
+    score = int(round(45.0 * reliability + 30.0 * longevity + 15.0 * perf_spd + 10.0 * perf_rtt))
+    return max(0, min(100, score))
+
+
+def ghost_mtbf_key(uri: str, cc: str, ip: str) -> str:
+    ident = extract_identity_fields(uri or "")
+    if ident:
+        return f"{cc}|{ip}|{'|'.join(str(x) for x in ident)}"
+    return f"{cc}|{ip}|{(uri or '').split('#', 1)[0]}" 
 
 
 def discover_meta_and_github_sources(prev_state):
@@ -521,20 +606,21 @@ def extract_identity_fields(uri):
             body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
             if "@" in body:
                 up, hp = body.rsplit("@", 1)
+                up = urllib.parse.unquote(up.strip())
                 if ":" not in up:
-                    up = base64.urlsafe_b64decode(up + "=" * (-len(up) % 4)).decode("utf-8", "ignore")
+                    up = _b64_decode_flex_str(up)
             else:
-                dec = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore")
+                dec = _b64_decode_flex_str(body)
                 up, hp = dec.rsplit("@", 1)
             pwd = up.split(":", 1)[1].strip() if ":" in up else up.strip()
-            h, p = hp.rsplit(":", 1)
-            return ("ss", h.strip("[]").lower(), int(p), pwd, "")
+            h, p = hp.strip().rstrip("/").rsplit(":", 1)
+            return ("ss", h.strip("[]").lower(), int(p.strip()), pwd, "")
         u = urllib.parse.urlsplit(uri)
         h = (u.hostname or "").strip().lower()
         p = int(u.port or 0)
         auth = urllib.parse.unquote(u.username or "").strip().lower()
         q = {k.lower(): urllib.parse.unquote(v[0]) for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items()}
-        wsh = (q.get("host") or q.get("sni") or "").strip().lower()
+        wsh = (q.get("authority") or q.get("host") or q.get("sni") or "").strip().lower()
         return (scheme, h, p, auth, wsh)
     except Exception:
         return None
@@ -671,31 +757,46 @@ def parse_uri_to_outbound(uri, tag):
     try:
         if scheme == "vmess":
             b64_part = re.sub(r"\s+", "", uri.split("://", 1)[1].split("#", 1)[0].strip())
-            j = json.loads(base64.urlsafe_b64decode(b64_part + "=" * (-len(b64_part) % 4)).decode("utf-8", "ignore"))
+            dec_s = _b64_decode_flex_str(b64_part)
+            if not dec_s:
+                return None
+            j = json.loads(dec_s)
             if not isinstance(j, dict):
                 return None
             host = str(j.get("add", "")).strip()
             port = int(str(j.get("port", 0)).strip())
             uuid = str(j.get("id", "")).strip()
-            if not host or not (1 <= port <= 65535) or len(uuid) < 8:
+            if not host or ":" in host or not (1 <= port <= 65535) or not is_valid_uuid_str(uuid):
                 return None
             if int(str(j.get("aid", 0) or 0)) != 0:
                 return None
             scy = str(j.get("scy", "auto") or "auto").lower()
             if scy not in ("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"):
                 scy = "auto"
-            net = str(j.get("net", "tcp") or "tcp").lower()
-            if net not in ("tcp", "ws", "httpupgrade", ""):
+            net = str(j.get("net", "tcp") or "tcp").lower().strip()
+            if net == "raw":
+                net = "tcp"
+            if net not in ("tcp", "ws", "httpupgrade", "grpc", ""):
+                return None
+            tls_val = str(j.get("tls", "") or "").lower().strip()
+            if tls_val not in ("", "none", "tls"):
+                return None
+            if net in ("ws", "httpupgrade", "grpc") and tls_val != "tls":
+                return None
+            if net == "grpc" and str(j.get("type", "") or "").lower().strip() == "multi":
+                return None
+            if net in ("tcp", "") and str(j.get("type", "none") or "none").lower().strip() not in ("", "none"):
                 return None
             out = {
                 "type": "vmess", "tag": tag, "server": host, "server_port": port,
                 "uuid": uuid, "alter_id": 0, "security": scy,
             }
-            tls_val = str(j.get("tls", "") or "").lower()
             host_hdr = str(j.get("host", "") or "").strip()
             sni = str(j.get("sni", "") or "").strip() or host_hdr or host
             proto_label = "vmess"
             if tls_val == "tls":
+                if not sni or IPV4_ONLY_RE.match(sni):
+                    return None
                 fp = str(j.get("fp", "chrome") or "chrome").lower()
                 if fp not in VALID_FPS:
                     fp = "chrome"
@@ -703,7 +804,7 @@ def parse_uri_to_outbound(uri, tag):
                     "enabled": True, "server_name": sni, "insecure": False,
                     "utls": {"enabled": True, "fingerprint": fp},
                 }
-                proto_label = "vmess-tls"
+                proto_label = "vmess-grpc" if net == "grpc" else "vmess-tls"
             path_val = str(j.get("path", "/") or "/")
             if net == "ws":
                 ws = {"type": "ws", "path": path_val}
@@ -715,6 +816,8 @@ def parse_uri_to_outbound(uri, tag):
                 if host_hdr:
                     hu["host"] = host_hdr
                 out["transport"] = hu
+            elif net == "grpc":
+                out["transport"] = {"type": "grpc", "service_name": sanitize_grpc_service(j.get("path", ""))}
             remark = str(j.get("ps", "") or "")
             return out, host, port, proto_label, remark, j, ("vmess", host.lower(), port, uuid.lower(), (host_hdr or sni).lower())
 
@@ -722,28 +825,43 @@ def parse_uri_to_outbound(uri, tag):
         u = urllib.parse.urlsplit(uri)
         host = (u.hostname or "").strip()
         port = u.port
-        if scheme != "ss" and (not host or not port or not (1 <= port <= 65535)):
+        if scheme != "ss" and (not host or ":" in host or not port or not (1 <= port <= 65535)):
             return None
         q = {k.lower(): urllib.parse.unquote(v[0]) for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items()}
 
         if scheme == "vless":
             uuid = urllib.parse.unquote(u.username or "").strip()
-            if len(uuid) < 8:
+            if not is_valid_uuid_str(uuid):
                 return None
-            net = q.get("type", "tcp").lower()
-            sec = q.get("security", "").lower()
+            enc = q.get("encryption", "none").lower().strip()
+            if enc not in ("", "none"):
+                return None
+            net = q.get("type", "tcp").lower().strip() or "tcp"
+            if net == "raw":
+                net = "tcp"
+            sec = q.get("security", "").lower().strip()
             flow = q.get("flow", "").strip()
+            flow_l = flow.lower()
             fp = q.get("fp", "chrome").lower()
             if fp not in VALID_FPS:
                 fp = "chrome"
 
             if sec == "reality":
-                if net not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
+                is_r_grpc = (net == "grpc")
+                if not is_r_grpc and net not in ("tcp", ""):
+                    return None
+                if is_r_grpc:
+                    if q.get("mode", "").lower().strip() == "multi" or (flow_l and flow_l != "none"):
+                        return None
+                elif flow_l not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
                 pbk = q.get("pbk", "").strip()
                 sid = q.get("sid", "").strip()
                 sni = (q.get("sni") or "").strip()
-                if not pbk or not sni:
+                pbk_b = _b64_decode_flex_bytes(pbk)
+                if not pbk_b or len(pbk_b) != 32 or not sni or IPV4_ONLY_RE.match(sni):
+                    return None
+                if sid and (len(sid) > 16 or (len(sid) & 1) != 0 or not re.fullmatch(r"[0-9a-fA-F]+", sid)):
                     return None
                 out = {
                     "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
@@ -753,17 +871,31 @@ def parse_uri_to_outbound(uri, tag):
                         "reality": {"enabled": True, "public_key": pbk, "short_id": sid},
                     },
                 }
-                if flow:
-                    out["flow"] = flow
+                if is_r_grpc:
+                    svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                    out["transport"] = {"type": "grpc", "service_name": svc}
+                    return out, host, int(port), "vless-reality-grpc", remark, None, ("vless", host.lower(), int(port), uuid.lower(), sni.lower())
+                if "vision" in flow_l:
+                    out["flow"] = "xtls-rprx-vision"
                 return out, host, int(port), "vless-reality", remark, None, ("vless", host.lower(), int(port), uuid.lower(), sni.lower())
 
-            if net not in ("tcp", "ws", "httpupgrade", "") or sec != "tls" or flow:
+            if net not in ("tcp", "ws", "httpupgrade", "grpc", "") or sec != "tls" or (flow_l and flow_l != "none"):
                 return None
-            sni = q.get("sni") or q.get("host") or host
+            if net == "grpc":
+                if q.get("mode", "").lower().strip() == "multi":
+                    return None
+                g_auth = (q.get("authority") or q.get("host") or "").strip()
+                sni = (q.get("sni") or g_auth or host).strip()
+            else:
+                g_auth = ""
+                sni = (q.get("sni") or q.get("host") or host).strip()
+            if not sni or IPV4_ONLY_RE.match(sni):
+                return None
             out = {
                 "type": "vless", "tag": tag, "server": host, "server_port": int(port), "uuid": uuid,
                 "tls": {"enabled": True, "server_name": sni, "insecure": False, "utls": {"enabled": True, "fingerprint": fp}},
             }
+            proto_label = "vless-tls"
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
                 if q.get("host"):
@@ -774,16 +906,34 @@ def parse_uri_to_outbound(uri, tag):
                 if q.get("host"):
                     hu["host"] = q["host"]
                 out["transport"] = hu
-            return out, host, int(port), "vless-tls", remark, None, ("vless", host.lower(), int(port), uuid.lower(), (q.get("host") or sni).lower())
+            elif net == "grpc":
+                svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                out["transport"] = {"type": "grpc", "service_name": svc}
+                proto_label = "vless-grpc"
+            return out, host, int(port), proto_label, remark, None, ("vless", host.lower(), int(port), uuid.lower(), (g_auth or q.get("host") or sni).lower())
 
         if scheme == "trojan":
             pwd = urllib.parse.unquote(u.username or "").strip()
-            if not pwd:
+            if not pwd or len(pwd) > 160:
                 return None
-            net = q.get("type", "tcp").lower()
-            if net not in ("tcp", "ws", ""):
+            sec = q.get("security", "tls").lower().strip()
+            if sec not in ("", "tls"):
                 return None
-            sni = q.get("sni") or q.get("host") or host
+            net = q.get("type", "tcp").lower().strip() or "tcp"
+            if net == "raw":
+                net = "tcp"
+            if net not in ("tcp", "ws", "httpupgrade", "grpc", ""):
+                return None
+            if net == "grpc":
+                if q.get("mode", "").lower().strip() == "multi":
+                    return None
+                g_auth = (q.get("authority") or q.get("host") or "").strip()
+                sni = (q.get("sni") or q.get("peer") or g_auth or host).strip()
+            else:
+                g_auth = ""
+                sni = (q.get("sni") or q.get("peer") or q.get("host") or host).strip()
+            if not sni or IPV4_ONLY_RE.match(sni):
+                return None
             fp = q.get("fp", "chrome").lower()
             if fp not in VALID_FPS:
                 fp = "chrome"
@@ -791,33 +941,62 @@ def parse_uri_to_outbound(uri, tag):
                 "type": "trojan", "tag": tag, "server": host, "server_port": int(port), "password": pwd,
                 "tls": {"enabled": True, "server_name": sni, "insecure": False, "utls": {"enabled": True, "fingerprint": fp}},
             }
+            proto_label = "trojan-tls"
             if net == "ws":
                 ws = {"type": "ws", "path": q.get("path", "/") or "/"}
                 if q.get("host"):
                     ws["headers"] = {"Host": q["host"]}
                 out["transport"] = ws
-            return out, host, int(port), "trojan-tls", remark, None, ("trojan", host.lower(), int(port), pwd.lower(), (q.get("host") or sni).lower())
+            elif net == "httpupgrade":
+                hu = {"type": "httpupgrade", "path": q.get("path", "/") or "/"}
+                if q.get("host"):
+                    hu["host"] = q["host"]
+                out["transport"] = hu
+            elif net == "grpc":
+                svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                out["transport"] = {"type": "grpc", "service_name": svc}
+                proto_label = "trojan-grpc"
+            return out, host, int(port), proto_label, remark, None, ("trojan", host.lower(), int(port), pwd.lower(), (g_auth or q.get("host") or sni).lower())
 
         if scheme == "ss":
-            body = uri.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
+            raw_after = uri.split("://", 1)[1].split("#", 1)[0].strip()
+            if "?" in raw_after:
+                body, qs_raw = raw_after.split("?", 1)
+                if "plugin=" in qs_raw.lower():
+                    return None
+                body = body.strip()
+            else:
+                body = raw_after
+            if not body:
+                return None
             if "@" in body:
                 user_part, hp = body.rsplit("@", 1)
+                user_part = urllib.parse.unquote(user_part.strip())
                 if ":" not in user_part:
-                    user_part = base64.urlsafe_b64decode(user_part + "=" * (-len(user_part) % 4)).decode("utf-8", "ignore")
-                method, pwd = user_part.split(":", 1)
-                h2, p2 = hp.rsplit(":", 1)
-                host, port = h2.strip("[]"), int(p2)
+                    user_part = _b64_decode_flex_str(user_part)
             else:
-                dec = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore")
+                dec = _b64_decode_flex_str(body)
+                if "@" not in dec:
+                    return None
                 user_part, hp = dec.rsplit("@", 1)
-                method, pwd = user_part.split(":", 1)
-                h2, p2 = hp.rsplit(":", 1)
-                host, port = h2.strip("[]"), int(p2)
-            method = method.strip().lower()
-            if method not in ALLOWED_SS or not pwd or not host:
+            if ":" not in user_part:
                 return None
-            out = {"type": "shadowsocks", "tag": tag, "server": host, "server_port": int(port), "method": method, "password": pwd}
-            return out, host, int(port), "ss-aead", remark, None, ("ss", host.lower(), int(port), pwd, "")
+            method, pwd = user_part.split(":", 1)
+            hp = hp.strip().rstrip("/")
+            if hp.startswith("[") or ":" not in hp:
+                return None
+            h2, p2 = hp.rsplit(":", 1)
+            host, port = h2.strip(), int(p2.strip())
+            method = method.strip().lower()
+            pwd = pwd.strip()
+            if method not in ALLOWED_SS or not pwd or len(pwd) > 256 or not host or ":" in host or not (1 <= port <= 65535):
+                return None
+            out_pwd = normalize_ss2022_psk(method, pwd)
+            if out_pwd is None:
+                return None
+            proto_label = "ss-2022" if method in SS2022_KEY_LEN else "ss-aead"
+            out = {"type": "shadowsocks", "tag": tag, "server": host, "server_port": int(port), "method": method, "password": out_pwd}
+            return out, host, int(port), proto_label, remark, None, ("ss", host.lower(), int(port), pwd, "")
     except Exception:
         return None
     return None
@@ -1010,11 +1189,11 @@ def _gh_proxy_to_uri(p: dict):
         if fp: q["fp"] = fp
         flow = str(p.get("flow") or "").strip()
         if flow: q["flow"] = flow
-        if net == "ws":
+        if net in ("ws", "httpupgrade"):
             q["path"] = ws_path
             if ws_host: q["host"] = ws_host
         elif net == "grpc":
-            sn = str(grpc_opts.get("grpc-service-name") or "").strip()
+            sn = str(grpc_opts.get("grpc-service-name") or grpc_opts.get("service-name") or "").strip()
             if sn: q["serviceName"] = sn
         return f"vless://{uid}@{host_fmt}:{port}?{_gh_urlparse.urlencode(q)}#{name}"
 
@@ -1025,11 +1204,11 @@ def _gh_proxy_to_uri(p: dict):
         q = {"security": "tls", "type": net}
         if sni: q["sni"] = sni
         if fp: q["fp"] = fp
-        if net == "ws":
+        if net in ("ws", "httpupgrade"):
             q["path"] = ws_path
             if ws_host: q["host"] = ws_host
         elif net == "grpc":
-            sn = str(grpc_opts.get("grpc-service-name") or "").strip()
+            sn = str(grpc_opts.get("grpc-service-name") or grpc_opts.get("service-name") or "").strip()
             if sn: q["serviceName"] = sn
         return f"trojan://{_gh_urlparse.quote(pwd, safe='')}@{host_fmt}:{port}?{_gh_urlparse.urlencode(q)}#{name}"
 
@@ -1043,7 +1222,7 @@ def _gh_proxy_to_uri(p: dict):
             "aid": int(aid_raw) if aid_raw.isdigit() else 0,
             "scy": str(p.get("cipher") or "auto"), "net": net, "type": "none",
             "host": ws_host or sni,
-            "path": ws_path if net == "ws" else str(grpc_opts.get("grpc-service-name") or ""),
+            "path": ws_path if net in ("ws", "httpupgrade") else str(grpc_opts.get("grpc-service-name") or grpc_opts.get("service-name") or ""),
             "tls": "tls" if _gh_bool(p.get("tls")) else "", "sni": sni,
         }
         return "vmess://" + base64.b64encode(json.dumps(obj, separators=(",", ":")).encode("utf-8")).decode("ascii")
@@ -1510,7 +1689,12 @@ def test_single_port(port, node, ex_direct_ips):
     except Exception:
         pass
 
-    proto_bonus = {"vless-reality": 220, "trojan-tls": 180, "vless-tls": 160, "ss-aead": 150, "vmess-tls": 110, "vmess": 70}.get(node["proto"], 0)
+    proto_bonus = {
+        "vless-reality": 220, "vless-reality-grpc": 215,
+        "trojan-tls": 180, "trojan-grpc": 175,
+        "ss-2022": 175, "vless-tls": 160, "vless-grpc": 155,
+        "ss-aead": 150, "vmess-tls": 110, "vmess-grpc": 105, "vmess": 70,
+    }.get(node["proto"], 0)
     score = (
         500
         + (300 if ai_clean else 0)
@@ -1608,9 +1792,32 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
 
     prev_state = load_sources_state()
+    prev_pool = load_prev_route_pool()
+    prev_countries = prev_pool.get("countries", {}) if isinstance(prev_pool.get("countries"), dict) else {}
+    prev_mtbf = prev_pool.get("mtbf_registry", {}) if isinstance(prev_pool.get("mtbf_registry"), dict) else {}
+    now_epoch = int(time.time())
+    # Smooth migration: seed prev_mtbf from previous route_pool countries on first MTBF run
+    if not prev_mtbf and prev_countries:
+        for _cc, _arr in prev_countries.items():
+            if not isinstance(_arr, list):
+                continue
+            for _it in _arr:
+                if not isinstance(_it, dict) or not _it.get("uri"):
+                    continue
+                _mk = ghost_mtbf_key(_it["uri"], _cc, str(_it.get("ip", "")))
+                _spd = int(_it.get("speed_kbps", 0) or 0)
+                _rtt = int(_it.get("ttfb_ms", 800) or 800)
+                prev_mtbf[_mk] = {
+                    "cc": _cc, "ip": str(_it.get("ip", "")), "proto": str(_it.get("proto", "")),
+                    "ok_runs": 1, "fail_runs": 0, "streak": 1,
+                    "ewma_kbps": _spd, "ewma_ttfb": _rtt,
+                    "mtbf_score": compute_ghost_mtbf_score(1, 0, 1, _spd, _rtt),
+                    "grace_misses": 0, "last_seen": int(prev_pool.get("updated_epoch", now_epoch) or now_epoch),
+                }
+
     source_urls, total_disc, meta_cnt, gh_cnt = discover_meta_and_github_sources(prev_state)
     exclusions = load_main_app_exclusions()
-    ex_direct_ips = exclusions[4]
+    ex_uris, ex_exact, ex_cdn_backend, ex_direct_hosts, ex_direct_ips = exclusions
     geo_db = load_geoip_db()
 
     candidates, ex_harvest, ok_sources, src_state = fetch_all_candidates(source_urls, exclusions, prev_state)
@@ -1634,6 +1841,30 @@ def main():
         )[:900]
         src_state = dict(kept)
 
+    # MTBF + EWMA Scoring Engine for freshly verified nodes
+    new_mtbf = {}
+    for item in verified:
+        mkey = ghost_mtbf_key(item["uri"], item["cc"], item["ip"])
+        old = prev_mtbf.get(mkey, {})
+        ok_r = int(old.get("ok_runs", 0) or 0) + 1
+        fl_r = int(old.get("fail_runs", 0) or 0)
+        st_r = int(old.get("streak", 0) or 0) + 1
+        old_spd = int(old.get("ewma_kbps", 0) or 0)
+        old_rtt = int(old.get("ewma_ttfb", 0) or 0)
+        ewma_spd = int(round(0.45 * item["speed_kbps"] + 0.55 * old_spd)) if old_spd > 0 else int(item["speed_kbps"])
+        ewma_rtt = int(round(0.45 * item["ttfb_ms"] + 0.55 * old_rtt)) if old_rtt > 0 else int(item["ttfb_ms"])
+        mtbf = compute_ghost_mtbf_score(ok_r, fl_r, st_r, ewma_spd, ewma_rtt)
+        item["mtbf_score"] = mtbf
+        item["streak"] = st_r
+        item["ok_runs"] = ok_r
+        item["score"] = round(float(item["score"]) + (mtbf - 50) * 6.0, 1)
+        new_mtbf[mkey] = {
+            "cc": item["cc"], "ip": item["ip"], "proto": item["proto"],
+            "ok_runs": ok_r, "fail_runs": fl_r, "streak": st_r,
+            "ewma_kbps": ewma_spd, "ewma_ttfb": ewma_rtt, "mtbf_score": mtbf,
+            "grace_misses": 0, "last_seen": now_epoch,
+        }
+
     by_cc = {cc: [] for cc in TARGETS}
     seen_ip = set()
     verified.sort(key=lambda x: x["score"], reverse=True)
@@ -1649,19 +1880,7 @@ def main():
             clean_item = {k: v for k, v in item.items() if k != "src_url"}
             by_cc[cc].append(clean_item)
 
-    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    pool_json = {
-        "version": 42,
-        "updated_at": now_utc,
-        "updated_epoch": int(time.time()),
-        "isolated": True,
-        "zero_overlap_enforced": True,
-        "sources_discovered": total_disc,
-        "sources_active_ok": ok_sources,
-        "excluded_main_overlaps": total_excluded,
-        "countries": by_cc,
-    }
-    # MW_P0_PACK1_GHOST: Publish Circuit Breaker (never overwrite healthy route-pool with degraded outage scan)
+    # MW_P0_PACK1_GHOST: Publish Circuit Breaker checked strictly on FRESH verified nodes
     _active_ccs = sum(1 for _arr in by_cc.values() if _arr)
     _found_total = sum(len(_arr) for _arr in by_cc.values())
     if os.environ.get("MW_FORCE_PUBLISH", "").strip() != "1" and (_found_total < 10 or _active_ccs < 4):
@@ -1677,6 +1896,104 @@ def main():
         send_telegram(_cb_txt)
         return
 
+    # Adaptive Grace Carry-Over (up to 2 misses for Veterans, 1 miss for Proven) with strict Zero-Overlap check
+    grace_added = 0
+    for cc in TARGETS:
+        if len(by_cc[cc]) >= MAX_PER_COUNTRY:
+            continue
+        for old_it in prev_countries.get(cc, []):
+            if len(by_cc[cc]) >= MAX_PER_COUNTRY:
+                break
+            if not isinstance(old_it, dict) or not old_it.get("uri") or not old_it.get("ip"):
+                continue
+            ip_k = (cc, old_it["ip"])
+            if ip_k in seen_ip:
+                continue
+            raw_u = str(old_it["uri"]).split("#", 1)[0]
+            ident_u = extract_identity_fields(old_it["uri"])
+            if old_it["ip"] in ex_direct_ips or raw_u in ex_uris:
+                continue
+            if ident_u:
+                if ident_u in ex_exact:
+                    continue
+                if ident_u[1] and not is_cdn_anycast_ip(ident_u[1]) and ident_u[1] in ex_direct_hosts:
+                    continue
+                if ident_u[4] and (ident_u[0], ident_u[3], ident_u[4]) in ex_cdn_backend:
+                    continue
+            mkey = ghost_mtbf_key(old_it["uri"], cc, old_it["ip"])
+            old_m = prev_mtbf.get(mkey, {})
+            pre_mtbf = int(old_m.get("mtbf_score", 0) or 0)
+            old_st = int(old_m.get("streak", 0) or 0)
+            old_gm = int(old_m.get("grace_misses", 0) or 0)
+            max_gm = 2 if (pre_mtbf >= 80 and old_st >= 4) else (1 if (pre_mtbf >= 65 and old_st >= 2) else 0)
+            if max_gm <= 0 or old_gm >= max_gm:
+                continue
+            new_fl = int(old_m.get("fail_runs", 0) or 0) + 1
+            new_st = max(1, old_st - 1)
+            decayed_mtbf = compute_ghost_mtbf_score(
+                int(old_m.get("ok_runs", 1) or 1), new_fl, new_st,
+                int(old_m.get("ewma_kbps", old_it.get("speed_kbps", 0)) or 0),
+                int(old_m.get("ewma_ttfb", old_it.get("ttfb_ms", 800)) or 800),
+            )
+            g_item = dict(old_it)
+            g_item["grace"] = True
+            g_item["mtbf_score"] = decayed_mtbf
+            g_item["streak"] = new_st
+            by_cc[cc].append(g_item)
+            seen_ip.add(ip_k)
+            grace_added += 1
+            new_mtbf[mkey] = {
+                "cc": cc, "ip": old_it["ip"], "proto": str(old_it.get("proto", "")),
+                "ok_runs": int(old_m.get("ok_runs", 1) or 1), "fail_runs": new_fl, "streak": new_st,
+                "ewma_kbps": int(old_m.get("ewma_kbps", old_it.get("speed_kbps", 0)) or 0),
+                "ewma_ttfb": int(old_m.get("ewma_ttfb", old_it.get("ttfb_ms", 800)) or 800),
+                "mtbf_score": decayed_mtbf, "grace_misses": old_gm + 1,
+                "last_seen": int(old_m.get("last_seen", now_epoch) or now_epoch),
+            }
+
+    # Retain recent non-verified history entries briefly (capped at 450)
+    for mk, om in prev_mtbf.items():
+        if mk in new_mtbf or not isinstance(om, dict):
+            continue
+        ok_r = int(om.get("ok_runs", 0) or 0)
+        fl_r = int(om.get("fail_runs", 0) or 0) + 1
+        if ok_r >= 2 and fl_r <= 4:
+            new_mtbf[mk] = {
+                "cc": str(om.get("cc", "")), "ip": str(om.get("ip", "")), "proto": str(om.get("proto", "")),
+                "ok_runs": ok_r, "fail_runs": fl_r, "streak": 0,
+                "ewma_kbps": int(om.get("ewma_kbps", 0) or 0),
+                "ewma_ttfb": int(om.get("ewma_ttfb", 1000) or 1000),
+                "mtbf_score": compute_ghost_mtbf_score(ok_r, fl_r, 0, int(om.get("ewma_kbps", 0) or 0), int(om.get("ewma_ttfb", 1000) or 1000)),
+                "grace_misses": int(om.get("grace_misses", 0) or 0) + 1,
+                "last_seen": int(om.get("last_seen", 0) or 0),
+            }
+    if len(new_mtbf) > 450:
+        new_mtbf = dict(sorted(
+            new_mtbf.items(),
+            key=lambda kv: (int(kv[1].get("mtbf_score", 0)), int(kv[1].get("ok_runs", 0)), int(kv[1].get("last_seen", 0))),
+            reverse=True,
+        )[:450])
+
+    all_pub = [x for arr in by_cc.values() for x in arr]
+    avg_mtbf = int(round(sum(int(x.get("mtbf_score", 50) or 50) for x in all_pub) / max(1, len(all_pub))))
+    vet_cnt = sum(1 for x in all_pub if int(x.get("mtbf_score", 0) or 0) >= 80 and int(x.get("streak", 0) or 0) >= 4)
+    prv_cnt = sum(1 for x in all_pub if 65 <= int(x.get("mtbf_score", 0) or 0) < 80 and int(x.get("streak", 0) or 0) >= 2)
+
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    pool_json = {
+        "version": 43,
+        "updated_at": now_utc,
+        "updated_epoch": now_epoch,
+        "isolated": True,
+        "zero_overlap_enforced": True,
+        "sources_discovered": total_disc,
+        "sources_active_ok": ok_sources,
+        "excluded_main_overlaps": total_excluded,
+        "mtbf_summary": {"avg": avg_mtbf, "veteran": vet_cnt, "proven": prv_cnt, "grace": grace_added},
+        "countries": by_cc,
+        "mtbf_registry": new_mtbf,
+    }
+
     with open(os.path.join(OUT_DIR, "route_pool.json"), "w", encoding="utf-8") as f:
         json.dump(pool_json, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(OUT_DIR, "ghost_sources_state.json"), "w", encoding="utf-8") as f:
@@ -1684,19 +2001,20 @@ def main():
 
     uri_lines = []
     stat_lines = [
-        f"MW Ghost Route Pool v4.2 (Reality+Vision) (Global Meta-Crawler) | {now_utc}",
+        f"MW Ghost Route Pool v4.3 (Reality+Vision+SS2022+gRPC+MTBF) | {now_utc}",
         f"Sources: {total_disc} discovered (Meta:{meta_cnt} GH:{gh_cnt}) | {ok_sources} Active OK",
+        f"Stability: MTBF avg={avg_mtbf} (Veteran={vet_cnt}, Proven={prv_cnt}, Grace={grace_added})",
         "========================================",
     ]
     total_nodes = 0
     for cc in TARGETS:
         arr = by_cc[cc]
         total_nodes += len(arr)
-        ai_cnt = sum(1 for x in arr if x["ai_clean"])
+        ai_cnt = sum(1 for x in arr if x.get("ai_clean"))
         if arr:
             best = arr[0]
             stat_lines.append(
-                f"{cc} ({COUNTRY_NAMES[cc]:12s}): {len(arr)} nodes | Best: {best['ttfb_ms']}ms / {best['speed_kbps']} KB/s [{best['proto']}] | CF:{len(arr)} AI:{ai_cnt}"
+                f"{cc} ({COUNTRY_NAMES[cc]:12s}): {len(arr)} nodes | Best: {best['ttfb_ms']}ms / {best['speed_kbps']} KB/s [{best['proto']}|M{best.get('mtbf_score', 0)}] | CF:{len(arr)} AI:{ai_cnt}"
             )
             for x in arr:
                 uri_lines.append(x["uri"])
@@ -1718,9 +2036,64 @@ def main():
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     missing = [cc for cc in ("PL", "IN", "CA", "JP", "KR", "BR", "ZA") if not by_cc[cc]]
     if event_name == "workflow_dispatch" or len(missing) >= 3 or total_nodes < 15:
-        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.1 (زحف عالمي متوازن ذاتي — صفر تداخل)\n\n" + stats_text
+        tg_msg = "🌍🚀 تقرير راصد التوجيه السري v4.3 (SS-2022 + gRPC + MTBF — صفر تداخل)\n\n" + stats_text
         send_telegram(tg_msg)
 
 
+def run_self_test():
+    # 1) SS-2022 valid (AES-128 urlsafe unpadded -> normalized, AES-256 + EIH, ChaCha20) + invalid PSK & plugin rejection
+    k16_raw = b"0123456789abcdef"
+    k16_url = base64.urlsafe_b64encode(k16_raw).decode().rstrip("=")
+    k16_std = base64.b64encode(k16_raw).decode()
+    k32 = base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    u_ss128 = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-128-gcm:{k16_url}'.encode()).decode()}@1.1.1.1:8388/#CA"
+    r1 = parse_uri_to_outbound(u_ss128, "t1")
+    assert r1 is not None and r1[3] == "ss-2022" and r1[0]["password"] == k16_std, r1
+    u_sseih = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-256-gcm:{k32}:{k32}'.encode()).decode()}@1.1.1.1:8388#SG"
+    r2 = parse_uri_to_outbound(u_sseih, "t2")
+    assert r2 is not None and r2[3] == "ss-2022", r2
+    u_ssch = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-chacha20-poly1305:{k32}'.encode()).decode()}@1.1.1.1:8388#JP"
+    r3 = parse_uri_to_outbound(u_ssch, "t3")
+    assert r3 is not None and r3[3] == "ss-2022", r3
+    assert parse_uri_to_outbound(f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-256-gcm:{k16_std}'.encode()).decode()}@1.1.1.1:8388", "bad") is None
+    assert parse_uri_to_outbound(u_ss128.replace("#CA", "?plugin=obfs-local#CA"), "bad2") is None
+
+    # 2) VLESS-Reality-gRPC + VLESS-TLS-gRPC + Trojan-gRPC/httpupgrade + VMess-TLS-gRPC/raw + strict UUID check
+    pbk = base64.urlsafe_b64encode(b"A" * 32).decode().rstrip("=")
+    rg = parse_uri_to_outbound(f"vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&type=grpc&serviceName=/mySvc/&pbk={pbk}&sid=a1b2&sni=www.microsoft.com#DE", "rg")
+    assert rg is not None and rg[3] == "vless-reality-grpc" and rg[0]["transport"] == {"type": "grpc", "service_name": "mySvc"}, rg
+    assert parse_uri_to_outbound("vless://not-a-valid-uuid@1.1.1.1:443?security=tls&type=tcp&sni=example.com", "badu") is None
+    vg = parse_uri_to_outbound("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=tls&type=grpc&serviceName=gun&sni=example.com#US", "vg")
+    assert vg is not None and vg[3] == "vless-grpc" and vg[0]["transport"]["service_name"] == "gun", vg
+    assert parse_uri_to_outbound("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=tls&type=grpc&mode=multi&serviceName=gun&sni=example.com", "badm") is None
+    tg = parse_uri_to_outbound("trojan://secretpass@1.1.1.1:443?security=tls&type=grpc&serviceName=trsvc&sni=example.com#NL", "tg")
+    assert tg is not None and tg[3] == "trojan-grpc" and tg[0]["transport"]["service_name"] == "trsvc", tg
+    thu = parse_uri_to_outbound("trojan://secretpass@1.1.1.1:443?security=tls&type=httpupgrade&path=/up&sni=example.com#NL", "thu")
+    assert thu is not None and thu[3] == "trojan-tls" and thu[0]["transport"]["type"] == "httpupgrade", thu
+    vm_g = "vmess://" + base64.b64encode(json.dumps({"v": "2", "add": "1.1.1.1", "port": 443, "id": "11111111-2222-3333-4444-555555555555", "aid": 0, "net": "grpc", "path": "vmSvc", "tls": "tls", "sni": "example.com"}).encode()).decode()
+    vmg = parse_uri_to_outbound(vm_g, "vmg")
+    assert vmg is not None and vmg[3] == "vmess-grpc" and vmg[0]["transport"]["service_name"] == "vmSvc", vmg
+    vm_raw = "vmess://" + base64.b64encode(json.dumps({"v": "2", "add": "1.1.1.1", "port": 443, "id": "11111111-2222-3333-4444-555555555555", "aid": 0, "net": "raw", "tls": "", "type": "none"}).encode()).decode()
+    vmr = parse_uri_to_outbound(vm_raw, "vmr")
+    assert vmr is not None and vmr[3] == "vmess", vmr
+    vm_bad = "vmess://" + base64.b64encode(json.dumps({"v": "2", "add": "1.1.1.1", "port": 80, "id": "11111111-2222-3333-4444-555555555555", "aid": 0, "net": "ws", "tls": ""}).encode()).decode()
+    assert parse_uri_to_outbound(vm_bad, "vmb") is None
+
+    # 3) MTBF monotonicity & label-invariant key stability
+    m_vet = compute_ghost_mtbf_score(10, 0, 8, 1500, 350)
+    m_prv = compute_ghost_mtbf_score(4, 0, 3, 900, 650)
+    m_new = compute_ghost_mtbf_score(1, 0, 1, 800, 700)
+    m_flp = compute_ghost_mtbf_score(2, 4, 0, 300, 1800)
+    assert m_vet >= 80 and m_vet > m_prv > m_new > m_flp, (m_vet, m_prv, m_new, m_flp)
+    k_a = ghost_mtbf_key("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=tls&type=grpc&sni=example.com#MW_GHOST_CA_200ms", "CA", "1.1.1.1")
+    k_b = ghost_mtbf_key("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=tls&type=grpc&sni=example.com#MW_GHOST_CA_450ms", "CA", "1.1.1.1")
+    assert k_a == k_b, (k_a, k_b)
+    assert extract_identity_fields(u_ss128) is not None
+    print("[OK] اجتاز Ghost Route Hunter v4.3 الفحص الذاتي الأوفلاين (SS-2022 + gRPC gun + raw + MTBF + Grace) بـ 0 أخطاء!")
+
+
 if __name__ == "__main__":
-    main()
+    if "--self-test" in sys.argv:
+        run_self_test()
+    else:
+        main()
