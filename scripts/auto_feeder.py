@@ -2176,7 +2176,18 @@ public final class RealExitVerifier {
         }
         @Override public InputStream getInputStream() { return gIn; }
         @Override public OutputStream getOutputStream() { return gOut; }
+        @Override public boolean isConnected() { return carrier.isConnected(); }
+        @Override public boolean isBound() { return carrier.isBound(); }
+        @Override public boolean isClosed() { return closed || carrier.isClosed(); }
+        @Override public InetAddress getInetAddress() { return carrier.getInetAddress(); }
+        @Override public InetAddress getLocalAddress() { return carrier.getLocalAddress(); }
+        @Override public int getPort() { return carrier.getPort(); }
+        @Override public int getLocalPort() { return carrier.getLocalPort(); }
+        @Override public SocketAddress getRemoteSocketAddress() { return carrier.getRemoteSocketAddress(); }
+        @Override public SocketAddress getLocalSocketAddress() { return carrier.getLocalSocketAddress(); }
         @Override public void setSoTimeout(int t) throws java.net.SocketException { carrier.setSoTimeout(t); }
+        @Override public int getSoTimeout() throws java.net.SocketException { return carrier.getSoTimeout(); }
+        @Override public void setTcpNoDelay(boolean on) throws java.net.SocketException { carrier.setTcpNoDelay(on); }
         @Override public synchronized void close() throws IOException {
             if (!closed) { closed = true; synchronized (winLock) { winLock.notifyAll(); } try { carrier.close(); } catch (Throwable ignored) {} }
         }
@@ -3262,6 +3273,8 @@ def parse_compatible_node(line: str):
                 return None
             if typ == "grpc":
                 _g_auth = sanitize_token(qs.get("authority") or qs.get("host") or "")
+                if _g_auth and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,250}(?::\d{1,5})?", _g_auth):
+                    return None
                 sni = sanitize_token(qs.get("sni") or qs.get("peer") or _g_auth or host)
                 ws_host = _g_auth or sni or host
                 _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
@@ -3333,6 +3346,8 @@ def parse_compatible_node(line: str):
                     _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
                     _svc = _svc_raw.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/") or "GunService"
                     _gauth = sanitize_token(qs.get("authority") or "").replace("|", "")
+                    if _gauth and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,250}(?::\d{1,5})?", _gauth):
+                        return None
                     packed_path = f"{sid}|{_svc}|{_gauth}" if _gauth else f"{sid}|{_svc}"
                     return {
                         "proto": "VLESS-REALITY", "j_proto": "VLESS-REALITY", "host": host, "port": port,
@@ -3358,6 +3373,8 @@ def parse_compatible_node(line: str):
                 return None
             if typ == "grpc":
                 _g_auth = sanitize_token(qs.get("authority") or qs.get("host") or "")
+                if _g_auth and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,250}(?::\d{1,5})?", _g_auth):
+                    return None
                 sni = sanitize_token(qs.get("sni") or _g_auth or host)
                 ws_host = _g_auth or sni or host
                 _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
