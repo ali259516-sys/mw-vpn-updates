@@ -358,19 +358,19 @@ PREV_FEED_FILE = "prev_vip_clean.txt"
 PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
-MAX_PREV_CANDIDATES = 650
+MAX_PREV_CANDIDATES = 850
 MAX_NEAR_CANDIDATES = 1600
 MAX_EU_CANDIDATES = 1000
 MAX_GLOBAL_CANDIDATES = 2600
 
-MAX_FINAL_NODES = 480
+MAX_FINAL_NODES = 600
 MIN_ACCEPTABLE_KBPS = 50
-NEAR_RESERVED_SLOTS = 140
+NEAR_RESERVED_SLOTS = 155
 AI_BRIDGE_RESERVED_SLOTS = 36
-EU_RESERVED_SLOTS = 180
-EU_COUNTRY_CAP = 36
-US_COUNTRY_CAP = 34
-OTHER_COUNTRY_CAP = 28
+EU_RESERVED_SLOTS = 170
+EU_COUNTRY_CAP = 30
+US_COUNTRY_CAP = 30
+OTHER_COUNTRY_CAP = 24
 MAX_PER_SUBNET_NEAR = 10
 MAX_PER_SUBNET_GLOBAL = 8
 MAX_PER_HOST_NEAR = 5
@@ -1635,8 +1635,8 @@ public final class RealExitVerifier {
                                            String destHost, int destPort, int[] rttOut, boolean isNear) throws Exception {
         Socket raw = new Socket();
         try {
-            int cTo = isNear ? 4500 : 2400;
-            int rTo = isNear ? 5500 : 3400;
+            int cTo = isNear ? 4300 : 2400;
+            int rTo = isNear ? 5400 : 3400;
             raw.setTcpNoDelay(true);
             long t0 = System.nanoTime();
             raw.connect(new InetSocketAddress(ip, port), cTo);
@@ -1733,10 +1733,10 @@ public final class RealExitVerifier {
         try {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return "DEAD";
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
-            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isNear);
+            boolean isPriority = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
+            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], geoHost, 443, rttOut, isPriority);
             if (proxy == null) return "DEAD";
-            ssl = wrapStrictTls(proxy, geoHost, 443, isNear ? 5500 : 3400);
+            ssl = wrapStrictTls(proxy, geoHost, 443, isPriority ? 5400 : 3400);
             OutputStream out = ssl.getOutputStream();
             out.write(("GET " + path + " HTTP/1.1\r\nHost: " + geoHost + "\r\nUser-Agent: Mozilla/5.0\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
@@ -1744,7 +1744,7 @@ public final class RealExitVerifier {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(1024);
             byte[] buf = new byte[1024];
             InputStream in = ssl.getInputStream();
-            long rdEnd = System.currentTimeMillis() + 3400L;
+            long rdEnd = System.currentTimeMillis() + (isPriority ? 4800L : 3400L);
             try {
                 while (baos.size() < 4096 && System.currentTimeMillis() < rdEnd) {
                     int r = in.read(buf);
@@ -2142,7 +2142,7 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(84, Math.max(8, rows.size()));
+        int workers = Math.min(180, Math.max(8, rows.size()));
         ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
@@ -2186,11 +2186,11 @@ public final class RealExitVerifier {
                         if (cc != null && cc.length() == 2 && rtt[0] > 0 && !BLOCKED_CC.contains(cc)) {
                             int kbps = -1;
                             int cfOk = 0;
-                            boolean isNearRow = (f.length >= 10 && "NEAR".equals(f[9]));
-                            boolean isPriorityBw = isNearRow || routedCcSet.contains(cc);
+                            boolean isPriorityRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
+                            boolean isPriorityBw = isPriorityRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 550 || bwProbes.incrementAndGet() <= 1400)
-                                    : (bwProbes.incrementAndGet() <= 1400);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 950 || bwProbes.incrementAndGet() <= 1800)
+                                    : (bwProbes.incrementAndGet() <= 1800);
                             String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
@@ -2298,7 +2298,7 @@ def subnet24_key(host: str) -> str:
 
 # MW_RARE_COUNTRY_ENGINE_V4_2
 _MW_SATURATED_CCS = {"US", "DE", "NL", "FR", "GB", "CA", "SG", "JP"}
-MAX_RARE_CANDIDATES = 1800
+MAX_RARE_CANDIDATES = 2400
 
 def _mw_kw(pat: str):
     return re.compile(r"(?<![A-Za-z])(?:" + pat + r")(?![A-Za-z])", re.I)
@@ -2375,6 +2375,30 @@ _MW_KW_CC_PATTERNS = [
     ("DZ", _mw_kw(r"ALGERIA|ALGIERS")),
     ("NG", _mw_kw(r"NIGERIA|LAGOS")),
     ("KE", _mw_kw(r"KENYA|NAIROBI")),
+    ("ME", _mw_kw(r"MONTENEGRO|PODGORICA")),
+    ("BD", _mw_kw(r"BANGLADESH|DHAKA")),
+    ("LK", _mw_kw(r"SRI[\s_-]*LANKA|COLOMBO")),
+    ("KH", _mw_kw(r"CAMBODIA|PHNOM[\s_-]*PENH")),
+    ("NP", _mw_kw(r"NEPAL|KATHMANDU")),
+    ("MN", _mw_kw(r"MONGOLIA|ULAANBAATAR")),
+    ("EC", _mw_kw(r"ECUADOR|QUITO|GUAYAQUIL")),
+    ("UY", _mw_kw(r"URUGUAY|MONTEVIDEO")),
+    ("PA", _mw_kw(r"PANAMA")),
+    ("CR", _mw_kw(r"COSTA[\s_-]*RICA|SAN[\s_-]*JOSE[\s_-]*CR")),
+    ("PR", _mw_kw(r"PUERTO[\s_-]*RICO|SAN[\s_-]*JUAN")),
+    ("DO", _mw_kw(r"DOMINICAN|SANTO[\s_-]*DOMINGO")),
+    ("GT", _mw_kw(r"GUATEMALA")),
+    ("BO", _mw_kw(r"BOLIVIA|LA[\s_-]*PAZ")),
+    ("PY", _mw_kw(r"PARAGUAY|ASUNCION")),
+    ("GH", _mw_kw(r"GHANA|ACCRA")),
+    ("TZ", _mw_kw(r"TANZANIA|DAR[\s_-]*ES")),
+    ("MU", _mw_kw(r"MAURITIUS|PORT[\s_-]*LOUIS")),
+    ("SN", _mw_kw(r"SENEGAL|DAKAR")),
+    ("AO", _mw_kw(r"ANGOLA|LUANDA")),
+    ("KG", _mw_kw(r"KYRGYZSTAN|BISHKEK")),
+    ("TJ", _mw_kw(r"TAJIKISTAN|DUSHANBE")),
+    ("BN", _mw_kw(r"BRUNEI")),
+    ("LA", _mw_kw(r"LAOS|VIENTIANE")),
     ("IL", _mw_kw(r"ISRAEL|TEL[\s_-]*AVIV")),
     ("US", _mw_kw(r"USA|UNITED[\s_-]*STATES|AMERICA|NEW[\s_-]*YORK|LOS[\s_-]*ANGELES|DALLAS|MIAMI|SEATTLE|CHICAGO|ASHBURN|SAN[\s_-]*JOSE")),
     ("DE", _mw_kw(r"GERMANY|FRANKFURT|NUREMBERG|FALKENSTEIN|MUNICH|BERLIN")),
@@ -2392,6 +2416,7 @@ _MW_SAFE_PREFIX_CCS = {
     "MD", "PT", "ES", "IE", "DK", "FI", "SE", "PL", "LU", "LT", "LV", "EE", "CH",
     "AU", "NZ", "BR", "MX", "CL", "CO", "PE", "KR", "TW", "TH", "VN", "PH", "ZA",
     "KZ", "UZ", "PK", "MA", "TN", "DZ", "NG", "KE", "IL",
+    "BD", "LK", "KH", "NP", "MN", "UY", "GT", "BO", "TZ", "MU", "SN", "AO", "KG", "BN",
     "US", "DE", "NL", "FR", "GB", "UK", "CA", "SG", "JP",
 }
 _MW_RE_TAG_PREFIX_CC = re.compile(r"^[^A-Za-z0-9@]{0,6}([A-Z]{2})(?=[\s\]\)\|\-_\d]|$)")
@@ -3792,7 +3817,7 @@ def fetch_feed(feed_tuple):
                 _tg_logged = True
             return bucket, name, url, []
 
-        parse_cap = max(1200, limit * 8)
+        parse_cap = max(2400, limit * 12)
         lines = None
         if is_tg:
             lines = extract_uris_and_harvest_from_telegram_html(raw)
@@ -3823,9 +3848,9 @@ def fetch_feed(feed_tuple):
             return bucket, name, url, []
 
         total_lines = len(lines)
-        if total_lines > 3000:
-            step = total_lines / 3000.0
-            scan_lines = [lines[int(i * step)] for i in range(3000)]
+        if total_lines > 12000:
+            step = total_lines / 12000.0
+            scan_lines = [lines[int(i * step)] for i in range(12000)]
         else:
             scan_lines = lines
 
@@ -3843,7 +3868,7 @@ def fetch_feed(feed_tuple):
             elif cc:
                 if cc not in _MW_SATURATED_CCS:
                     lst = rare_by_cc.setdefault(cc, [])
-                    if len(lst) < 10:
+                    if len(lst) < 16:
                         lst.append((ln, cc))
                 else:
                     lst = sat_by_cc.setdefault(cc, [])
@@ -3898,7 +3923,7 @@ def fetch_feed(feed_tuple):
         if blocked_hint_lines:
             ordered.extend(blocked_hint_lines)
 
-        eff_limit = limit + min(60, sum(len(v) for v in rare_by_cc.values()))
+        eff_limit = limit + min(140, sum(len(v) for v in rare_by_cc.values()))
         for ln, hint_cc in ordered:
             if len(out) >= eff_limit:
                 break
@@ -3932,7 +3957,33 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
             int(e.get("rtt", 999)),
         )
     )
+    # Pass 1: Always preserve up to 6 golden nodes per unique rare country before major giants fill the cap
+    _reg_rare_counts = {}
+    _deferred_entries = []
     for ent in reg_entries:
+        cc_hint = str(ent.get("cc", "")).upper()
+        if cc_hint and cc_hint not in _MW_SATURATED_CCS and cc_hint not in BLOCKED_COUNTRIES and _reg_rare_counts.get(cc_hint, 0) < 6:
+            if len(prev_nodes) >= MAX_PREV_CANDIDATES:
+                break
+            uri = str(ent.get("uri", "")).strip()
+            parsed = parse_compatible_node(uri)
+            if not parsed:
+                continue
+            fp = node_fingerprint(parsed)
+            if fp not in seen_keys:
+                seen_keys.add(fp)
+                parsed["src"] = "REGISTRY"
+                parsed["is_prev"] = True
+                parsed["prev_streak"] = int(ent.get("streak", 1))
+                parsed["hint_cc"] = cc_hint
+                parsed["hint_bucket"] = "NEAR" if cc_hint in NEAR_LOW_PING_COUNTRIES else "RARE"
+                prev_nodes.append(parsed)
+                _reg_rare_counts[cc_hint] = _reg_rare_counts.get(cc_hint, 0) + 1
+        else:
+            _deferred_entries.append(ent)
+
+    # Pass 2: Fill remaining registry slots by overall reputation
+    for ent in _deferred_entries:
         if len(prev_nodes) >= MAX_PREV_CANDIDATES:
             break
         uri = str(ent.get("uri", "")).strip()
@@ -3948,6 +3999,8 @@ def load_previous_candidates(prev_registry: dict, seen_keys: set) -> list:
             cc_hint = str(ent.get("cc", "")).upper()
             if cc_hint in NEAR_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "NEAR"
+            elif cc_hint and cc_hint not in _MW_SATURATED_CCS and cc_hint not in BLOCKED_COUNTRIES:
+                parsed["hint_bucket"] = "RARE"
             elif cc_hint in EU_LOW_PING_COUNTRIES:
                 parsed["hint_bucket"] = "EU"
             else:
@@ -4003,7 +4056,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
             env_java["MW_ROUTED_CC"] = ",".join(sorted(routed_ccs))
         try:
             proc = subprocess.run(
-                [java, "-Xmx384m", "-cp", tmp_dir, "RealExitVerifier"],
+                [java, "-Xmx512m", "-cp", tmp_dir, "RealExitVerifier"],
                 input=stdin_data,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -4176,6 +4229,8 @@ def main() -> int:
 
     seen_norm_seeds = set()
     for bucket, name, url, limit in SEED_FEEDS:
+        if "rtwo2/fastnodes" in url.lower():
+            continue
         _norm_u = re.sub(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/", r"https://cdn.jsdelivr.net/gh/\1@\2/", url).lower()
         if url in seen_feed_urls or _norm_u in seen_norm_seeds:
             continue
@@ -4217,7 +4272,7 @@ def main() -> int:
     near_buckets, eu_buckets, global_buckets = [], [], []
     fp_source_count = {}
     _tg_failed_wave1 = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=48) as ex:
         for bucket, name, url, items in ex.map(fetch_feed, active_feeds):
             u_near, u_eu, u_glob = [], [], []
             for item in items:
@@ -4406,6 +4461,8 @@ def main() -> int:
                     nid = id(node_r)
                     if nid not in _rare_picked_ids:
                         _rare_picked_ids.add(nid)
+                        if node_r.get("hint_bucket") != "NEAR":
+                            node_r["hint_bucket"] = "RARE"
                         rare_cands.append(node_r)
                         progressed = True
                         if len(rare_cands) >= MAX_RARE_CANDIDATES:
@@ -4422,8 +4479,8 @@ def main() -> int:
         return out_b
 
     near_cands = round_robin_pick(_strip_rare(near_buckets), min(MAX_NEAR_CANDIDATES, 900))
-    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 700))
-    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 1400))
+    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 600))
+    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 1200))
     candidates = prev_cands + rare_cands + near_cands + eu_cands + global_cands
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
 
@@ -4807,18 +4864,48 @@ def main() -> int:
         print("[WARN] No verified servers found and no previous feed to preserve.")
         return 0
 
-    # Re-order final vip_clean.txt cleanly: NEAR -> Top AI -> EU -> Global (each sorted by quality)
-    final_near = [n for n in final_nodes if n.get("real_cc") in NEAR_LOW_PING_COUNTRIES]
-    final_ai_top = [n for n in final_nodes if n.get("ai_ok") and n.get("real_cc") not in NEAR_LOW_PING_COUNTRIES][:24]
+    # World-Head First Ordering: top 2 nodes of EVERY unique country sit at the VERY TOP of vip_clean.txt
+    # so even clients with smaller read limits immediately receive ALL rare countries!
+    _final_by_cc = {}
+    for _fn in final_nodes:
+        _fcc = _fn.get("real_cc", "UN")
+        _final_by_cc.setdefault(_fcc, []).append(_fn)
+    _head_ccs = sorted(
+        _final_by_cc.keys(),
+        key=lambda c: (0 if c in NEAR_LOW_PING_COUNTRIES else (1 if (c not in EU_LOW_PING_COUNTRIES and c not in _MW_SATURATED_CCS) else (2 if c not in _MW_SATURATED_CCS else 3)), c),
+    )
+    world_head = []
+    head_ids = set()
+    for _hcc in _head_ccs:
+        for _hn in _final_by_cc[_hcc][:2]:
+            world_head.append(_hn)
+            head_ids.add(id(_hn))
+
+    rem_nodes = [n for n in final_nodes if id(n) not in head_ids]
+    final_near = [n for n in rem_nodes if n.get("real_cc") in NEAR_LOW_PING_COUNTRIES]
+    final_ai_top = [n for n in rem_nodes if n.get("ai_ok") and n.get("real_cc") not in NEAR_LOW_PING_COUNTRIES][:24]
     ai_top_ids = {id(n) for n in final_ai_top}
-    final_eu = [n for n in final_nodes if n.get("real_cc") in EU_LOW_PING_COUNTRIES and id(n) not in ai_top_ids]
-    final_rest = [
-        n for n in final_nodes
+    final_rare_rest = [
+        n for n in rem_nodes
         if n.get("real_cc") not in NEAR_LOW_PING_COUNTRIES
         and n.get("real_cc") not in EU_LOW_PING_COUNTRIES
+        and n.get("real_cc") not in _MW_SATURATED_CCS
         and id(n) not in ai_top_ids
     ]
-    ordered_final = final_near + final_ai_top + final_eu + final_rest
+    final_eu = [
+        n for n in rem_nodes
+        if n.get("real_cc") in EU_LOW_PING_COUNTRIES
+        and n.get("real_cc") not in NEAR_LOW_PING_COUNTRIES
+        and id(n) not in ai_top_ids
+    ]
+    final_major_rest = [
+        n for n in rem_nodes
+        if n.get("real_cc") not in NEAR_LOW_PING_COUNTRIES
+        and n.get("real_cc") not in EU_LOW_PING_COUNTRIES
+        and n.get("real_cc") in _MW_SATURATED_CCS
+        and id(n) not in ai_top_ids
+    ]
+    ordered_final = world_head + final_near + final_ai_top + final_rare_rest + final_eu + final_major_rest
 
     # Stability Shield V5.2: Publish Circuit Breaker (never overwrite healthy feed with degraded outage scan)
     _prev_feed_lines = []
