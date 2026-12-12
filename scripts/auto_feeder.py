@@ -2379,7 +2379,7 @@ _MW_KW_CC_PATTERNS = [
     ("BG", _mw_kw(r"BULGARIA|SOFIA")),
     ("RO", _mw_kw(r"ROMANIA|BUCHAREST")),
     ("HU", _mw_kw(r"HUNGARY|BUDAPEST")),
-    ("CZ", _mw_kw(r"CZECH|PRAGUE")),
+    ("CZ", _mw_kw(r"CZECHIA|CZECH|PRAGUE")),
     ("SK", _mw_kw(r"SLOVAKIA|BRATISLAVA")),
     ("SI", _mw_kw(r"SLOVENIA|LJUBLJANA")),
     ("HR", _mw_kw(r"CROATIA|ZAGREB")),
@@ -2456,6 +2456,8 @@ _MW_KW_CC_PATTERNS = [
     ("TJ", _mw_kw(r"TAJIKISTAN|DUSHANBE")),
     ("BN", _mw_kw(r"BRUNEI")),
     ("LA", _mw_kw(r"LAOS|VIENTIANE")),
+    ("BZ", _mw_kw(r"BELIZE")),
+    ("NE", _mw_kw(r"NIGER|NIAMEY")),
     ("IL", _mw_kw(r"ISRAEL|TEL[\s_-]*AVIV")),
     ("US", _mw_kw(r"USA|UNITED[\s_-]*STATES|AMERICA|NEW[\s_-]*YORK|LOS[\s_-]*ANGELES|DALLAS|MIAMI|SEATTLE|CHICAGO|ASHBURN|SAN[\s_-]*JOSE")),
     ("DE", _mw_kw(r"GERMANY|FRANKFURT|NUREMBERG|FALKENSTEIN|MUNICH|BERLIN")),
@@ -2515,7 +2517,7 @@ _MW_VALID_FEED_CCS = (
     | EU_LOW_PING_COUNTRIES
     | {
         "AM", "IN", "ID", "MY", "IT", "AT", "NO", "IS", "BE", "AL", "AR",
-        "ME", "PA", "CR", "PR", "DO", "EC", "PY", "GH", "TJ", "LA",
+        "ME", "PA", "CR", "PR", "DO", "EC", "PY", "GH", "TJ", "LA", "BZ", "NE",
     }
 )
 _MW_RE_URL_COUNTRY_NAME = re.compile(r"/countries/([^/?#]+?)(?:\.txt)?(?:$|[?#])", re.I)
@@ -2658,6 +2660,8 @@ def parse_compatible_node(line: str):
             if sec not in ("", "tls"):
                 return None
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
+            if typ == "raw":
+                typ = "tcp"
             if typ not in ("tcp", "ws", "httpupgrade"):
                 return None
             sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
@@ -2694,10 +2698,12 @@ def parse_compatible_node(line: str):
             qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
             sec = qs.get("security", "").lower().strip()
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
+            if typ == "raw":
+                typ = "tcp"
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision"):
+                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
                 sid = sanitize_token(qs.get("sid", ""))
@@ -3195,9 +3201,10 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
             f"proxypool v2ray sub pushed:>={cutoff}",
         ]
         good_file_re = re.compile(
-            r"(?:^|/)(?:all|sub\d*|best|merged|valid|verified|ss|shadowsocks|trojan|vmess|vless|configs?|"
+            r"(?:(?:^|/)(?:all|sub\d*|best|merged|valid|verified|tested|proxy_configs(?:_tested)?|ss|shadowsocks|trojan|vmess|vless|configs?|"
             r"ae|sa|qa|kw|bh|om|jo|eg|tr|cy|ge|am|az|gr|bg|ro|de|it|fr|nl|gb|us|ca|sg|jp|au|nz|"
-            r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ma|ke|ng)\.(?:txt|sub)$",
+            r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ma|ke|ng)\.(?:txt|sub)$|"
+            r"(?:^|/)(?:countries|country|splitted-by-country|location)/[^/]+(?:/proxy_configs)?\.(?:txt|sub)$)",
             re.IGNORECASE,
         )
         for q in queries:
@@ -3222,16 +3229,16 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
                             tdata = json.loads(tr.read().decode("utf-8", errors="ignore"))
                         picked = 0
                         for item in tdata.get("tree", []):
-                            if picked >= 3 or len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
+                            if picked >= 8 or len(auto_map) >= MAX_AUTO_DISCOVERED_SOURCES:
                                 break
                             if item.get("type") != "blob":
                                 continue
                             fpath = str(item.get("path", ""))
                             fsize = int(item.get("size", 0))
-                            if fsize < 1500 or fsize > 1_800_000 or not good_file_re.search(fpath):
+                            if fsize < 600 or fsize > 1_800_000 or not good_file_re.search(fpath):
                                 continue
                             cdn_u = f"https://cdn.jsdelivr.net/gh/{full_name}@{branch}/{urllib.parse.quote(fpath, safe='/')}"
-                            if _register_discovered(cdn_u, max_per_repo=4):
+                            if _register_discovered(cdn_u, max_per_repo=8):
                                 picked += 1
                     except Exception:
                         continue
@@ -3240,6 +3247,116 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
 
     sources_state["last_discovery_ts"] = now_ts
     return added
+
+
+_MW_DEAD_SEED_REPOS = (
+    "au1rxx/free-vpn-subscriptions",
+    "delta-kronecker/v2ray-config",
+    "epodonios/v2ray-configs",
+    "matinghanbari/v2ray-configs",
+    "mrmohebi/xray-proxy-grabber-telegram",
+    "nakutenshi/v2forge",
+    "barry-far/v2ray-config",
+    "ebrasha/free-v2ray-public-list",
+    "itsyebekhe/psg",
+    "lagzian/new-configs-collector",
+    "rtwo2/fastnodes",
+    "sevcator/5ubscrpt10n",
+    "soroushmirzaei/telegram-configs-collector",
+    "yebekhe/tvc",
+)
+
+_MW_LIVE_TREE_SOURCES = (
+    ("SoliSpirit/v2ray-configs", "main", "Countries/", "Soli"),
+    ("sakha1370/OpenRay", "main", "output/country/", "OpenRay"),
+    ("ShatakVPN/ConfigForge-V2Ray", "main", "configs/", "Forge"),
+    ("Danialsamadi/v2go", "main", "Splitted-By-Country/", "v2go"),
+)
+
+_MW_LIVE_TREE_URL_PREFIXES = (
+    "/gh/solispirit/v2ray-configs@main/countries/",
+    "/gh/sakha1370/openray@main/output/country/",
+    "/gh/shatakvpn/configforge-v2ray@main/configs/",
+    "/gh/danialsamadi/v2go@main/splitted-by-country/",
+)
+
+
+def sync_live_country_trees(sources_state: dict, now_ts: int) -> list:
+    '''Dynamically harvests ALL live non-blocked country files from proven GitHub repos (cached 6h).'''
+    cached = sources_state.get("live_country_feeds")
+    last_ts = int(sources_state.get("live_trees_ts", 0))
+    if isinstance(cached, list) and cached and (now_ts - last_ts) < 6 * 3600:
+        return [tuple(x) for x in cached if isinstance(x, (list, tuple)) and len(x) == 4]
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "MW-CloudHunter/9.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+
+    harvested = []
+    seen_u = set()
+
+    curated_extra = [
+        ("GLOBAL", "4n0n-Tested", "https://cdn.jsdelivr.net/gh/4n0nymou3/multi-proxy-config-fetcher@main/configs/proxy_configs_tested.txt", 240),
+        ("GLOBAL", "4n0n-Clash", "https://cdn.jsdelivr.net/gh/4n0nymou3/multi-proxy-config-fetcher@main/configs/clash_configs_tested.yaml", 220),
+    ]
+    for item in curated_extra:
+        seen_u.add(item[2].lower())
+        harvested.append(item)
+
+    def _scan_repo(spec):
+        repo, branch, prefix, label = spec
+        found = []
+        try:
+            url = f"https://api.github.com/repos/{repo}/git/trees/{branch}?recursive=1"
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=14) as r:
+                tree = json.loads(r.read().decode("utf-8", errors="ignore")).get("tree", [])
+            for it in tree:
+                if it.get("type") != "blob":
+                    continue
+                fpath = str(it.get("path", ""))
+                fsize = int(it.get("size", 0))
+                if not fpath.startswith(prefix) or fsize < 400 or fsize > 2_000_000:
+                    continue
+                low_p = fpath.lower()
+                if label == "Forge":
+                    if not re.fullmatch(r"configs/[a-z]{2}/all\.txt", low_p):
+                        continue
+                else:
+                    if not low_p.endswith(".txt"):
+                        continue
+                cdn_u = f"https://cdn.jsdelivr.net/gh/{repo}@{branch}/{urllib.parse.quote(fpath, safe='/')}"
+                cc = _mw_cc_from_feed_meta("", cdn_u)
+                if not cc or cc in BLOCKED_COUNTRIES:
+                    continue
+                is_sat = cc in _MW_SATURATED_CCS
+                bucket = "NEAR" if cc in NEAR_LOW_PING_COUNTRIES else ("EU" if cc in EU_LOW_PING_COUNTRIES else "GLOBAL")
+                lim = 70 if is_sat else (110 if bucket == "NEAR" else 100)
+                found.append((bucket, f"{label}-{cc}", cdn_u, lim))
+        except Exception:
+            return []
+        return found
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        for batch in ex.map(_scan_repo, _MW_LIVE_TREE_SOURCES):
+            for item in batch:
+                low_u = item[2].lower()
+                if low_u not in seen_u:
+                    seen_u.add(low_u)
+                    harvested.append(item)
+
+    if len(harvested) >= 40:
+        sources_state["live_country_feeds"] = [list(x) for x in harvested]
+        sources_state["live_trees_ts"] = now_ts
+        print(f"[LIVE-TREES] Dynamically harvested {len(harvested)} live country feeds across proven repos")
+        return harvested
+    if isinstance(cached, list) and cached:
+        return [tuple(x) for x in cached if isinstance(x, (list, tuple)) and len(x) == 4]
+    return harvested
 
 
 
@@ -4308,7 +4425,11 @@ def main() -> int:
         sources_state = {"seed_health": {}, "auto_sources": {}, "last_discovery_ts": 0}
     seed_health = sources_state.setdefault("seed_health", {})
     auto_sources = sources_state.setdefault("auto_sources", {})
-    _active_seed_urls = {u for _, _, u, _ in SEED_FEEDS} | {u for _, _, u, _ in EXTERNAL_NON_GH_FEEDS}
+    _cached_live_urls = {
+        x[2] for x in (sources_state.get("live_country_feeds") or [])
+        if isinstance(x, (list, tuple)) and len(x) == 4
+    }
+    _active_seed_urls = {u for _, _, u, _ in SEED_FEEDS} | {u for _, _, u, _ in EXTERNAL_NON_GH_FEEDS} | _cached_live_urls
     for _su in list(seed_health.keys()):
         if _su not in _active_seed_urls:
             del seed_health[_su]
@@ -4322,7 +4443,7 @@ def main() -> int:
                 del auto_sources[_u]
                 continue
             _repo_cnt[_rk] = _repo_cnt.get(_rk, 0) + 1
-            if _repo_cnt[_rk] > 4:
+            if _repo_cnt[_rk] > 8:
                 del auto_sources[_u]
 
     # 0) Load Isolated Ghost Route Pool Exclusions (Bidirectional Zero-Overlap Link)
@@ -4342,9 +4463,14 @@ def main() -> int:
             seen_feed_urls.add(item[2])
             active_feeds.append(item)
 
+    _live_tree_feeds = sync_live_country_trees(sources_state, now_ts)
+    _live_tree_ready = len(_live_tree_feeds) >= 40
     seen_norm_seeds = set()
     for bucket, name, url, limit in SEED_FEEDS:
-        if "rtwo2/fastnodes" in url.lower():
+        _low_seed_u = url.lower()
+        if any(_dead_rk in _low_seed_u for _dead_rk in _MW_DEAD_SEED_REPOS):
+            continue
+        if _live_tree_ready and any(_pfx in _low_seed_u for _pfx in _MW_LIVE_TREE_URL_PREFIXES):
             continue
         _norm_u = re.sub(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/(?:refs/heads/)?([^/]+)/", r"https://cdn.jsdelivr.net/gh/\1@\2/", url).lower()
         if url in seen_feed_urls or _norm_u in seen_norm_seeds:
@@ -4358,6 +4484,17 @@ def main() -> int:
         active_feeds.append((bucket, name, url, limit))
 
     _seen_urls_lower = {u.lower() for u in seen_feed_urls}
+    for bucket, name, url, limit in _live_tree_feeds:
+        if url.lower() in _seen_urls_lower:
+            continue
+        sh = seed_health.get(url, {})
+        if int(sh.get("quarantine_until", 0)) > now_ts:
+            quarantined_count += 1
+            continue
+        seen_feed_urls.add(url)
+        _seen_urls_lower.add(url.lower())
+        active_feeds.append((bucket, name, url, limit))
+
     for bucket, name, url, limit in EXTERNAL_NON_GH_FEEDS:
         if url.lower() in _seen_urls_lower:
             continue
@@ -4883,9 +5020,8 @@ def main() -> int:
         for n in by_cc[cc]:
             if seated >= 2:
                 break
-            is_near = cc in NEAR_LOW_PING_COUNTRIES
-            if try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
-                       MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL):
+            # Relax host/subnet caps for the first 2 guaranteed seats per unique country (prevents shared-CDN drops)
+            if try_add(n, 12, 24):
                 seated += 1
 
     # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
