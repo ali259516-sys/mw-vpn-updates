@@ -358,10 +358,10 @@ PREV_FEED_FILE = "prev_vip_clean.txt"
 PREV_REGISTRY_FILE = "prev_registry.json"
 PREV_SOURCES_FILE = "prev_sources_state.json"
 
-MAX_PREV_CANDIDATES = 850
-MAX_NEAR_CANDIDATES = 1600
-MAX_EU_CANDIDATES = 1000
-MAX_GLOBAL_CANDIDATES = 2600
+MAX_PREV_CANDIDATES = 1000
+MAX_NEAR_CANDIDATES = 3200
+MAX_EU_CANDIDATES = 1400
+MAX_GLOBAL_CANDIDATES = 4200
 
 MAX_FINAL_NODES = 600
 MIN_ACCEPTABLE_KBPS = 50
@@ -2142,14 +2142,70 @@ public final class RealExitVerifier {
         }
         if (rows.isEmpty()) return;
 
-        int workers = Math.min(180, Math.max(8, rows.size()));
-        ExecutorService pool = Executors.newFixedThreadPool(workers, new ThreadFactory() {
+        final long runStartNs = System.nanoTime();
+        final ThreadFactory daemonFactory = new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r);
                 t.setDaemon(true);
                 return t;
             }
-        });
+        };
+
+        // Stage 1: Ultra-Fast Parallel DNS + Raw TCP Pre-Filter (eliminates ~85% dead nodes in ~30-45s)
+        List<String[]> activeRows = rows;
+        if (rows.size() > 2500) {
+            final int totalIn = rows.size();
+            final java.util.concurrent.atomic.AtomicReferenceArray<String[]> liveSlots =
+                    new java.util.concurrent.atomic.AtomicReferenceArray<>(totalIn);
+            int preWorkers = Math.min(480, Math.max(64, totalIn));
+            ExecutorService prePool = Executors.newFixedThreadPool(preWorkers, daemonFactory);
+            final CountDownLatch preLatch = new CountDownLatch(totalIn);
+            final long preDeadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(62);
+            for (int rIdx = 0; rIdx < totalIn; rIdx++) {
+                final int slotIdx = rIdx;
+                final String[] row = rows.get(rIdx);
+                prePool.execute(new Runnable() {
+                    @Override public void run() {
+                        Socket probeSock = null;
+                        try {
+                            if (System.nanoTime() > preDeadlineNs) return;
+                            String ip = resolvePublicIpv4(row[2]);
+                            if (ip == null) return;
+                            int port = Integer.parseInt(row[3]);
+                            boolean isPrio = row.length >= 10 && ("NEAR".equals(row[9]) || "RARE".equals(row[9]));
+                            int preTo = isPrio ? 2200 : 1350;
+                            probeSock = new Socket();
+                            probeSock.connect(new InetSocketAddress(ip, port), preTo);
+                            liveSlots.set(slotIdx, row);
+                        } catch (Throwable ignored) {
+                        } finally {
+                            if (probeSock != null) {
+                                try { probeSock.close(); } catch (Throwable ignored) {}
+                            }
+                            preLatch.countDown();
+                        }
+                    }
+                });
+            }
+            preLatch.await(66, TimeUnit.SECONDS);
+            prePool.shutdownNow();
+
+            List<String[]> survivors = new ArrayList<>(Math.min(totalIn, 4096));
+            for (int rIdx = 0; rIdx < totalIn && survivors.size() < 5500; rIdx++) {
+                String[] okRow = liveSlots.get(rIdx);
+                if (okRow != null) {
+                    survivors.add(okRow);
+                }
+            }
+            long preMs = (System.nanoTime() - runStartNs) / 1_000_000L;
+            System.err.println("[PREFILTER] " + totalIn + " -> " + survivors.size() + " TCP-alive in " + preMs + "ms");
+            activeRows = survivors;
+            if (activeRows.isEmpty()) return;
+        }
+
+        // Stage 2: Deep Real-Exit + 64KB Speed + CF/AI Verification on TCP-alive nodes only
+        int workers = Math.min(200, Math.max(8, activeRows.size()));
+        ExecutorService pool = Executors.newFixedThreadPool(workers, daemonFactory);
         final Object outLock = new Object();
         final Set<String> routedCcSet = new HashSet<>();
         String envRouted = System.getenv("MW_ROUTED_CC");
@@ -2163,11 +2219,11 @@ public final class RealExitVerifier {
         final AtomicInteger bwProbes = new AtomicInteger(0);
         final AtomicInteger aiUsProbes = new AtomicInteger(0);
         final AtomicInteger aiOtherProbes = new AtomicInteger(0);
-        final CountDownLatch latch = new CountDownLatch(rows.size());
-        final long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(255);
-        final long deepDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(220);
+        final CountDownLatch latch = new CountDownLatch(activeRows.size());
+        final long deadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(255);
+        final long deepDeadlineNs = runStartNs + TimeUnit.SECONDS.toNanos(225);
 
-        for (final String[] f : rows) {
+        for (final String[] f : activeRows) {
             pool.execute(new Runnable() {
                 @Override public void run() {
                     try {
@@ -2189,8 +2245,8 @@ public final class RealExitVerifier {
                             boolean isPriorityRow = (f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9])));
                             boolean isPriorityBw = isPriorityRow || routedCcSet.contains(cc);
                             boolean bwAllowed = isPriorityBw
-                                    ? (nearRoutedBwProbes.incrementAndGet() <= 950 || bwProbes.incrementAndGet() <= 1800)
-                                    : (bwProbes.incrementAndGet() <= 1800);
+                                    ? (nearRoutedBwProbes.incrementAndGet() <= 1500 || bwProbes.incrementAndGet() <= 2600)
+                                    : (bwProbes.incrementAndGet() <= 2600);
                             String[] exitIpOut = {""};
                             if (System.nanoTime() < deepDeadlineNs && bwAllowed) {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
@@ -2224,7 +2280,8 @@ public final class RealExitVerifier {
                 }
             });
         }
-        latch.await(265, TimeUnit.SECONDS);
+        long elapsedSec = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - runStartNs);
+        latch.await(Math.max(30L, 265L - elapsedSec), TimeUnit.SECONDS);
         pool.shutdownNow();
     }
 }
@@ -2298,7 +2355,7 @@ def subnet24_key(host: str) -> str:
 
 # MW_RARE_COUNTRY_ENGINE_V4_2
 _MW_SATURATED_CCS = {"US", "DE", "NL", "FR", "GB", "CA", "SG", "JP"}
-MAX_RARE_CANDIDATES = 2400
+MAX_RARE_CANDIDATES = 7500
 
 def _mw_kw(pat: str):
     return re.compile(r"(?<![A-Za-z])(?:" + pat + r")(?![A-Za-z])", re.I)
@@ -2448,6 +2505,52 @@ def _mw_cc_from_text(tag: str) -> str:
     if m_pre and m_pre.group(1) in _MW_SAFE_PREFIX_CCS:
         code = m_pre.group(1)
         return "GB" if code == "UK" else code
+    return ""
+
+
+_MW_VALID_FEED_CCS = (
+    _MW_SAFE_PREFIX_CCS
+    | _MW_SATURATED_CCS
+    | NEAR_LOW_PING_COUNTRIES
+    | EU_LOW_PING_COUNTRIES
+    | {
+        "AM", "IN", "ID", "MY", "IT", "AT", "NO", "IS", "BE", "AL", "AR",
+        "ME", "PA", "CR", "PR", "DO", "EC", "PY", "GH", "TJ", "LA",
+    }
+)
+_MW_RE_URL_COUNTRY_NAME = re.compile(r"/countries/([^/?#]+?)(?:\.txt)?(?:$|[?#])", re.I)
+_MW_RE_URL_COUNTRY_CC = re.compile(
+    r"(?:/(?:configs|country|countries|splitted-by-country)/|v2ray-base64-)([a-zA-Z]{2})(?:/|\.txt|$)",
+    re.I,
+)
+_MW_RE_NAME_SUFFIX_CC = re.compile(r"-([A-Z]{2})$")
+
+
+def _mw_cc_from_feed_meta(name: str, url: str) -> str:
+    if url:
+        if "t.me/" in url.lower():
+            return ""
+        m_cc = _MW_RE_URL_COUNTRY_CC.search(url)
+        if m_cc:
+            code = m_cc.group(1).upper()
+            code = "GB" if code == "UK" else code
+            if code in _MW_VALID_FEED_CCS and code not in BLOCKED_COUNTRIES:
+                return code
+        m_nm = _MW_RE_URL_COUNTRY_NAME.search(url)
+        if m_nm:
+            slug = urllib.parse.unquote(m_nm.group(1)).replace("_", " ").replace("-", " ")
+            code = _mw_cc_from_text(slug)
+            if code and code not in BLOCKED_COUNTRIES:
+                return code
+    if name:
+        clean_name = name.strip()
+        if not clean_name.startswith(("TG-", "Sub-", "Auto")):
+            m_sf = _MW_RE_NAME_SUFFIX_CC.search(clean_name)
+            if m_sf:
+                code = m_sf.group(1).upper()
+                code = "GB" if code == "UK" else code
+                if code in _MW_VALID_FEED_CCS and code not in BLOCKED_COUNTRIES:
+                    return code
     return ""
 
 
@@ -3854,6 +3957,10 @@ def fetch_feed(feed_tuple):
         else:
             scan_lines = lines
 
+        feed_cc = _mw_cc_from_feed_meta(name, url)
+        is_dedicated_rare_feed = bool(feed_cc and feed_cc not in _MW_SATURATED_CCS)
+        per_rare_cc_cap = min(max(limit, 40), 80) if is_dedicated_rare_feed else 28
+
         rare_by_cc = {}
         sat_by_cc = {}
         unknown_lines = []
@@ -3862,13 +3969,15 @@ def fetch_feed(feed_tuple):
             if "://" not in ln:
                 continue
             cc = _mw_extract_hint_cc(ln)
+            if (not cc or cc in BLOCKED_COUNTRIES) and feed_cc:
+                cc = feed_cc
             if cc in BLOCKED_COUNTRIES:
                 if len(blocked_hint_lines) < 30:
                     blocked_hint_lines.append((ln, ""))
             elif cc:
                 if cc not in _MW_SATURATED_CCS:
                     lst = rare_by_cc.setdefault(cc, [])
-                    if len(lst) < 16:
+                    if len(lst) < per_rare_cc_cap:
                         lst.append((ln, cc))
                 else:
                     lst = sat_by_cc.setdefault(cc, [])
@@ -3923,7 +4032,7 @@ def fetch_feed(feed_tuple):
         if blocked_hint_lines:
             ordered.extend(blocked_hint_lines)
 
-        eff_limit = limit + min(140, sum(len(v) for v in rare_by_cc.values()))
+        eff_limit = limit + min(280, sum(len(v) for v in rare_by_cc.values()))
         for ln, hint_cc in ordered:
             if len(out) >= eff_limit:
                 break
@@ -4056,7 +4165,7 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
             env_java["MW_ROUTED_CC"] = ",".join(sorted(routed_ccs))
         try:
             proc = subprocess.run(
-                [java, "-Xmx512m", "-cp", tmp_dir, "RealExitVerifier"],
+                [java, "-Xmx512m", "-Xss512k", "-cp", tmp_dir, "RealExitVerifier"],
                 input=stdin_data,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -4064,8 +4173,14 @@ def verify_candidates_java_real_exit(candidates, routed_ccs=None):
                 timeout=290,
             )
             out_bytes = proc.stdout or b""
+            for _err_ln in (proc.stderr or b"").decode("utf-8", errors="ignore").splitlines():
+                if _err_ln.startswith("[PREFILTER]"):
+                    print(_err_ln)
         except subprocess.TimeoutExpired as te:
             out_bytes = te.stdout or b""
+            for _err_ln in (te.stderr or b"").decode("utf-8", errors="ignore").splitlines():
+                if _err_ln.startswith("[PREFILTER]"):
+                    print(_err_ln)
         results = {}
         for line in out_bytes.decode("utf-8", errors="ignore").splitlines():
             parts = line.split("\t")
@@ -4478,9 +4593,9 @@ def main() -> int:
                 out_b.append(rem)
         return out_b
 
-    near_cands = round_robin_pick(_strip_rare(near_buckets), min(MAX_NEAR_CANDIDATES, 900))
-    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 600))
-    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 1200))
+    near_cands = round_robin_pick(_strip_rare(near_buckets), min(MAX_NEAR_CANDIDATES, 2200))
+    eu_cands = round_robin_pick(_strip_rare(eu_buckets), min(MAX_EU_CANDIDATES, 900))
+    global_cands = round_robin_pick(_strip_rare(global_buckets), min(MAX_GLOBAL_CANDIDATES, 2400))
     candidates = prev_cands + rare_cands + near_cands + eu_cands + global_cands
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
 
@@ -4530,27 +4645,31 @@ def main() -> int:
             raw_by_cc.setdefault(cc, []).append(node)
 
         for cc, cc_nodes in raw_by_cc.items():
-            min_speed = 25 if cc in NEAR_LOW_PING_COUNTRIES else MIN_ACCEPTABLE_KBPS
+            is_rare_cc = cc not in _MW_SATURATED_CCS
+            min_speed = 25 if (cc in NEAR_LOW_PING_COUNTRIES or is_rare_cc) else MIN_ACCEPTABLE_KBPS
+            max_fb_rtt = 1200 if is_rare_cc else 850
             fast_list = [n for n in cc_nodes if n["kbps"] < 0 or n["kbps"] >= min_speed]
             slow_list = sorted(
-                [n for n in cc_nodes if 15 <= n["kbps"] < min_speed],
+                [n for n in cc_nodes if 12 <= n["kbps"] < min_speed],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
             fallback_list = sorted(
-                [n for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] <= 850],
+                [n for n in cc_nodes if 0 <= n["kbps"] < 12 and n["rtt"] <= max_fb_rtt],
                 key=lambda x: (-x["kbps"], x["rtt"]),
             )
-            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 15 and n["rtt"] > 850)
+            dropped_ultra = sum(1 for n in cc_nodes if 0 <= n["kbps"] < 12 and n["rtt"] > max_fb_rtt)
             kept_list = list(fast_list)
-            # Protect rare countries: rescue up to 4 nodes from slow_list, then up to 2 responsive nodes if still scarce
-            if len(kept_list) < 4 and slow_list:
-                need = 4 - len(kept_list)
+            # Protect rare countries: rescue up to 6 slow nodes, then up to 3 responsive fallback nodes
+            slow_target = 6 if is_rare_cc else 4
+            fb_target = 3 if is_rare_cc else 2
+            if len(kept_list) < slow_target and slow_list:
+                need = slow_target - len(kept_list)
                 kept_list.extend(slow_list[:need])
                 slow_dropped += max(0, len(slow_list) - need)
             else:
                 slow_dropped += len(slow_list)
-            if len(kept_list) < 2 and fallback_list:
-                need_fb = 2 - len(kept_list)
+            if len(kept_list) < fb_target and fallback_list:
+                need_fb = fb_target - len(kept_list)
                 kept_list.extend(fallback_list[:need_fb])
                 slow_dropped += max(0, len(fallback_list) - need_fb) + dropped_ultra
             else:
@@ -4688,7 +4807,7 @@ def main() -> int:
             continue
         _eip = (_n.get("exit_ip") or "").strip()
         if _eip:
-            _cap = 2 if _n.get("real_cc") in NEAR_LOW_PING_COUNTRIES else 1
+            _cap = 2 if (_n.get("real_cc") not in _MW_SATURATED_CCS) else 1
             _cur = _exit_ip_counts.get(_eip, 0)
             if _cur >= _cap:
                 _exit_ip_dups += 1
@@ -4988,7 +5107,7 @@ def main() -> int:
 
     grace_kept = 0
     for fp, old_e in prev_registry.items():
-        if fp in new_registry or fp in verified_fps or len(new_registry) >= 620:
+        if fp in new_registry or fp in verified_fps or len(new_registry) >= 900:
             continue
         streak = int(old_e.get("streak", 0))
         fails = int(old_e.get("fails", 0)) + 1
