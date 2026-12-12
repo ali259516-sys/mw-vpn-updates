@@ -32,28 +32,60 @@ ICHANCY_EU_CC = {"FI", "NO", "DE", "IE", "CH", "AT", "CZ", "PL"}
 ICHANCY_OT_CC = {"BR", "JP", "SG", "JO", "EG"}
 ICHANCY_CC = {"CA"} | ICHANCY_EU_CC | ICHANCY_OT_CC
 PRIORITY_CC = ICHANCY_CC | {"KR"} | AFRICA_CC
-SECRET_CORE_CC = ICHANCY_CC | {"US", "GB", "NL", "FR", "IT", "SE", "TR", "AE", "SA", "KR", "ZA"}
 
-def load_secret_allowed_ccs() -> set:
-    allowed = set(SECRET_CORE_CC)
-    if os.path.isfile("network.json"):
-        try:
-            net_m = json.load(open("network.json", encoding="utf-8"))
-            nb = str(net_m.get("net_b64", "")).strip()
-            if nb:
-                dec = b64_flex_decode(nb)
-                if dec:
-                    rt = (json.loads(dec.decode("utf-8", errors="ignore")).get("routing") or {})
-                    for k in ("app_routes", "domain_routes"):
-                        for v in (rt.get(k) or {}).values():
-                            s = str(v or "").strip().upper().lstrip("!").strip()
-                            if s.startswith("G:"):
-                                cc = s[2:].strip()
-                                if len(cc) == 2 and cc.isalpha() and cc not in BLOCKED_CC:
-                                    allowed.add(cc)
-        except Exception:
-            pass
-    return allowed
+SS2022_KEY_LEN = {
+    "2022-blake3-aes-128-gcm": (16, True),
+    "2022-blake3-aes-256-gcm": (32, True),
+    "2022-blake3-chacha20-poly1305": (32, False),
+}
+GRPC_AUTH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,250}(?::\d{1,5})?$")
+
+
+def sanitize_grpc_service(raw: str) -> str:
+    s = (raw or "").strip()
+    s = s.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/")
+    return s or "GunService"
+
+
+def sanitize_grpc_authority(raw: str) -> str:
+    s = (raw or "").strip().lower().rstrip(".")
+    return s if GRPC_AUTH_RE.fullmatch(s) else ""
+
+
+def normalize_ss2022_psk(method: str, pwd: str):
+    spec = SS2022_KEY_LEN.get(method)
+    if not spec:
+        return pwd
+    need_len, allow_eih = spec
+    parts = pwd.split(":")
+    if not (1 <= len(parts) <= 5) or (not allow_eih and len(parts) != 1):
+        return None
+    norm = []
+    for p in parts:
+        dec = b64_flex_decode(p)
+        if not dec or len(dec) != need_len:
+            return None
+        norm.append(base64.b64encode(dec).decode("ascii"))
+    return ":".join(norm)
+
+
+def compute_rp_mtbf_score(ok_runs: int, fail_runs: int, streak: int, ewma_kbps: int, ewma_ttfb: int) -> int:
+    ok_r = max(0, int(ok_runs or 0))
+    fl_r = max(0, int(fail_runs or 0))
+    st_r = max(0, int(streak or 0))
+    spd = max(0, int(ewma_kbps or 0))
+    rtt = max(1, int(ewma_ttfb or 1200))
+    reliability = (ok_r + 1.0) / (ok_r + fl_r + 2.0)
+    longevity = min(1.0, st_r / 8.0)
+    perf_spd = min(1.0, spd / 1200.0)
+    perf_rtt = max(0.0, min(1.0, (2500.0 - rtt) / 2100.0))
+    score = int(round(45.0 * reliability + 30.0 * longevity + 15.0 * perf_spd + 10.0 * perf_rtt))
+    return max(0, min(100, score))
+
+
+def rp_mtbf_key(uri: str, cc: str, host: str, exit_ip: str = "") -> str:
+    clean_u = (uri or "").split("#", 1)[0].strip()
+    return f"{cc}|{exit_ip or host}|{clean_u}"
 
 HIGH_ABUSE_DC_RE = re.compile(
     r"(hetzner|ovh|digitalocean|contabo|m247|vultr|choopa|linode|akamai connected|"
@@ -487,34 +519,55 @@ def load_main_pool_hosts() -> set:
                         pass
     return hosts
 
-def load_prev_route_pool_nodes():
+def load_prev_route_pool_state():
     out = []
+    prev_mtbf = {}
     raw = ""
     for u in PREV_ROUTE_POOL_URLS:
         raw = fetch_text(u, 10, cache_bust=True).strip()
         if raw:
             break
     if not raw:
-        return out
+        return out, prev_mtbf
     if raw.startswith("V1:"):
         try:
             raw = decrypt_v1(raw)
         except Exception:
-            return out
+            return out, prev_mtbf
     try:
         root = json.loads(raw)
         countries = root.get("countries") or {}
+        reg = root.get("mtbf_registry")
+        if isinstance(reg, dict):
+            prev_mtbf = reg
+        upd_ep = int(root.get("updated_epoch") or root.get("updated_at") or time.time())
         for cc, arr in countries.items():
             cc_up = str(cc).strip().upper()
             if len(cc_up) != 2 or cc_up in BLOCKED_CC or not isinstance(arr, list):
                 continue
             for item in arr:
                 if isinstance(item, dict) and item.get("uri"):
-                    out.append((str(item["uri"]).strip(), cc_up))
+                    u_str = str(item["uri"]).strip()
+                    out.append((u_str, cc_up))
+                    # Smooth migration: seed prev_mtbf from previous verified nodes if registry is empty
+                    if not reg:
+                        eip = str(item.get("ip") or "").strip().lower()
+                        mk = rp_mtbf_key(u_str, cc_up, eip, eip)
+                        spd = int(item.get("speed_kbps", 0) or 0)
+                        rtt = int(item.get("ttfb_ms", 800) or 800)
+                        prev_mtbf[mk] = {
+                            "ok": 1, "fl": 0, "st": 1, "spd": spd, "rtt": rtt,
+                            "mtbf": compute_rp_mtbf_score(1, 0, 1, spd, rtt), "ts": upd_ep,
+                        }
     except Exception:
         pass
     out.sort(key=lambda x: (x[1] not in ICHANCY_CC, x[1] not in PRIORITY_CC, x[1]))
-    return out
+    return out, prev_mtbf
+
+
+def load_prev_route_pool_nodes():
+    nodes, _ = load_prev_route_pool_state()
+    return nodes
 
 def parse_direct_uri(raw_line: str, feed_hint):
     try:
@@ -538,8 +591,13 @@ def parse_direct_uri(raw_line: str, feed_hint):
             if enc and enc != "none":
                 return None
             net = q.get("type", "tcp").strip().lower()
+            if net in ("", "raw"):
+                net = "tcp"
             sec = q.get("security", "").strip().lower()
-            if net not in ("", "tcp", "raw") or sec not in ("reality", "tls"):
+            if net not in ("tcp", "grpc") or sec not in ("reality", "tls"):
+                return None
+            is_grpc = (net == "grpc")
+            if is_grpc and q.get("mode", "").strip().lower() == "multi":
                 return None
             uuid_s = normalize_uuid_canonical(u.username)
             if not uuid_s:
@@ -552,7 +610,7 @@ def parse_direct_uri(raw_line: str, feed_hint):
             ob = {
                 "protocol": "vless",
                 "settings": {"vnext": [{"address": host, "port": port, "users": [{"id": uuid_s, "encryption": "none"}]}]},
-                "streamSettings": {"network": "tcp", "security": sec}
+                "streamSettings": {"network": "grpc" if is_grpc else "tcp", "security": sec}
             }
             if sec == "reality":
                 if q.get("pqv", "").strip():
@@ -562,27 +620,64 @@ def parse_direct_uri(raw_line: str, feed_hint):
                 sni = q.get("sni", "").strip().lower().rstrip(".")
                 if not pbk_xray or not is_valid_sid(sid) or not is_valid_sni_domain(sni):
                     return None
-                if flow and flow not in ("xtls-rprx-vision", "xtls-rprx-vision-udp443"):
-                    return None
-                if flow:
-                    ob["settings"]["vnext"][0]["users"][0]["flow"] = flow
-                ob["streamSettings"]["realitySettings"] = {
-                    "serverName": sni, "publicKey": pbk_xray, "shortId": sid, "fingerprint": "chrome"
-                }
-                params = f"encryption=none&security=reality&type=tcp&sni={sni}&pbk={pbk_xray}"
-                if sid:
-                    params += f"&sid={sid}"
-                if flow:
-                    params += f"&flow={flow}"
-                canonical_vless = f"vless://{uuid_s}@{host}:{port}?{params}"
+                if is_grpc:
+                    if flow and flow != "none":
+                        return None
+                    svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                    g_auth = sanitize_grpc_authority(q.get("authority") or "")
+                    gs = {"serviceName": svc, "multiMode": False}
+                    if g_auth:
+                        gs["authority"] = g_auth
+                    ob["streamSettings"]["grpcSettings"] = gs
+                    ob["streamSettings"]["realitySettings"] = {
+                        "serverName": sni, "publicKey": pbk_xray, "shortId": sid, "fingerprint": "chrome"
+                    }
+                    enc_svc = urllib.parse.quote(svc, safe="._-")
+                    params = f"encryption=none&security=reality&type=grpc&serviceName={enc_svc}&sni={sni}&pbk={pbk_xray}"
+                    if sid:
+                        params += f"&sid={sid}"
+                    if g_auth:
+                        params += f"&authority={g_auth}"
+                    canonical_vless = f"vless://{uuid_s}@{host}:{port}?{params}"
+                else:
+                    if flow and flow not in ("xtls-rprx-vision", "xtls-rprx-vision-udp443"):
+                        return None
+                    if flow:
+                        ob["settings"]["vnext"][0]["users"][0]["flow"] = flow
+                    ob["streamSettings"]["realitySettings"] = {
+                        "serverName": sni, "publicKey": pbk_xray, "shortId": sid, "fingerprint": "chrome"
+                    }
+                    params = f"encryption=none&security=reality&type=tcp&sni={sni}&pbk={pbk_xray}"
+                    if sid:
+                        params += f"&sid={sid}"
+                    if flow:
+                        params += f"&flow={flow}"
+                    canonical_vless = f"vless://{uuid_s}@{host}:{port}?{params}"
             else:
                 if flow and flow != "none":
                     return None
-                sni = (q.get("sni") or q.get("host") or host).strip().lower().rstrip(".")
-                if not is_valid_sni_domain(sni):
-                    return None
-                ob["streamSettings"]["tlsSettings"] = {"serverName": sni, "allowInsecure": False, "minVersion": "1.2"}
-                canonical_vless = f"vless://{uuid_s}@{host}:{port}?encryption=none&security=tls&type=tcp&sni={sni}"
+                if is_grpc:
+                    svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                    g_auth = sanitize_grpc_authority(q.get("authority") or q.get("host") or "")
+                    sni = (q.get("sni") or g_auth or host).strip().lower().rstrip(".")
+                    if not is_valid_sni_domain(sni):
+                        return None
+                    gs = {"serviceName": svc, "multiMode": False}
+                    if g_auth:
+                        gs["authority"] = g_auth
+                    ob["streamSettings"]["grpcSettings"] = gs
+                    ob["streamSettings"]["tlsSettings"] = {"serverName": sni, "allowInsecure": False, "minVersion": "1.2", "alpn": ["h2"]}
+                    enc_svc = urllib.parse.quote(svc, safe="._-")
+                    params = f"encryption=none&security=tls&type=grpc&serviceName={enc_svc}&sni={sni}"
+                    if g_auth:
+                        params += f"&authority={g_auth}"
+                    canonical_vless = f"vless://{uuid_s}@{host}:{port}?{params}"
+                else:
+                    sni = (q.get("sni") or q.get("host") or host).strip().lower().rstrip(".")
+                    if not is_valid_sni_domain(sni):
+                        return None
+                    ob["streamSettings"]["tlsSettings"] = {"serverName": sni, "allowInsecure": False, "minVersion": "1.2"}
+                    canonical_vless = f"vless://{uuid_s}@{host}:{port}?encryption=none&security=tls&type=tcp&sni={sni}"
             return (host, port, canonical_vless, ob, hint_cc)
 
         if low.startswith("trojan://"):
@@ -603,8 +698,13 @@ def parse_direct_uri(raw_line: str, feed_hint):
             if htype and htype != "none":
                 return None
             net = q.get("type", "tcp").strip().lower()
+            if net in ("", "raw"):
+                net = "tcp"
             sec = q.get("security", "tls").strip().lower()
-            if net not in ("", "tcp", "raw") or (sec and sec != "tls"):
+            if net not in ("tcp", "grpc") or (sec and sec != "tls"):
+                return None
+            is_grpc = (net == "grpc")
+            if is_grpc and q.get("mode", "").strip().lower() == "multi":
                 return None
             pwd = urllib.parse.unquote(raw_pwd, errors="strict")
             if not pwd or len(pwd) > 160 or any(c in pwd for c in ("\r", "\n", "\0")):
@@ -614,16 +714,40 @@ def parse_direct_uri(raw_line: str, feed_hint):
             port = int(port_s.strip())
             if not (1 <= port <= 65535) or not is_public_host(host):
                 return None
-            sni = (q.get("sni") or q.get("peer") or q.get("host") or host).strip().lower().rstrip(".")
-            if not is_valid_sni_domain(sni):
-                return None
-            ob = {
-                "protocol": "trojan",
-                "settings": {"servers": [{"address": host, "port": port, "password": pwd}]},
-                "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": False, "minVersion": "1.2"}}
-            }
             enc_pwd = urllib.parse.quote(pwd, safe="")
-            canonical_trojan = f"trojan://{enc_pwd}@{host}:{port}?security=tls&type=tcp&sni={sni}"
+            if is_grpc:
+                svc = sanitize_grpc_service(q.get("servicename") or q.get("path") or "")
+                g_auth = sanitize_grpc_authority(q.get("authority") or q.get("host") or "")
+                sni = (q.get("sni") or q.get("peer") or g_auth or host).strip().lower().rstrip(".")
+                if not is_valid_sni_domain(sni):
+                    return None
+                gs = {"serviceName": svc, "multiMode": False}
+                if g_auth:
+                    gs["authority"] = g_auth
+                ob = {
+                    "protocol": "trojan",
+                    "settings": {"servers": [{"address": host, "port": port, "password": pwd}]},
+                    "streamSettings": {
+                        "network": "grpc", "security": "tls",
+                        "tlsSettings": {"serverName": sni, "allowInsecure": False, "minVersion": "1.2", "alpn": ["h2"]},
+                        "grpcSettings": gs,
+                    }
+                }
+                enc_svc = urllib.parse.quote(svc, safe="._-")
+                params = f"security=tls&type=grpc&serviceName={enc_svc}&sni={sni}"
+                if g_auth:
+                    params += f"&authority={g_auth}"
+                canonical_trojan = f"trojan://{enc_pwd}@{host}:{port}?{params}"
+            else:
+                sni = (q.get("sni") or q.get("peer") or q.get("host") or host).strip().lower().rstrip(".")
+                if not is_valid_sni_domain(sni):
+                    return None
+                ob = {
+                    "protocol": "trojan",
+                    "settings": {"servers": [{"address": host, "port": port, "password": pwd}]},
+                    "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": False, "minVersion": "1.2"}}
+                }
+                canonical_trojan = f"trojan://{enc_pwd}@{host}:{port}?security=tls&type=tcp&sni={sni}"
             return (host, port, canonical_trojan, ob, hint_cc)
 
         if low.startswith("ss://"):
@@ -654,13 +778,20 @@ def parse_direct_uri(raw_line: str, feed_hint):
                 return None
             method, pwd = userinfo.split(":", 1)
             method = method.strip().lower()
+            pwd = pwd.strip()
             if method == "aead_aes_256_gcm": method = "aes-256-gcm"
             elif method == "aead_aes_128_gcm": method = "aes-128-gcm"
             elif method == "aead_chacha20_poly1305": method = "chacha20-ietf-poly1305"
-            if method not in ("aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305"):
+            is_ss22 = method in SS2022_KEY_LEN
+            if not is_ss22 and method not in ("aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305"):
                 return None
-            if not pwd or len(pwd) > 160 or any(c in pwd for c in ("\r", "\n", "\0")):
+            max_pwd_len = 256 if is_ss22 else 160
+            if not pwd or len(pwd) > max_pwd_len or any(c in pwd for c in ("\r", "\n", "\0")):
                 return None
+            if is_ss22:
+                pwd = normalize_ss2022_psk(method, pwd)
+                if not pwd:
+                    return None
             host, port_s = hp.rsplit(":", 1)
             host = host.strip().lower().rstrip(".")
             port = int(port_s.strip())
@@ -706,7 +837,7 @@ def is_chacha_outbound(outbound: dict) -> bool:
     if outbound.get("protocol") != "shadowsocks":
         return False
     srvs = outbound.get("settings", {}).get("servers") or []
-    return bool(srvs and srvs[0].get("method") == "chacha20-ietf-poly1305")
+    return bool(srvs and srvs[0].get("method") in ("chacha20-ietf-poly1305", "2022-blake3-chacha20-poly1305"))
 
 def split_http_head_body(raw_out: str):
     sep = "\r\n\r\n" if "\r\n\r\n" in raw_out else ("\n\n" if "\n\n" in raw_out else None)
@@ -898,9 +1029,10 @@ def main():
     main_hosts = load_main_pool_hosts()
     seen_hp = set()
 
-    # Phase 0: Carry-over previous proven clean nodes (iChancy countries sorted first)
+    # Phase 0: Carry-over previous proven clean nodes + MTBF registry (iChancy countries sorted first)
     prev_parsed = []
-    for raw_u, prev_cc in load_prev_route_pool_nodes():
+    prev_nodes_raw, prev_mtbf = load_prev_route_pool_state()
+    for raw_u, prev_cc in prev_nodes_raw:
         p = parse_direct_uri(raw_u, prev_cc)
         if p and p[0] not in main_hosts:
             hp_key = (p[0], p[1])
@@ -1013,15 +1145,56 @@ def main():
     for res in verified_all:
         res["rep_tier"] = rep_map.get((res.get("exit_ip") or "").lower(), 1)
 
-    # Rank: Non-WARP -> Clean ISP/ASN -> Universal Cipher -> Speed Tier -> AI-Clean -> Fastest TTFB
+    # MTBF + EWMA Stability Scoring Engine
+    now_ep_mtbf = int(time.time())
+    new_mtbf = {}
+    for res in verified_all:
+        mk = rp_mtbf_key(res["uri"], res["cc"], res["host"], res.get("exit_ip") or "")
+        old = prev_mtbf.get(mk, {})
+        ok_r = int(old.get("ok", 0) or 0) + 1
+        fl_r = int(old.get("fl", 0) or 0)
+        st_r = int(old.get("st", 0) or 0) + 1
+        old_spd = int(old.get("spd", 0) or 0)
+        old_rtt = int(old.get("rtt", 0) or 0)
+        ewma_spd = int(round(0.45 * res.get("speed_kbps", 0) + 0.55 * old_spd)) if old_spd > 0 else int(res.get("speed_kbps", 0))
+        ewma_rtt = int(round(0.45 * res["raw_ttfb"] + 0.55 * old_rtt)) if old_rtt > 0 else int(res["raw_ttfb"])
+        mtbf = compute_rp_mtbf_score(ok_r, fl_r, st_r, ewma_spd, ewma_rtt)
+        res["mtbf_score"] = mtbf
+        res["streak"] = st_r
+        new_mtbf[mk] = {
+            "ok": ok_r, "fl": fl_r, "st": st_r,
+            "spd": ewma_spd, "rtt": ewma_rtt, "mtbf": mtbf, "ts": now_ep_mtbf,
+        }
+
+    # Retain briefly missed history (up to 3 misses) capped at 260 entries
+    for mk, om in prev_mtbf.items():
+        if mk in new_mtbf or not isinstance(om, dict):
+            continue
+        ok_r = int(om.get("ok", 0) or 0)
+        fl_r = int(om.get("fl", 0) or 0) + 1
+        if ok_r >= 2 and fl_r <= 3:
+            spd_o = int(om.get("spd", 0) or 0)
+            rtt_o = int(om.get("rtt", 1000) or 1000)
+            new_mtbf[mk] = {
+                "ok": ok_r, "fl": fl_r, "st": 0, "spd": spd_o, "rtt": rtt_o,
+                "mtbf": compute_rp_mtbf_score(ok_r, fl_r, 0, spd_o, rtt_o),
+                "ts": int(om.get("ts", 0) or 0),
+            }
+    if len(new_mtbf) > 260:
+        new_mtbf = dict(sorted(
+            new_mtbf.items(),
+            key=lambda kv: (int(kv[1].get("mtbf", 0)), int(kv[1].get("ok", 0)), int(kv[1].get("ts", 0))),
+            reverse=True,
+        )[:260])
+
+    # Rank: Non-WARP -> Clean ISP/ASN -> MTBF Tier -> Universal Cipher -> Speed Tier -> AI-Clean -> Fastest TTFB
     def _rank_key(x):
         spd = int(x.get("speed_kbps", 0))
         spd_tier = 0 if spd >= 400 else (1 if spd >= 180 else (2 if spd >= 70 else 3))
-        return (x["is_warp"], x["rep_tier"], x["is_chacha"], spd_tier, not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"])
+        m = int(x.get("mtbf_score", 50))
+        mtbf_tier = 0 if m >= 80 else (1 if m >= 65 else 2)
+        return (x["is_warp"], x["rep_tier"], mtbf_tier, x["is_chacha"], spd_tier, not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"])
 
-    fresh_main_hosts = load_main_pool_hosts()
-    if fresh_main_hosts:
-        main_hosts |= fresh_main_hosts
     verified_all.sort(key=_rank_key)
     seen_final_hosts = set()
     seen_final_ips = set()
@@ -1029,7 +1202,7 @@ def main():
     for res in verified_all:
         h = res["host"]
         eip = res["exit_ip"]
-        if h in seen_final_hosts or h in main_hosts:
+        if h in seen_final_hosts:
             continue
         if eip and (eip in seen_final_ips or eip in main_hosts):
             continue
@@ -1043,17 +1216,16 @@ def main():
             "ttfb_ms": res["raw_ttfb"],
             "speed_kbps": res.get("speed_kbps", 0),
             "rep_tier": res["rep_tier"],
+            "mtbf_score": res.get("mtbf_score", 50),
+            "streak": res.get("streak", 1),
         }
         if eip:
             entry["ip"] = eip
         by_cc.setdefault(res["cc"], []).append(entry)
 
-    allowed_secret_ccs = load_secret_allowed_ccs()
     final_countries = {}
     for cc, items in sorted(by_cc.items()):
-        if cc not in allowed_secret_ccs:
-            continue
-        cap = 12 if cc in ICHANCY_CC else 8
+        cap = 10 if cc in ICHANCY_CC else (8 if cc in PRIORITY_CC else 6)
         final_countries[cc] = items[:cap]
 
     total_clean = sum(len(v) for v in final_countries.values())
@@ -1061,12 +1233,30 @@ def main():
         print(f"[WARN] Too few clean nodes ({total_clean} < {MIN_PUBLISH_NODES}) — skipping publish to protect existing pool.")
         sys.exit(0)
 
+    pub_nodes = [x for arr in final_countries.values() for x in arr]
+    avg_mtbf = int(round(sum(int(x.get("mtbf_score", 50) or 50) for x in pub_nodes) / max(1, len(pub_nodes))))
+    vet_cnt = sum(1 for x in pub_nodes if int(x.get("mtbf_score", 0) or 0) >= 80 and int(x.get("streak", 0) or 0) >= 4)
+    prv_cnt = sum(1 for x in pub_nodes if 65 <= int(x.get("mtbf_score", 0) or 0) < 80 and int(x.get("streak", 0) or 0) >= 2)
+    mtbf_summary = {"avg": avg_mtbf, "veteran": vet_cnt, "proven": prv_cnt}
+
     now_ep = int(time.time())
+    include_mtbf_reg = True
     while True:
-        payload = json.dumps({"updated_at": now_ep, "updated_epoch": now_ep, "countries": final_countries}, ensure_ascii=False, separators=(",", ":"))
+        payload_obj = {
+            "updated_at": now_ep,
+            "updated_epoch": now_ep,
+            "mtbf_summary": mtbf_summary,
+            "countries": final_countries,
+        }
+        if include_mtbf_reg and new_mtbf:
+            payload_obj["mtbf_registry"] = new_mtbf
+        payload = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":"))
         enc_payload = encrypt_v1(payload)
         if len(enc_payload.encode("utf-8")) <= MAX_ENC_BYTES:
             break
+        if include_mtbf_reg and new_mtbf:
+            include_mtbf_reg = False
+            continue
         trimmed = False
         for min_keep in (2, 1):
             for cc in list(final_countries.keys()):
@@ -1094,10 +1284,22 @@ def main():
 
     assert decrypt_v1(enc_payload) == payload, "AES-GCM self-check failed"
 
+    grpc_cnt = sum(1 for x in pub_nodes if "type=grpc" in str(x.get("uri", "")).lower())
+    ss22_cnt = 0
+    for x in pub_nodes:
+        u_s = str(x.get("uri", ""))
+        if u_s.lower().startswith("ss://") and "@" in u_s:
+            dec_u = b64_flex_decode(u_s[5:].split("@", 1)[0])
+            if dec_u and dec_u.decode("utf-8", "ignore").lower().startswith("2022-blake3-"):
+                ss22_cnt += 1
     meta = {
         "updated_at": int(time.time()),
+        "engine": "v12-ss2022-grpc-mtbf",
         "total_countries": len(final_countries),
         "total_nodes": sum(len(v) for v in final_countries.values()),
+        "grpc_nodes": grpc_cnt,
+        "ss2022_nodes": ss22_cnt,
+        "mtbf_summary": mtbf_summary,
         "counts": {cc: len(v) for cc, v in sorted(final_countries.items())}
     }
     with open("route_pool.enc", "w", encoding="utf-8") as f:
@@ -1105,7 +1307,50 @@ def main():
     with open("meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     isp_cnt = sum(1 for arr in final_countries.values() for x in arr if x.get("rep_tier") == 0)
-    print(f"[✓] Global Zero-CF Pool v11 built: {meta['total_countries']} countries, {meta['total_nodes']} clean nodes (ISP-Clean={isp_cnt}, {len(enc_payload)}B enc).")
+    print(f"[✓] Global Zero-CF Pool v12 built: {meta['total_countries']} countries, {meta['total_nodes']} clean nodes (gRPC={grpc_cnt}, SS2022={ss22_cnt}, MTBF={avg_mtbf}, ISP-Clean={isp_cnt}, {len(enc_payload)}B enc).")
+
+
+def run_self_test():
+    # Use clean non-CF public IPv4 so Zero-CF host filters never trip self-test
+    t_ip = "45.33.32.156"
+    # 1) SS-2022 (AES-128 urlsafe unpadded -> normalized, AES-256 + EIH, ChaCha20) + round-trip + invalid rejection
+    k16_raw = b"0123456789abcdef"
+    k16_url = base64.urlsafe_b64encode(k16_raw).decode().rstrip("=")
+    k16_std = base64.b64encode(k16_raw).decode()
+    k32 = base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    u1 = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-128-gcm:{k16_url}'.encode()).decode()}@{t_ip}:8388#CA"
+    r1 = parse_direct_uri(u1, None)
+    assert r1 is not None and r1[3]["settings"]["servers"][0]["password"] == k16_std, r1
+    assert parse_direct_uri(r1[2], None) is not None, "SS-2022 round-trip failed"
+    u2 = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-256-gcm:{k32}:{k32}'.encode()).decode()}@{t_ip}:8388#SG"
+    assert parse_direct_uri(u2, None) is not None
+    u3 = f"ss://{base64.urlsafe_b64encode(f'2022-blake3-chacha20-poly1305:{k32}'.encode()).decode()}@{t_ip}:8388#JP"
+    r3 = parse_direct_uri(u3, None)
+    assert r3 is not None and is_chacha_outbound(r3[3]) is True
+    assert parse_direct_uri(f"ss://{base64.urlsafe_b64encode(f'2022-blake3-aes-256-gcm:{k16_std}'.encode()).decode()}@{t_ip}:8388", None) is None
+
+    # 2) VLESS-Reality-gRPC + VLESS-TLS-gRPC + Trojan-gRPC + Telegram spam authority neutralization + multi rejection
+    pbk = base64.urlsafe_b64encode(b"A" * 32).decode().rstrip("=")
+    rg = parse_direct_uri(f"vless://11111111-2222-3333-4444-555555555555@{t_ip}:443?security=reality&type=grpc&serviceName=/mySvc/&authority=/?TELEGRAM--spam&pbk={pbk}&sid=a1b2&sni=www.microsoft.com#DE", None)
+    assert rg is not None and rg[3]["streamSettings"]["network"] == "grpc" and rg[3]["streamSettings"]["grpcSettings"]["serviceName"] == "mySvc" and "authority" not in rg[3]["streamSettings"]["grpcSettings"], rg
+    assert parse_direct_uri(rg[2], None) is not None, "VLESS-Reality-gRPC round-trip failed"
+    vg = parse_direct_uri(f"vless://11111111-2222-3333-4444-555555555555@{t_ip}:443?security=tls&type=grpc&serviceName=gun&authority=cdn.example.com&sni=example.com#NL", None)
+    assert vg is not None and vg[3]["streamSettings"]["grpcSettings"]["authority"] == "cdn.example.com" and vg[3]["streamSettings"]["tlsSettings"]["alpn"] == ["h2"], vg
+    assert parse_direct_uri(f"vless://11111111-2222-3333-4444-555555555555@{t_ip}:443?security=tls&type=grpc&mode=multi&serviceName=gun&sni=example.com", None) is None
+    tg = parse_direct_uri(f"trojan://secretpass@{t_ip}:443?security=tls&type=grpc&serviceName=trSvc&sni=example.com#FI", None)
+    assert tg is not None and tg[3]["streamSettings"]["network"] == "grpc" and tg[3]["streamSettings"]["grpcSettings"]["serviceName"] == "trSvc", tg
+    assert parse_direct_uri(tg[2], None) is not None, "Trojan-gRPC round-trip failed"
+
+    # 3) MTBF monotonicity
+    m_vet = compute_rp_mtbf_score(10, 0, 8, 1400, 350)
+    m_prv = compute_rp_mtbf_score(4, 0, 3, 900, 650)
+    m_new = compute_rp_mtbf_score(1, 0, 1, 700, 750)
+    assert m_vet >= 80 and m_vet > m_prv > m_new, (m_vet, m_prv, m_new)
+    print("[OK] اجتاز Route Pool Global Clean v12 الفحص الذاتي الأوفلاين (SS-2022 + gRPC gun + MTBF) بـ 0 أخطاء!")
+
 
 if __name__ == "__main__":
-    main()
+    if "--self-test" in sys.argv:
+        run_self_test()
+    else:
+        main()
