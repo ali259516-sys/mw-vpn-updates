@@ -508,6 +508,10 @@ public final class RealExitVerifier {
     }
 
     private static SSLSocket wrapStrictTls(Socket raw, String sni, int port, int timeoutMs) throws Exception {
+        return wrapStrictTls(raw, sni, port, timeoutMs, false);
+    }
+
+    private static SSLSocket wrapStrictTls(Socket raw, String sni, int port, int timeoutMs, boolean alpnH2) throws Exception {
         SSLSocket ssl = (SSLSocket) SSL_FACTORY.createSocket(raw, sni, port, true);
         List<String> protos = new ArrayList<>();
         for (String p : ssl.getSupportedProtocols()) {
@@ -518,6 +522,9 @@ public final class RealExitVerifier {
         sp.setEndpointIdentificationAlgorithm("HTTPS");
         if (sni != null && !sni.isEmpty()) {
             sp.setServerNames(Collections.singletonList(new SNIHostName(sni)));
+        }
+        if (alpnH2) {
+            sp.setApplicationProtocols(new String[]{"h2"});
         }
         ssl.setSSLParameters(sp);
         ssl.setSoTimeout(timeoutMs);
@@ -1571,7 +1578,7 @@ public final class RealExitVerifier {
         o.write(d, off, len);
     }
 
-    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8) throws Exception {
+    private static byte[] buildRealityCH(String sni, byte[] ephPriv, byte[] ephPub, byte[] pbk, byte[] sid8, boolean alpnH2) throws Exception {
         byte[] rnd = new byte[32]; RNG.nextBytes(rnd);
         byte[] sh = x25519(ephPriv, pbk);
         byte[] prk = hkdfExtract("HmacSHA256", 32, Arrays.copyOfRange(rnd, 0, 20), sh);
@@ -1580,6 +1587,9 @@ public final class RealExitVerifier {
         ByteArrayOutputStream ex = new ByteArrayOutputStream(256);
         byte[] sb = sni.getBytes(StandardCharsets.US_ASCII);
         wU16(ex, 0x0000); wU16(ex, 5 + sb.length); wU16(ex, 3 + sb.length); ex.write(0); wU16(ex, sb.length); ex.write(sb);
+        if (alpnH2) {
+            wU16(ex, 0x0010); wU16(ex, 5); wU16(ex, 3); ex.write(2); ex.write('h'); ex.write('2');
+        }
         wU16(ex, 0x000a); wU16(ex, 6); wU16(ex, 4); wU16(ex, 0x001d); wU16(ex, 0x0017);
         int[] sa = {0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601};
         wU16(ex, 0x000d); wU16(ex, 2 + sa.length * 2); wU16(ex, sa.length * 2); for (int v : sa) wU16(ex, v);
@@ -1611,13 +1621,13 @@ public final class RealExitVerifier {
         return hs;
     }
 
-    private static Socket wrapRealityTls13(Socket raw, String sni, String pbkStr, String sidStr, int timeoutMs) throws Exception {
+    private static Socket wrapRealityTls13(Socket raw, String sni, String pbkStr, String sidStr, int timeoutMs, boolean alpnH2) throws Exception {
         byte[] pbk = decodeB64Url32(pbkStr), sid = decodeHexSid(sidStr);
         if (pbk == null || sid == null) return null;
         raw.setSoTimeout(timeoutMs);
         byte[] ephPriv = new byte[32]; RNG.nextBytes(ephPriv);
         byte[] ephPub = x25519(ephPriv, X25519_BASE);
-        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid);
+        byte[] chHs = buildRealityCH(sni, ephPriv, ephPub, pbk, sid, alpnH2);
 
         OutputStream rOut = raw.getOutputStream();
         DataInputStream rIn = new DataInputStream(new BufferedInputStream(raw.getInputStream(), 16384));
@@ -1907,6 +1917,271 @@ public final class RealExitVerifier {
         @Override public OutputStream getOutputStream() { return out; }
     }
 
+    private static final class GrpcGunSocket extends Socket {
+        private static final byte[] H2_PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+        private static final int LOCAL_WIN = 4 * 1024 * 1024;
+        private static final int WU_THRESH = 1024 * 1024;
+        private static final int MAX_RX_DATA_FRAME = 65536;
+        private final Socket carrier;
+        private final InputStream rawIn;
+        private final OutputStream rawOut;
+        private final String authority;
+        private final String tunPath;
+        private final Object wLock = new Object();
+        private final Object winLock = new Object();
+        private volatile boolean closed = false;
+        private boolean prefaceSent = false;
+        private long txConnWin = 65535L, txStreamWin = 65535L;
+        private int peerInitWin = 65535, rxUnackedC = 0, rxUnackedS = 0;
+        private final InputStream gIn;
+        private final OutputStream gOut;
+
+        GrpcGunSocket(Socket carrier, String authority, String serviceName) throws IOException {
+            this.carrier = carrier;
+            this.rawIn = new BufferedInputStream(carrier.getInputStream(), 32768);
+            this.rawOut = carrier.getOutputStream();
+            this.authority = (authority == null || authority.trim().isEmpty()) ? "localhost" : authority.trim();
+            String s = (serviceName == null) ? "" : serviceName.trim();
+            int qi = s.indexOf('?'); if (qi >= 0) s = s.substring(0, qi);
+            int hi = s.indexOf('#'); if (hi >= 0) s = s.substring(0, hi);
+            s = s.replace("|", "").replace(" ", "");
+            while (s.startsWith("/")) s = s.substring(1);
+            while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+            if (s.isEmpty()) s = "GunService";
+            this.tunPath = s.endsWith("/Tun") ? ("/" + s) : ("/" + s + "/Tun");
+            this.gIn = new GIn();
+            this.gOut = new GOut();
+        }
+
+        private static void wHpackInt(ByteArrayOutputStream o, int v, int bits, int mask) {
+            int m = (1 << bits) - 1;
+            if (v < m) { o.write(mask | v); }
+            else {
+                o.write(mask | m); v -= m;
+                while (v >= 128) { o.write((v & 0x7F) | 0x80); v >>>= 7; }
+                o.write(v);
+            }
+        }
+        private static void wHpackLit(ByteArrayOutputStream o, int idx, String name, String val) {
+            byte[] vb = val.getBytes(StandardCharsets.US_ASCII);
+            if (idx > 0) { wHpackInt(o, idx, 4, 0x00); }
+            else {
+                byte[] nb = name.getBytes(StandardCharsets.US_ASCII);
+                o.write(0x00); wHpackInt(o, nb.length, 7, 0x00); o.write(nb, 0, nb.length);
+            }
+            wHpackInt(o, vb.length, 7, 0x00); o.write(vb, 0, vb.length);
+        }
+        private void wFrameL(int type, int flags, int sid, byte[] p, int off, int len) throws IOException {
+            byte[] h = new byte[9];
+            h[0] = (byte) ((len >>> 16) & 0xFF); h[1] = (byte) ((len >>> 8) & 0xFF); h[2] = (byte) (len & 0xFF);
+            h[3] = (byte) type; h[4] = (byte) flags;
+            h[5] = (byte) ((sid >>> 24) & 0x7F); h[6] = (byte) ((sid >>> 16) & 0xFF);
+            h[7] = (byte) ((sid >>> 8) & 0xFF); h[8] = (byte) (sid & 0xFF);
+            rawOut.write(h);
+            if (len > 0 && p != null) rawOut.write(p, off, len);
+        }
+        private static void putSet(byte[] b, int o, int id, int v) {
+            b[o] = (byte) (id >>> 8); b[o + 1] = (byte) id;
+            b[o + 2] = (byte) (v >>> 24); b[o + 3] = (byte) (v >>> 16); b[o + 4] = (byte) (v >>> 8); b[o + 5] = (byte) v;
+        }
+        private void ensurePrefaceL() throws IOException {
+            if (prefaceSent) return;
+            rawOut.write(H2_PREFACE);
+            byte[] st = new byte[24];
+            putSet(st, 0, 1, 0); putSet(st, 6, 2, 0); putSet(st, 12, 4, LOCAL_WIN); putSet(st, 18, 5, 16384);
+            wFrameL(4, 0, 0, st, 0, 24);
+            int ci = LOCAL_WIN - 65535;
+            wFrameL(8, 0, 0, new byte[]{(byte)(ci>>>24),(byte)(ci>>>16),(byte)(ci>>>8),(byte)ci}, 0, 4);
+            ByteArrayOutputStream hb = new ByteArrayOutputStream(160);
+            hb.write(0x83); hb.write(0x87);
+            wHpackLit(hb, 4, null, tunPath);
+            wHpackLit(hb, 1, null, authority);
+            wHpackLit(hb, 0, "content-type", "application/grpc");
+            wHpackLit(hb, 0, "te", "trailers");
+            wHpackLit(hb, 0, "user-agent", "grpc-go/1.64.0");
+            byte[] hBytes = hb.toByteArray();
+            wFrameL(1, 4, 1, hBytes, 0, hBytes.length);
+            prefaceSent = true;
+        }
+        private void sendWU(int sid, int inc) {
+            if (inc <= 0 || closed) return;
+            byte[] w = new byte[]{(byte)((inc>>>24)&0x7F),(byte)(inc>>>16),(byte)(inc>>>8),(byte)inc};
+            synchronized (wLock) { if (!closed) try { ensurePrefaceL(); wFrameL(8, 0, sid, w, 0, 4); rawOut.flush(); } catch (IOException ignored) {} }
+        }
+        private int takeWin(int want) throws IOException {
+            long dl = System.currentTimeMillis() + 5000L;
+            synchronized (winLock) {
+                while (!closed) {
+                    long av = Math.min(txConnWin, txStreamWin);
+                    if (av >= 64L || av >= want) { int t = (int) Math.min(want, av); txConnWin -= t; txStreamWin -= t; return t; }
+                    long rem = dl - System.currentTimeMillis();
+                    if (rem <= 0) throw new IOException("H2 TX window timeout");
+                    try { winLock.wait(Math.min(200L, rem)); } catch (InterruptedException e) { throw new IOException(e); }
+                }
+                throw new IOException("closed");
+            }
+        }
+        private final class GOut extends OutputStream {
+            @Override public void write(int b) throws IOException { write(new byte[]{(byte) b}, 0, 1); }
+            @Override public void write(byte[] b, int off, int len) throws IOException {
+                if (b == null || len <= 0) return;
+                int pos = off, left = len;
+                while (left > 0) {
+                    int chunk = Math.min(left, 16300);
+                    int vl = (chunk < 128) ? 1 : ((chunk < 16384) ? 2 : 3);
+                    int want = 6 + vl + chunk;
+                    int got = takeWin(want);
+                    if (got < want) {
+                        chunk = Math.max(1, got - 9);
+                        vl = (chunk < 128) ? 1 : ((chunk < 16384) ? 2 : 3);
+                        int ref = got - (6 + vl + chunk);
+                        if (ref != 0) synchronized (winLock) { txConnWin += ref; txStreamWin += ref; }
+                    }
+                    int pLen = 1 + vl + chunk;
+                    byte[] pl = new byte[5 + pLen];
+                    pl[1] = (byte)(pLen>>>24); pl[2] = (byte)(pLen>>>16); pl[3] = (byte)(pLen>>>8); pl[4] = (byte)pLen;
+                    int p = 5; pl[p++] = 0x0A;
+                    int v = chunk; while (v >= 0x80) { pl[p++] = (byte)((v & 0x7F) | 0x80); v >>>= 7; } pl[p++] = (byte) v;
+                    System.arraycopy(b, pos, pl, p, chunk);
+                    synchronized (wLock) { if (closed) throw new IOException("closed"); ensurePrefaceL(); wFrameL(0, 0, 1, pl, 0, pl.length); rawOut.flush(); }
+                    pos += chunk; left -= chunk;
+                }
+            }
+            @Override public void flush() throws IOException { synchronized (wLock) { if (!closed) { ensurePrefaceL(); rawOut.flush(); } } }
+            @Override public void close() throws IOException { GrpcGunSocket.this.close(); }
+        }
+        private final class GIn extends InputStream {
+            private final byte[] h9 = new byte[9], g5 = new byte[5];
+            private byte[] dBuf = new byte[16384];
+            private int dPos = 0, dEnd = 0, st = 0, gPos = 0, gRem = 0, vSh = 0, fNum = 0, wType = 0, pbRem = 0;
+            private long vAcc = 0L;
+            private boolean eof = false;
+            private void rf(byte[] dst, int o, int l) throws IOException {
+                int g = 0; while (g < l) { int n = rawIn.read(dst, o + g, l - g); if (n < 0) throw new EOFException(); g += n; }
+            }
+            private void sk(int l) throws IOException {
+                byte[] t = new byte[Math.min(l, 512)]; int rem = l;
+                while (rem > 0) { int n = rawIn.read(t, 0, Math.min(rem, t.length)); if (n < 0) throw new EOFException(); rem -= n; }
+            }
+            private boolean nextData() throws IOException {
+                if (eof) return false;
+                while (!closed) {
+                    int b0 = rawIn.read(); if (b0 < 0) return false;
+                    h9[0] = (byte) b0; rf(h9, 1, 8);
+                    int fl = ((h9[0]&0xFF)<<16)|((h9[1]&0xFF)<<8)|(h9[2]&0xFF);
+                    int ft = h9[3]&0xFF, ff = h9[4]&0xFF;
+                    int fs = ((h9[5]&0x7F)<<24)|((h9[6]&0xFF)<<16)|((h9[7]&0xFF)<<8)|(h9[8]&0xFF);
+                    if (ft == 0) {
+                        if (fl > MAX_RX_DATA_FRAME) throw new IOException("big h2 data");
+                        int pad = 0, pay = fl;
+                        if ((ff & 8) != 0) { int pb = rawIn.read(); if (pb < 0) return false; pad = pb & 0xFF; pay -= (1 + pad); if (pay < 0) throw new IOException("pad"); }
+                        if (fs == 1 && pay > 0) {
+                            if (pay > dBuf.length) dBuf = new byte[pay];
+                            rf(dBuf, 0, pay); dPos = 0; dEnd = pay;
+                        } else if (pay > 0) sk(pay);
+                        if (pad > 0) sk(pad);
+                        if (fl > 0) {
+                            rxUnackedC += fl; if (rxUnackedC >= WU_THRESH) { int i = rxUnackedC; rxUnackedC = 0; sendWU(0, i); }
+                            if (fs == 1) { rxUnackedS += fl; if (rxUnackedS >= WU_THRESH) { int i = rxUnackedS; rxUnackedS = 0; sendWU(1, i); } }
+                        }
+                        if (fs == 1 && (ff & 1) != 0) eof = true;
+                        if (dEnd > dPos) return true;
+                        if (eof) return false;
+                    } else if (ft == 4) {
+                        if (fl > 0) {
+                            if (fl > 4096) throw new IOException("big h2 settings");
+                            byte[] sb = new byte[fl]; rf(sb, 0, fl);
+                            if ((ff & 1) == 0 && (fl % 6) == 0) {
+                                for (int i = 0; i + 6 <= fl; i += 6) {
+                                    int id = ((sb[i]&0xFF)<<8)|(sb[i+1]&0xFF);
+                                    int val = ((sb[i+2]&0xFF)<<24)|((sb[i+3]&0xFF)<<16)|((sb[i+4]&0xFF)<<8)|(sb[i+5]&0xFF);
+                                    if (id == 4 && val >= 0) synchronized (winLock) { txStreamWin += (long)val - peerInitWin; peerInitWin = val; winLock.notifyAll(); }
+                                }
+                            }
+                        }
+                        if ((ff & 1) == 0) synchronized (wLock) { if (!closed) try { ensurePrefaceL(); wFrameL(4, 1, 0, null, 0, 0); rawOut.flush(); } catch (IOException ignored) {} }
+                    } else if (ft == 6) {
+                        if (fl == 8) { byte[] p8 = new byte[8]; rf(p8, 0, 8); if ((ff & 1) == 0) synchronized (wLock) { if (!closed) try { ensurePrefaceL(); wFrameL(6, 1, 0, p8, 0, 8); rawOut.flush(); } catch (IOException ignored) {} } }
+                        else if (fl > 0) sk(fl);
+                    } else if (ft == 8) {
+                        if (fl == 4) {
+                            byte[] w4 = new byte[4]; rf(w4, 0, 4);
+                            int inc = ((w4[0]&0x7F)<<24)|((w4[1]&0xFF)<<16)|((w4[2]&0xFF)<<8)|(w4[3]&0xFF);
+                            if (inc > 0) synchronized (winLock) { if (fs == 0) txConnWin += inc; else if (fs == 1) txStreamWin += inc; winLock.notifyAll(); }
+                        } else if (fl > 0) sk(fl);
+                    } else if (ft == 1) {
+                        if (fl > 0) sk(fl);
+                        if (fs == 1 && (ff & 1) != 0) { eof = true; return false; }
+                    } else if (ft == 3 || ft == 7) {
+                        if (fl > 0) sk(fl);
+                        if (ft == 7 || fs == 1) { eof = true; return false; }
+                    } else { if (fl > 0) sk(fl); }
+                }
+                return false;
+            }
+            @Override public int read() throws IOException { byte[] b = new byte[1]; int n = read(b, 0, 1); return n < 0 ? -1 : (b[0] & 0xFF); }
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                if (len <= 0) return 0;
+                synchronized (wLock) { if (!prefaceSent && !closed) { ensurePrefaceL(); rawOut.flush(); } }
+                while (!closed) {
+                    if (dPos >= dEnd && !nextData()) return -1;
+                    if (st == 0) {
+                        int t = Math.min(5 - gPos, dEnd - dPos);
+                        System.arraycopy(dBuf, dPos, g5, gPos, t); dPos += t; gPos += t;
+                        if (gPos == 5) {
+                            gPos = 0; if (g5[0] != 0) throw new IOException("cmp grpc");
+                            int ml = ((g5[1]&0xFF)<<24)|((g5[2]&0xFF)<<16)|((g5[3]&0xFF)<<8)|(g5[4]&0xFF);
+                            if (ml < 0 || ml > 4*1024*1024) throw new IOException("ml");
+                            if (ml > 0) { gRem = ml; vAcc = 0; vSh = 0; st = 1; }
+                        }
+                    } else if (st == 1) {
+                        if (gRem <= 0) { st = 0; continue; }
+                        int bv = dBuf[dPos++] & 0xFF; gRem--;
+                        vAcc |= ((long)(bv & 0x7F)) << vSh; vSh += 7;
+                        if (vSh > 63) throw new IOException("tag varint");
+                        if ((bv & 0x80) == 0) {
+                            fNum = (int)(vAcc >>> 3); wType = (int)(vAcc & 7L); vAcc = 0; vSh = 0;
+                            if (wType == 2) st = 2; else if (wType == 0) st = 5;
+                            else if (wType == 5) { pbRem = 4; st = 4; } else if (wType == 1) { pbRem = 8; st = 4; }
+                            else throw new IOException("wt");
+                        }
+                    } else if (st == 2) {
+                        if (gRem <= 0) throw new IOException("trunc");
+                        int bv = dBuf[dPos++] & 0xFF; gRem--;
+                        vAcc |= ((long)(bv & 0x7F)) << vSh; vSh += 7;
+                        if (vSh > 35) throw new IOException("len varint");
+                        if ((bv & 0x80) == 0) {
+                            int fl = (int) vAcc; vAcc = 0; vSh = 0;
+                            if (fl < 0 || fl > gRem) throw new IOException("flen");
+                            if (fl == 0) st = (gRem == 0) ? 0 : 1;
+                            else { pbRem = fl; st = (fNum == 1) ? 3 : 4; }
+                        }
+                    } else if (st == 3) {
+                        int t = Math.min(len, Math.min(dEnd - dPos, pbRem));
+                        System.arraycopy(dBuf, dPos, b, off, t); dPos += t; pbRem -= t; gRem -= t;
+                        if (pbRem == 0) st = (gRem == 0) ? 0 : 1;
+                        return t;
+                    } else if (st == 4) {
+                        int t = Math.min(dEnd - dPos, pbRem); dPos += t; pbRem -= t; gRem -= t;
+                        if (pbRem == 0) st = (gRem == 0) ? 0 : 1;
+                    } else if (st == 5) {
+                        if (gRem <= 0) throw new IOException("trunc");
+                        int bv = dBuf[dPos++] & 0xFF; gRem--;
+                        if ((bv & 0x80) == 0) st = (gRem == 0) ? 0 : 1;
+                    }
+                }
+                return -1;
+            }
+            @Override public void close() throws IOException { GrpcGunSocket.this.close(); }
+        }
+        @Override public InputStream getInputStream() { return gIn; }
+        @Override public OutputStream getOutputStream() { return gOut; }
+        @Override public void setSoTimeout(int t) throws java.net.SocketException { carrier.setSoTimeout(t); }
+        @Override public synchronized void close() throws IOException {
+            if (!closed) { closed = true; synchronized (winLock) { winLock.notifyAll(); } try { carrier.close(); } catch (Throwable ignored) {} }
+        }
+    }
+
     private static Socket openProxyChannel(String proto, String ip, int port, String auth,
                                            String sni, String wsHost, String wsPath, String net,
                                            String destHost, int destPort, int[] rttOut, boolean isNear) throws Exception {
@@ -1922,8 +2197,25 @@ public final class RealExitVerifier {
 
             boolean isReality = "VLESS-REALITY".equals(proto) || "VLESS-REALITY-VISION".equals(proto);
             boolean outerTls = "TROJAN-TLS".equals(proto) || "VLESS-TLS".equals(proto) || "VMESS-TLS".equals(proto);
-            Socket carrier = isReality ? wrapRealityTls13(raw, sni, wsHost, wsPath, Math.max(rTo, 4800))
-                    : (outerTls ? wrapStrictTls(raw, sni, port, rTo) : raw);
+            boolean isGrpc = "grpc".equals(net);
+            String realSid = wsPath;
+            String grpcSvc = wsPath;
+            String grpcAuth = wsHost;
+            if (isReality && isGrpc) {
+                int b1 = wsPath != null ? wsPath.indexOf('|') : -1;
+                if (b1 >= 0) {
+                    realSid = wsPath.substring(0, b1);
+                    int b2 = wsPath.indexOf('|', b1 + 1);
+                    grpcSvc = (b2 >= 0) ? wsPath.substring(b1 + 1, b2) : wsPath.substring(b1 + 1);
+                    String customAuth = (b2 >= 0) ? wsPath.substring(b2 + 1).trim() : "";
+                    grpcAuth = customAuth.isEmpty() ? sni : customAuth;
+                } else {
+                    grpcSvc = "GunService";
+                    grpcAuth = sni;
+                }
+            }
+            Socket carrier = isReality ? wrapRealityTls13(raw, sni, wsHost, realSid, Math.max(rTo, 4800), isGrpc)
+                    : (outerTls ? wrapStrictTls(raw, sni, port, rTo, isGrpc) : raw);
             if (carrier == null) { raw.close(); return null; }
 
             if ("ws".equals(net)) {
@@ -1960,6 +2252,8 @@ public final class RealExitVerifier {
                     carrier.close(); return null;
                 }
                 carrier = new BufSocket(carrier, bis);
+            } else if (isGrpc) {
+                carrier = new GrpcGunSocket(carrier, grpcAuth, grpcSvc);
             }
 
             if (proto.startsWith("SS2022-")) {
@@ -2962,17 +3256,27 @@ def parse_compatible_node(line: str):
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
             if typ == "raw":
                 typ = "tcp"
-            if typ not in ("tcp", "ws", "httpupgrade"):
+            if typ not in ("tcp", "ws", "httpupgrade", "grpc"):
                 return None
-            sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
-            ws_host = sanitize_token(qs.get("host") or sni or host)
-            ws_path = sanitize_token(qs.get("path") or "/") if typ in ("ws", "httpupgrade") else ""
+            if typ == "grpc" and qs.get("mode", "").lower().strip() == "multi":
+                return None
+            if typ == "grpc":
+                _g_auth = sanitize_token(qs.get("authority") or qs.get("host") or "")
+                sni = sanitize_token(qs.get("sni") or qs.get("peer") or _g_auth or host)
+                ws_host = _g_auth or sni or host
+                _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
+                _svc = _svc_raw.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/")
+                ws_path = _svc or "GunService"
+            else:
+                sni = sanitize_token(qs.get("sni") or qs.get("peer") or qs.get("host") or host)
+                ws_host = sanitize_token(qs.get("host") or sni or host)
+                ws_path = (sanitize_token(qs.get("path") or "/") or "/") if typ in ("ws", "httpupgrade") else ""
             if IPV4_RE.match(sni) or not sni:
                 return None
             return {
                 "proto": "TROJAN-TLS", "j_proto": "TROJAN-TLS", "host": host, "port": port,
                 "auth": pwd, "outer_tls": True, "transport": typ,
-                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if typ in ("ws", "httpupgrade") else "", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": ws_path, "uri": line,
                 "direct": (typ == "tcp"),
             }
 
@@ -3003,7 +3307,13 @@ def parse_compatible_node(line: str):
             flow = qs.get("flow", "").lower().strip()
 
             if sec == "reality":
-                if typ not in ("tcp", "") or flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
+                is_r_grpc = (typ == "grpc")
+                if not is_r_grpc and typ not in ("tcp", ""):
+                    return None
+                if is_r_grpc:
+                    if qs.get("mode", "").lower().strip() == "multi" or (flow and flow != "none"):
+                        return None
+                elif flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
                 pbk = sanitize_token(qs.get("pbk", ""))
                 sid = sanitize_token(qs.get("sid", ""))
@@ -3019,6 +3329,17 @@ def parse_compatible_node(line: str):
                     return None
                 if sid and (len(sid) > 16 or (len(sid) & 1) != 0 or not re.fullmatch(r"[0-9a-fA-F]+", sid)):
                     return None
+                if is_r_grpc:
+                    _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
+                    _svc = _svc_raw.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/") or "GunService"
+                    _gauth = sanitize_token(qs.get("authority") or "").replace("|", "")
+                    packed_path = f"{sid}|{_svc}|{_gauth}" if _gauth else f"{sid}|{_svc}"
+                    return {
+                        "proto": "VLESS-REALITY", "j_proto": "VLESS-REALITY", "host": host, "port": port,
+                        "auth": uuid, "outer_tls": True, "transport": "grpc",
+                        "sni": sni, "ws_host": pbk, "ws_path": packed_path, "uri": line,
+                        "direct": True,
+                    }
                 j_proto = "VLESS-REALITY-VISION" if "vision" in flow else "VLESS-REALITY"
                 return {
                     "proto": "VLESS-REALITY", "j_proto": j_proto, "host": host, "port": port,
@@ -3031,17 +3352,27 @@ def parse_compatible_node(line: str):
                 return None
             if "vision" in flow:
                 return None
-            if typ not in ("tcp", "ws", "httpupgrade"):
+            if typ not in ("tcp", "ws", "httpupgrade", "grpc"):
                 return None
-            sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
-            ws_host = sanitize_token(qs.get("host") or sni or host)
-            ws_path = sanitize_token(qs.get("path") or "/") if typ in ("ws", "httpupgrade") else ""
+            if typ == "grpc" and qs.get("mode", "").lower().strip() == "multi":
+                return None
+            if typ == "grpc":
+                _g_auth = sanitize_token(qs.get("authority") or qs.get("host") or "")
+                sni = sanitize_token(qs.get("sni") or _g_auth or host)
+                ws_host = _g_auth or sni or host
+                _svc_raw = sanitize_token(qs.get("servicename") or qs.get("path") or "")
+                _svc = _svc_raw.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/")
+                ws_path = _svc or "GunService"
+            else:
+                sni = sanitize_token(qs.get("sni") or qs.get("host") or host)
+                ws_host = sanitize_token(qs.get("host") or sni or host)
+                ws_path = (sanitize_token(qs.get("path") or "/") or "/") if typ in ("ws", "httpupgrade") else ""
             if IPV4_RE.match(sni) or not sni:
                 return None
             return {
                 "proto": "VLESS-TLS", "j_proto": "VLESS-TLS", "host": host, "port": port,
                 "auth": uuid, "outer_tls": True, "transport": typ,
-                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if typ in ("ws", "httpupgrade") else "", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": ws_path, "uri": line,
                 "direct": (typ == "tcp"),
             }
 
@@ -3068,10 +3399,17 @@ def parse_compatible_node(line: str):
             if not UUID_HEX_RE.match(uuid.replace("-", "")) or not is_public_host(host) or not (1 <= port <= 65535):
                 return None
             net = str(obj.get("net", "tcp")).lower().strip() or "tcp"
+            if net == "raw":
+                net = "tcp"
             if net in ("ws", "httpupgrade"):
                 if not use_tls:
                     return None
                 ws_path = sanitize_token(str(obj.get("path", "/") or "/")) or "/"
+            elif net == "grpc":
+                if not use_tls or str(obj.get("type", "")).lower().strip() == "multi":
+                    return None
+                _svc_raw = sanitize_token(str(obj.get("path", "") or ""))
+                ws_path = _svc_raw.split("?", 1)[0].split("#", 1)[0].replace("|", "").replace(" ", "").strip("/") or "GunService"
             elif net == "tcp":
                 hdr_type = str(obj.get("type", "none")).lower().strip()
                 if hdr_type not in ("", "none"):
@@ -3087,7 +3425,7 @@ def parse_compatible_node(line: str):
             return {
                 "proto": p_name, "j_proto": p_name, "host": host, "port": port,
                 "auth": uuid, "outer_tls": use_tls, "transport": net,
-                "sni": sni, "ws_host": ws_host, "ws_path": (ws_path or "/") if net in ("ws", "httpupgrade") else "", "uri": line,
+                "sni": sni, "ws_host": ws_host, "ws_path": ws_path, "uri": line,
                 "direct": (net == "tcp"),
             }
     except Exception:
@@ -4844,6 +5182,13 @@ def run_self_test() -> int:
     _m_new = compute_mtbf_score(ok_runs=1, fail_runs=0, streak=1, age_hours=0.0, cur_fails=0)
     _m_flp = compute_mtbf_score(ok_runs=5, fail_runs=5, streak=1, age_hours=24.0, cur_fails=0)
     assert _m_vet >= 80 and _m_vet > _m_prv > _m_new > _m_flp, (_m_vet, _m_prv, _m_new, _m_flp)
+    # Verify gRPC (gun) parsing for Reality-gRPC, VLESS-TLS-gRPC, and Trojan-gRPC
+    _rg = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=reality&type=grpc&serviceName=myGrpc&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=a1b2&sni=www.microsoft.com#DE")
+    assert _rg is not None and _rg["transport"] == "grpc" and _rg["ws_path"] == "a1b2|myGrpc", _rg
+    _vg = parse_compatible_node("vless://11111111-2222-3333-4444-555555555555@1.1.1.1:443?security=tls&type=grpc&serviceName=/gun&sni=example.com#US")
+    assert _vg is not None and _vg["transport"] == "grpc" and _vg["ws_path"] == "gun", _vg
+    _tg = parse_compatible_node("trojan://secretpass@1.1.1.1:443?security=tls&type=grpc&serviceName=trsvc&sni=example.com#NL")
+    assert _tg is not None and _tg["transport"] == "grpc" and _tg["ws_path"] == "trsvc", _tg
 
     tmp_dir = tempfile.mkdtemp(prefix="mw_selftest_v6_")
     try:
