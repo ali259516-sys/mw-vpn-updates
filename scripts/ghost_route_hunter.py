@@ -1558,8 +1558,16 @@ def prefilter_candidates(candidates, geo_db, ex_direct_ips):
             c["resolved_ip"] = ip
             buckets[cc].append(c)
 
-    proto_order = ("vless-reality", "ss-aead", "vless-tls", "vmess-tls", "vmess", "trojan-tls")
-    proto_rank = {"vless-reality": 0, "ss-aead": 1, "vless-tls": 2, "trojan-tls": 3, "vmess-tls": 4, "vmess": 5}
+    proto_order = (
+        "vless-reality", "vless-reality-grpc", "ss-2022", "ss-aead",
+        "trojan-tls", "trojan-grpc", "vless-tls", "vless-grpc",
+        "vmess-tls", "vmess-grpc", "vmess",
+    )
+    proto_rank = {
+        "vless-reality": 0, "vless-reality-grpc": 1, "ss-2022": 2, "ss-aead": 3,
+        "trojan-tls": 4, "trojan-grpc": 5, "vless-tls": 6, "vless-grpc": 7,
+        "vmess-tls": 8, "vmess-grpc": 9, "vmess": 10,
+    }
     selected = []
     for cc in TARGETS:
         arr = buckets[cc]
@@ -1914,11 +1922,11 @@ def main():
             if old_it["ip"] in ex_direct_ips or raw_u in ex_uris:
                 continue
             if ident_u:
-                if ident_u in ex_exact:
+                if ident_u[:4] in ex_exact:
                     continue
                 if ident_u[1] and not is_cdn_anycast_ip(ident_u[1]) and ident_u[1] in ex_direct_hosts:
                     continue
-                if ident_u[4] and (ident_u[0], ident_u[3], ident_u[4]) in ex_cdn_backend:
+                if ident_u[0] != "ss" and ident_u[4] and ident_u[4] not in GENERIC_SNIS and (ident_u[0], ident_u[4], ident_u[3]) in ex_cdn_backend:
                     continue
             mkey = ghost_mtbf_key(old_it["uri"], cc, old_it["ip"])
             old_m = prev_mtbf.get(mkey, {})
