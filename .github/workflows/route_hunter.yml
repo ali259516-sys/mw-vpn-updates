@@ -67,14 +67,24 @@ jobs:
           updated_at = int(meta.get("updated_at") or time.time())
           ts_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(updated_at))
 
+          engine = str(meta.get("engine") or "v12-ss2022-grpc-mtbf")
+          grpc_nodes = int(meta.get("grpc_nodes") or 0)
+          ss2022_nodes = int(meta.get("ss2022_nodes") or 0)
+          ms = meta.get("mtbf_summary") or {}
+          m_avg = int(ms.get("avg") or 0)
+          m_vet = int(ms.get("veteran") or 0)
+          m_prv = int(ms.get("proven") or 0)
+
           top_pairs = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
           cc_line = " | ".join(f"{k}:{v}" for k, v in top_pairs)
 
           stats_txt = (
-              f"Engine: Global Zero-CF Route Pool Scanner v11\n"
+              f"Engine: Global Zero-CF Route Pool Scanner v12 ({engine})\n"
               f"Updated: {ts_str}\n"
               f"Total Nodes: {total_nodes}\n"
               f"Total Countries: {total_countries}\n"
+              f"Protocols: gRPC={grpc_nodes} | SS-2022={ss2022_nodes}\n"
+              f"MTBF: avg={m_avg} (Veteran={m_vet}, Proven={m_prv})\n"
               f"Countries: {cc_line}\n"
           )
           Path("/tmp/rp_out/route_stats.txt").write_text(stats_txt, encoding="utf-8")
@@ -82,9 +92,12 @@ jobs:
           compat_json = {
               "updated_at": updated_at,
               "updated_epoch": updated_at,
-              "engine": "v11-global-clean",
+              "engine": engine,
               "total_nodes": total_nodes,
               "total_countries": total_countries,
+              "grpc_nodes": grpc_nodes,
+              "ss2022_nodes": ss2022_nodes,
+              "mtbf_summary": {"avg": m_avg, "veteran": m_vet, "proven": m_prv},
               "counts": counts,
               "countries": {cc: [f"ENC-{cc}-{i+1}" for i in range(int(cnt))] for cc, cnt in top_pairs},
           }
@@ -92,7 +105,7 @@ jobs:
               json.dumps(compat_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
           )
 
-          txt_lines = [f"# MW Secret Route Pool v11 | Nodes: {total_nodes} | Countries: {total_countries} | {ts_str}"]
+          txt_lines = [f"# MW Secret Route Pool v12 | Nodes: {total_nodes} | Countries: {total_countries} | gRPC: {grpc_nodes} | SS-2022: {ss2022_nodes} | MTBF: {m_avg} | {ts_str}"]
           for cc, cnt in top_pairs:
               txt_lines.append(f"{cc}: {cnt}")
           Path("/tmp/rp_out/route_pool.txt").write_text("\n".join(txt_lines) + "\n", encoding="utf-8")
@@ -144,14 +157,21 @@ jobs:
           meta = json.loads(Path("/tmp/rp_out/meta.json").read_text(encoding="utf-8"))
           total_nodes = meta.get("total_nodes", "?")
           total_countries = meta.get("total_countries", "?")
+          grpc_nodes = int(meta.get("grpc_nodes") or 0)
+          ss2022_nodes = int(meta.get("ss2022_nodes") or 0)
+          ms = meta.get("mtbf_summary") or {}
+          m_avg = int(ms.get("avg") or 0)
+          m_vet = int(ms.get("veteran") or 0)
+          m_prv = int(ms.get("proven") or 0)
           counts = meta.get("counts") or {}
           top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
           top_str = " | ".join(f"{k}:{v}" for k, v in top) if top else "N/A"
 
           msg = (
-              "🛰️ تحديث الراصد السري (v11 Global Clean + Speed)\n"
-              f"• العقد النظيفة: {total_nodes}\n"
-              f"• عدد الدول: {total_countries}\n"
+              "🛰️ تحديث الراصد السري (v12 Global Clean + SS-2022 + gRPC + MTBF)\n"
+              f"• العقد النظيفة: {total_nodes} ({total_countries} دولة)\n"
+              f"• البروتوكولات: gRPC={grpc_nodes} | SS-2022={ss2022_nodes}\n"
+              f"• الاستقرار (MTBF): avg={m_avg} (Veteran={m_vet} | Proven={m_prv})\n"
               f"• أبرز الدول: {top_str}"
           )
           data = urllib.parse.urlencode({"chat_id": cid, "text": msg}).encode("utf-8")
