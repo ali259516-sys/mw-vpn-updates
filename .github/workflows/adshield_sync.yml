@@ -1,0 +1,157 @@
+name: MW AdShield Daily Binary Sync
+
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mw-adshield-sync
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Build & Self-Verify adshield.bin.gz
+        id: build
+        run: |
+          set -euo pipefail
+          python3 scripts/adshield_builder.py --out /tmp/adshield.bin --gzip | tee /tmp/adshield_build.log
+          BIN_BYTES="$(stat -c%s /tmp/adshield.bin)"
+          GZ_BYTES="$(stat -c%s /tmp/adshield.bin.gz)"
+          if [ "$BIN_BYTES" -lt 102400 ]; then
+            echo "[ABORT] حجم adshield.bin صغير جداً (${BIN_BYTES} B) — يبدو أن مصادر القوائم فشلت. تم إلغاء النشر لحماية القاعدة الحية."
+            exit 1
+          fi
+          BIN_KB="$(awk "BEGIN {printf \"%.1f\", ${BIN_BYTES}/1024}")"
+          GZ_KB="$(awk "BEGIN {printf \"%.1f\", ${GZ_BYTES}/1024}")"
+          SHA256="$(sha256sum /tmp/adshield.bin.gz | awk '{print $1}')"
+          RULES_LINE="$(grep 'القواعد:' /tmp/adshield_build.log | head -n 1 | tr -d '\r\n' | sed 's/^[[:space:]•]*//' || true)"
+          echo "bin_kb=$BIN_KB" >> "$GITHUB_OUTPUT"
+          echo "gz_kb=$GZ_KB" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256:0:16}" >> "$GITHUB_OUTPUT"
+          echo "rules_line=$RULES_LINE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish adshield.bin.gz to feeds branch
+        id: publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch feeds "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/feeds_repo
+          cd /tmp/feeds_repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          pushed=0
+          changed=false
+          for attempt in 1 2 3; do
+            cp /tmp/adshield.bin.gz ./adshield.bin.gz
+            if [ -z "$(git status --porcelain adshield.bin.gz)" ]; then
+              echo "[=] adshield.bin.gz لم يتغير — لا حاجة لـ commit."
+              pushed=1
+              break
+            fi
+            git add adshield.bin.gz
+            git commit -m "chore(adshield): update adshield.bin.gz ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            if git push origin feeds; then
+              changed=true
+              pushed=1
+              break
+            fi
+            echo "[WARN] تعارض push على feeds (محاولة $attempt/3) — جاري تحديث الفرع وإعادة المحاولة..."
+            git fetch --depth 1 origin feeds
+            git reset --hard origin/feeds
+          done
+
+          if [ "$pushed" -ne 1 ]; then
+            echo "[ERROR] فشل رفع adshield.bin.gz إلى فرع feeds بعد 3 محاولات."
+            exit 1
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Purge jsDelivr & Sync Cloudflare Mirror
+        id: mirror
+        env:
+          CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -sS -m 10 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/adshield.bin.gz" >/dev/null || true
+
+          MIRROR_RES="SKIPPED"
+          if [ -n "$CTRL_MIRROR_SYNC_URL" ] && [ -n "$MIRROR_SYNC_TOKEN" ]; then
+            case "$CTRL_MIRROR_SYNC_URL" in
+              *\?*) SEP="&" ;;
+              *)    SEP="?" ;;
+            esac
+            HTTP_CODE="$(curl -sS --max-time 25 --retry 2 --retry-delay 2 \
+              -o /tmp/mirror_resp.txt -w "%{http_code}" \
+              -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=adshield.bin.gz" \
+              -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
+              -H "Content-Type: application/gzip" \
+              --data-binary @/tmp/adshield.bin.gz || true)"
+            HTTP_CODE="$(printf '%s' "${HTTP_CODE:-000}" | tr -d '\r\n')"
+            if [ "$HTTP_CODE" = "200" ]; then
+              MIRROR_RES="OK (HTTP 200)"
+            else
+              RESP_SNIP="$(head -c 120 /tmp/mirror_resp.txt 2>/dev/null | tr '\n\r' ' ' || true)"
+              MIRROR_RES="HTTP ${HTTP_CODE} (${RESP_SNIP})"
+            fi
+          fi
+          echo "[i] Cloudflare Mirror Sync: $MIRROR_RES"
+          echo "status=$MIRROR_RES" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Telegram
+        if: always()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          BIN_KB: ${{ steps.build.outputs.bin_kb }}
+          GZ_KB: ${{ steps.build.outputs.gz_kb }}
+          SHA_SHORT: ${{ steps.build.outputs.sha256 }}
+          RULES_LINE: ${{ steps.build.outputs.rules_line }}
+          FEEDS_CHANGED: ${{ steps.publish.outputs.changed }}
+          MIRROR_STATUS: ${{ steps.mirror.outputs.status }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, urllib.request
+          tok = os.environ.get("TG_BOT_TOKEN", "").strip()
+          cid = os.environ.get("TG_CHAT_ID", "").strip()
+          if not tok or not cid:
+              print("[TG] Missing secrets; skipping.")
+              raise SystemExit(0)
+          st = os.environ.get("JOB_STATUS", "unknown")
+          icon = "🛡️✅" if st == "success" else "🚨"
+          rules_txt = os.environ.get("RULES_LINE", "").strip()
+          rules_row = f"• {rules_txt}\n" if rules_txt else ""
+          msg = (
+              f"{icon} MW AdShield Cloud Sync ({os.environ.get('GITHUB_REPOSITORY', '')})\n"
+              f"• الحالة: {st} | feeds: {os.environ.get('FEEDS_CHANGED', '?')}\n"
+              f"• الحجم: {os.environ.get('BIN_KB', '?')} KB (gz: {os.environ.get('GZ_KB', '?')} KB)\n"
+              f"• SHA-256: {os.environ.get('SHA_SHORT', '?')}...\n"
+              f"{rules_row}"
+              f"• مرآة Cloudflare: {os.environ.get('MIRROR_STATUS', '?')}"
+          )
+          data = json.dumps({"chat_id": cid, "text": msg, "disable_web_page_preview": True}).encode("utf-8")
+          req = urllib.request.Request(
+              f"https://api.telegram.org/bot{tok}/sendMessage",
+              data=data,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  print(f"[TG] HTTP {r.status}")
+          except Exception as e:
+              print(f"[TG] Failed: {e}")
+          PYEOF
