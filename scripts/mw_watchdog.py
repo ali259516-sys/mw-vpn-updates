@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, gzip, ipaddress, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, gzip, ipaddress, json, os, re, struct, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zlib
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +22,9 @@ FCM_WARN_B64_BYTES = 3200
 MAX_FEED_AGE_HOURS = 8.0
 MAX_ROUTE_POOL_AGE_HOURS = 12.0
 REPO_WARN_KB = 250_000
+ADSHIELD_MAGIC = 0x5341574D
+MIN_ADSHIELD_RULES = 20_000
+MAX_ADSHIELD_AGE_HOURS = 36.0
 
 ICHANCY_CORE_CCS = {
     "CA", "FI", "NO", "DE", "IE", "CH", "AT", "CZ", "PL", "BR", "JP", "SG", "JO", "EG",
@@ -30,6 +33,81 @@ BLOCKED_CCS = {
     "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SD", "SS",
     "VE", "YE", "IQ", "LY", "SO", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
 }
+
+def http_get_bytes(url, timeout=20, extra_headers=None, retries=2, max_bytes=6 * 1024 * 1024):
+    hdrs = {"User-Agent": "MW-Watchdog/5.1", "Accept-Encoding": "identity"}
+    if extra_headers:
+        hdrs.update(extra_headers)
+    last_err = None
+    for i in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers=hdrs, method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                hl = {k.lower(): v for k, v in r.headers.items()}
+                return r.status, hl, r.read(max_bytes)
+        except Exception as e:
+            last_err = e
+            if i < retries:
+                time.sleep(1.5)
+    raise last_err
+
+def check_adshield_health(alerts, base_m, bust):
+    gh_gz_len = 0
+    try:
+        st, _, gz_raw = http_get_bytes(
+            f"https://raw.githubusercontent.com/{OWNER}/{REPO}/feeds/adshield.bin.gz?t={bust}",
+            timeout=25,
+            max_bytes=6 * 1024 * 1024,
+        )
+        if st != 200 or len(gz_raw) < 32 or gz_raw[:2] != b"\x1f\x8b":
+            alerts.append(f"❌ تلف أو غياب feeds/adshield.bin.gz على GitHub (HTTP {st}, {len(gz_raw)} B)!")
+        else:
+            gh_gz_len = len(gz_raw)
+            blob = gzip.decompress(gz_raw)
+            if len(blob) < 56:
+                alerts.append("❌ قاعدة adshield.bin بعد فك الضغط تالفة (<56 B)!")
+            else:
+                magic, ver, _fl, seq, _seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack(
+                    "<IHHQQIIIIIIII", blob[:56]
+                )
+                if magic != ADSHIELD_MAGIC or ver != 1:
+                    alerts.append(f"❌ ترويسة MWAS غير صالحة في adshield.bin (magic={magic:#x}, ver={ver})!")
+                elif bblk == 0 or boff + bblk * 64 > len(blob) or hoff + hcnt * 8 > len(blob) or coff + ccnt * 12 > len(blob):
+                    alerts.append("❌ حدود أقسام adshield.bin غير صالحة أو مبتورة!")
+                elif (zlib.crc32(blob[56:]) & 0xFFFFFFFF) != crc:
+                    alerts.append("❌ فشل فحص السلامة CRC32 لقاعدة adshield.bin!")
+                else:
+                    if hcnt < MIN_ADSHIELD_RULES:
+                        alerts.append(f"⚠️ انخفاض قواعد AdShield إلى {hcnt} (الحد الآمن: {MIN_ADSHIELD_RULES}).")
+                    if 1_700_000_000 <= seq <= 2_100_000_000:
+                        ads_age_h = (time.time() - seq) / 3600.0
+                        if ads_age_h > MAX_ADSHIELD_AGE_HOURS:
+                            alerts.append(f"⚠️ قاعدة AdShield لم تتحدّث منذ {ads_age_h:.1f} ساعة!")
+    except Exception as e:
+        alerts.append(f"❌ خطأ بفحص قاعدة feeds/adshield.bin.gz: {e}")
+
+    for label, probe_url in (
+        ("مرآة Cloudflare", f"{base_m}adshield.bin.gz"),
+        ("jsDelivr", f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz"),
+    ):
+        try:
+            st, hl, head = http_get_bytes(
+                probe_url,
+                timeout=15,
+                extra_headers={"Range": "bytes=0-63"},
+                max_bytes=64,
+            )
+            cr = hl.get("content-range", "")
+            tot_s = cr.rsplit("/", 1)[-1].strip() if "/" in cr else hl.get("content-length", "")
+            tot_b = int(tot_s) if tot_s.isdigit() else 0
+            if st not in (200, 206) or head[:2] != b"\x1f\x8b":
+                alerts.append(f"❌ {label} أعادت محتوى غير صالح لـ adshield.bin.gz (HTTP {st}).")
+            elif tot_b > 0 and tot_b < 50_000:
+                alerts.append(f"⚠️ حجم adshield.bin.gz في {label} صغير جداً ({tot_b} B).")
+            elif gh_gz_len > 0 and tot_b > 0 and abs(tot_b - gh_gz_len) > 512 * 1024:
+                alerts.append(f"⚠️ تفاوت غير طبيعي بحجم adshield.bin.gz في {label} ({tot_b} B vs GH {gh_gz_len} B).")
+        except Exception as e:
+            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {e}")
 
 def http_get(url, timeout=15, extra_headers=None, retries=2):
     hdrs = {"User-Agent": "MW-Watchdog/5.0"}
@@ -441,12 +519,13 @@ def main():
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
 
+    check_adshield_health(alerts, base_m, bust)
     check_github_health(alerts)
 
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.0):\n\n" + "\n".join(alerts))
+        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.1):\n\n" + "\n".join(alerts))
         sys.exit(1)
-    print("[✓] Watchdog v5.0: All channels, ECDSA sigs, Mirror v4 (/health+KV), Workers, Feeds, Route-Pool, Repo size & Workflows healthy.")
+    print("[✓] Watchdog v5.1: All channels, ECDSA sigs, Mirror v4.1 (/health+KV), Workers, Feeds, Route-Pool, AdShield, Repo size & Workflows healthy.")
 
 if __name__ == "__main__":
     main()
