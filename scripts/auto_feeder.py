@@ -3161,6 +3161,380 @@ def _mw_extract_hint_cc(line: str) -> str:
     return ""
 
 
+# ============================================================================
+# Global 3-Tier CIDR Radar (Cloud Exact AWS/OCI/GCP + Global IPv4 Binary Search)
+# Rescues hidden/untagged/mislabeled EG, Gulf (no AE), and Rare Global servers
+# ============================================================================
+import bisect as _mw_bisect
+import gzip as _mw_gzip
+import heapq as _mw_heapq
+import socket as _mw_sock
+import struct as _mw_struct
+
+_MW_CLOUD_REGION_TO_CC = {
+    # AWS
+    "me-south-1": "BH", "me-central-1": "AE",
+    "eu-central-2": "CH", "eu-north-1": "SE", "eu-south-1": "IT", "eu-south-2": "ES", "eu-west-1": "IE",
+    "sa-east-1": "BR", "af-south-1": "ZA", "ca-central-1": "CA", "ca-west-1": "CA", "mx-central-1": "MX",
+    "ap-south-1": "IN", "ap-south-2": "IN", "ap-northeast-2": "KR",
+    "ap-southeast-2": "AU", "ap-southeast-3": "ID", "ap-southeast-4": "AU",
+    "ap-southeast-5": "MY", "ap-southeast-7": "TH", "ap-east-2": "TW",
+    # Oracle Cloud (OCI)
+    "me-jeddah-1": "SA", "me-riyadh-1": "SA", "me-dubai-1": "AE", "me-abudhabi-1": "AE",
+    "eu-zurich-1": "CH", "eu-stockholm-1": "SE", "eu-milan-1": "IT",
+    "eu-madrid-1": "ES", "eu-madrid-3": "ES", "eu-jovanovac-1": "RS",
+    "sa-saopaulo-1": "BR", "sa-vinhedo-1": "BR", "sa-santiago-1": "CL",
+    "sa-valparaiso-1": "CL", "sa-bogota-1": "CO", "af-johannesburg-1": "ZA",
+    "ca-toronto-1": "CA", "ca-montreal-1": "CA", "mx-queretaro-1": "MX", "mx-monterrey-1": "MX",
+    "ap-mumbai-1": "IN", "ap-hyderabad-1": "IN", "ap-seoul-1": "KR", "ap-chuncheon-1": "KR",
+    "ap-sydney-1": "AU", "ap-melbourne-1": "AU", "ap-batam-1": "ID",
+    # Google Cloud (GCP)
+    "me-central1": "QA", "me-central2": "SA",
+    "europe-north1": "FI", "europe-north2": "SE", "europe-west6": "CH",
+    "europe-west8": "IT", "europe-west12": "IT", "europe-southwest1": "ES",
+    "europe-central2": "PL", "europe-west1": "BE",
+    "southamerica-east1": "BR", "southamerica-west1": "CL", "africa-south1": "ZA",
+    "northamerica-northeast1": "CA", "northamerica-northeast2": "CA", "northamerica-south1": "MX",
+    "asia-south1": "IN", "asia-south2": "IN", "asia-east1": "TW",
+    "asia-northeast3": "KR", "asia-southeast2": "ID",
+    "australia-southeast1": "AU", "australia-southeast2": "AU",
+}
+
+_MW_CLOUD_HOST_REGION_RE = re.compile(
+    r"(?:^|[.\-_])(" + "|".join(sorted((re.escape(k) for k in _MW_CLOUD_REGION_TO_CC), key=len, reverse=True)) + r")(?:$|[.\-_])",
+    re.I,
+)
+
+# Built-in offline fallback CIDRs (Cloud Gulf + Regional RIR blocks for EG/SA/QA/KW/BH/OM)
+_MW_STATIC_CLOUD_CIDRS = (
+    # AWS Bahrain (me-south-1)
+    ("15.184.0.0/15", "BH"), ("157.175.0.0/16", "BH"), ("16.24.0.0/16", "BH"),
+    # Oracle Cloud Saudi Arabia (Jeddah / Riyadh)
+    ("158.101.224.0/20", "SA"), ("193.123.64.0/19", "SA"), ("129.151.128.0/19", "SA"),
+    ("140.238.128.0/19", "SA"),
+    # GCP Qatar (me-central1) & Dammam (me-central2)
+    ("34.18.0.0/16", "QA"), ("34.166.0.0/16", "SA"),
+)
+
+_MW_STATIC_GLOBAL_CIDRS = (
+    # Egypt (TE Data / WE, Vodafone EG, Orange EG, Etisalat EG)
+    ("41.32.0.0/12", "EG"), ("156.192.0.0/11", "EG"), ("197.32.0.0/11", "EG"),
+    ("41.128.0.0/12", "EG"), ("196.128.0.0/11", "EG"), ("102.40.0.0/13", "EG"),
+    # Saudi Arabia (STC, Mobily, Zain)
+    ("2.88.0.0/14", "SA"), ("5.41.0.0/16", "SA"), ("37.216.0.0/14", "SA"),
+    ("188.48.0.0/13", "SA"), ("93.168.0.0/14", "SA"), ("51.36.0.0/14", "SA"),
+    # Qatar (Ooredoo, Vodafone QA)
+    ("37.210.0.0/15", "QA"), ("78.100.0.0/15", "QA"), ("82.148.96.0/19", "QA"),
+    # Kuwait (Zain, Ooredoo, stc KW)
+    ("37.36.0.0/14", "KW"), ("188.70.0.0/15", "KW"), ("94.128.0.0/15", "KW"),
+    # Bahrain (Batelco, Zain, stc BH)
+    ("37.131.0.0/16", "BH"), ("77.69.128.0/17", "BH"), ("89.148.0.0/17", "BH"),
+    # Oman (Omantel, Ooredoo OM)
+    ("5.36.0.0/15", "OM"), ("37.40.0.0/14", "OM"), ("85.154.0.0/16", "OM"),
+)
+
+_MW_INVALID_GEO_CCS = {"ZZ", "XX", "EU", "AP", "A1", "A2", "T1"}
+
+
+def _mw_ipv4_to_u32(ip_s: str, allow_int: bool = False) -> int:
+    if not ip_s:
+        return -1
+    if allow_int and ip_s.isdigit():
+        val = int(ip_s)
+        return val if 0 <= val <= 0xFFFFFFFF else -1
+    if ip_s.count(".") != 3:
+        return -1
+    try:
+        return _mw_struct.unpack("!I", _mw_sock.inet_aton(ip_s))[0]
+    except OSError:
+        return -1
+
+
+def _mw_cidr_to_range(cidr_s: str):
+    if "/" not in cidr_s:
+        return None
+    ip_part, pfx_part = cidr_s.split("/", 1)
+    u = _mw_ipv4_to_u32(ip_part.strip(), allow_int=False)
+    if u < 0:
+        return None
+    try:
+        pfx = int(pfx_part.strip())
+    except ValueError:
+        return None
+    if pfx < 0 or pfx > 32:
+        return None
+    if pfx == 0:
+        return (0, 0xFFFFFFFF)
+    mask = (0xFFFFFFFF << (32 - pfx)) & 0xFFFFFFFF
+    start = u & mask
+    end = start | (~mask & 0xFFFFFFFF)
+    return (start, end)
+
+
+def _mw_flatten_cidr_intervals(raw_intervals: list):
+    """Flatten arbitrary overlapping (start, end, cc) intervals into strictly disjoint sorted arrays (most-specific wins)."""
+    if not raw_intervals:
+        return [], [], []
+    raw_intervals.sort(key=lambda x: (x[0], -x[1]))
+
+    disjoint = True
+    prev_e = -1
+    for s, e, _ in raw_intervals:
+        if s <= prev_e:
+            disjoint = False
+            break
+        prev_e = e
+
+    if disjoint:
+        starts, ends, ccs = [], [], []
+        for s, e, cc in raw_intervals:
+            if starts and ccs[-1] == cc and s == ends[-1] + 1:
+                ends[-1] = e
+            else:
+                starts.append(s)
+                ends.append(e)
+                ccs.append(cc)
+        return starts, ends, ccs
+
+    pts = set()
+    by_start = {}
+    for s, e, cc in raw_intervals:
+        pts.add(s)
+        pts.add(e + 1)
+        by_start.setdefault(s, []).append((e - s, e, cc))
+
+    sorted_pts = sorted(pts)
+    heap = []
+    starts, ends, ccs = [], [], []
+    for i in range(len(sorted_pts) - 1):
+        p = sorted_pts[i]
+        nxt = sorted_pts[i + 1]
+        for item in by_start.get(p, ()):
+            _mw_heapq.heappush(heap, item)
+        while heap and heap[0][1] < p:
+            _mw_heapq.heappop(heap)
+        if heap and p <= nxt - 1:
+            cc = heap[0][2]
+            seg_e = nxt - 1
+            if starts and ccs[-1] == cc and p == ends[-1] + 1:
+                ends[-1] = seg_e
+            else:
+                starts.append(p)
+                ends.append(seg_e)
+                ccs.append(cc)
+    return starts, ends, ccs
+
+
+class _MwGlobalCidrRadar:
+    def __init__(self, cloud_raw: list, global_raw: list):
+        self.c_starts, self.c_ends, self.c_ccs = _mw_flatten_cidr_intervals(cloud_raw)
+        self.g_starts, self.g_ends, self.g_ccs = _mw_flatten_cidr_intervals(global_raw)
+        self._cache = {}
+
+    @staticmethod
+    def _bsearch(starts: list, ends: list, ccs: list, ip_u32: int) -> str:
+        if not starts:
+            return ""
+        idx = _mw_bisect.bisect_right(starts, ip_u32) - 1
+        if idx >= 0 and ip_u32 <= ends[idx]:
+            return ccs[idx]
+        return ""
+
+    def lookup_host(self, host: str):
+        """Return (cc, tier) where tier is 'cloud', 'global', or '' (skips CDN/Anycast & non-global IPs)."""
+        h = (host or "").strip().lower().strip("[]")
+        if not h:
+            return "", ""
+        hit = self._cache.get(h)
+        if hit is not None:
+            return hit
+
+        res = ("", "")
+        u32 = _mw_ipv4_to_u32(h, allow_int=False)
+        if u32 >= 0:
+            try:
+                addr = ipaddress.IPv4Address(u32)
+                if addr.is_global and not _is_cdn_ip_v7(h):
+                    cc = self._bsearch(self.c_starts, self.c_ends, self.c_ccs, u32)
+                    if cc:
+                        res = (cc, "cloud")
+                    else:
+                        cc = self._bsearch(self.g_starts, self.g_ends, self.g_ccs, u32)
+                        if cc:
+                            res = (cc, "global")
+            except Exception:
+                res = ("", "")
+        else:
+            m = _MW_CLOUD_HOST_REGION_RE.search(h)
+            if m:
+                cc = _MW_CLOUD_REGION_TO_CC.get(m.group(1).lower(), "")
+                if cc:
+                    res = (cc, "cloud")
+
+        if len(self._cache) < 40000:
+            self._cache[h] = res
+        return res
+
+    def lookup_candidate(self, cand: dict):
+        h = str(cand.get("host") or "").strip()
+        if not h:
+            u = str(cand.get("uri") or "").strip()
+            if u and not u.lower().startswith("vmess://"):
+                try:
+                    h = urllib.parse.urlsplit(u).hostname or ""
+                except Exception:
+                    h = ""
+        return self.lookup_host(h)
+
+
+def _mw_fetch_text_quick(url: str, timeout: int = 8) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "MW-CIDR-Radar/1.0", "Accept-Encoding": "gzip, identity"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        if (r.headers.get("Content-Encoding") or "").lower() == "gzip" or raw[:2] == b"\x1f\x8b":
+            raw = _mw_gzip.decompress(raw)
+        return raw.decode("utf-8", "ignore")
+
+
+def _mw_load_global_cidr_radar(offline: bool = False) -> _MwGlobalCidrRadar:
+    t0 = time.time()
+    cloud_raw = []
+    global_raw = []
+
+    for cidr, cc in _MW_STATIC_CLOUD_CIDRS:
+        rng = _mw_cidr_to_range(cidr)
+        if rng:
+            cloud_raw.append((rng[0], rng[1], cc))
+
+    if offline or os.environ.get("MW_CIDR_OFFLINE") == "1":
+        for cidr, cc in _MW_STATIC_GLOBAL_CIDRS:
+            rng = _mw_cidr_to_range(cidr)
+            if rng:
+                global_raw.append((rng[0], rng[1], cc))
+        return _MwGlobalCidrRadar(cloud_raw, global_raw)
+
+    def _pull_aws():
+        out = []
+        try:
+            obj = json.loads(_mw_fetch_text_quick("https://ip-ranges.amazonaws.com/ip-ranges.json", 8))
+            for p in (obj.get("prefixes") or []):
+                cc = _MW_CLOUD_REGION_TO_CC.get(str(p.get("region") or "").lower())
+                if not cc:
+                    continue
+                rng = _mw_cidr_to_range(str(p.get("ip_prefix") or ""))
+                if rng:
+                    out.append((rng[0], rng[1], cc))
+        except Exception:
+            pass
+        return out
+
+    def _pull_oci():
+        out = []
+        try:
+            obj = json.loads(_mw_fetch_text_quick("https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json", 8))
+            for reg in (obj.get("regions") or []):
+                cc = _MW_CLOUD_REGION_TO_CC.get(str(reg.get("region") or "").lower())
+                if not cc:
+                    continue
+                for c in (reg.get("cidrs") or []):
+                    rng = _mw_cidr_to_range(str(c.get("cidr") or ""))
+                    if rng:
+                        out.append((rng[0], rng[1], cc))
+        except Exception:
+            pass
+        return out
+
+    def _pull_gcp():
+        out = []
+        try:
+            obj = json.loads(_mw_fetch_text_quick("https://www.gstatic.com/ipranges/cloud.json", 8))
+            for p in (obj.get("prefixes") or []):
+                cc = _MW_CLOUD_REGION_TO_CC.get(str(p.get("scope") or "").lower())
+                if not cc:
+                    continue
+                rng = _mw_cidr_to_range(str(p.get("ipv4Prefix") or ""))
+                if rng:
+                    out.append((rng[0], rng[1], cc))
+        except Exception:
+            pass
+        return out
+
+    def _pull_global_csv():
+        urls = (
+            "https://cdn.jsdelivr.net/npm/@ip-location-db/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv",
+            "https://raw.githubusercontent.com/sapics/ip-location-db/main/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv",
+            "https://raw.githubusercontent.com/sapics/ip-location-db/main/iptoasn-country/iptoasn-country-ipv4.csv",
+        )
+        for u in urls:
+            try:
+                txt = _mw_fetch_text_quick(u, 10)
+                if len(txt) < 10000:
+                    continue
+                out = []
+                for ln in txt.splitlines():
+                    parts = ln.split(",")
+                    if len(parts) < 3:
+                        continue
+                    cc = parts[2].strip().upper()
+                    if len(cc) != 2 or not cc.isalpha() or cc in _MW_INVALID_GEO_CCS:
+                        continue
+                    s_u = _mw_ipv4_to_u32(parts[0].strip(), allow_int=True)
+                    e_u = _mw_ipv4_to_u32(parts[1].strip(), allow_int=True)
+                    if 0 <= s_u <= e_u:
+                        out.append((s_u, e_u, cc))
+                if len(out) > 10000:
+                    return out
+            except Exception:
+                continue
+        return []
+
+    ex = None
+    try:
+        from concurrent.futures import ThreadPoolExecutor as _TPE
+        ex = _TPE(max_workers=4)
+        deadline = time.time() + 14.0
+        f_aws = ex.submit(_pull_aws)
+        f_oci = ex.submit(_pull_oci)
+        f_gcp = ex.submit(_pull_gcp)
+        f_glb = ex.submit(_pull_global_csv)
+        for fut, target_arr in (
+            (f_aws, cloud_raw),
+            (f_oci, cloud_raw),
+            (f_gcp, cloud_raw),
+            (f_glb, global_raw),
+        ):
+            rem = max(0.5, deadline - time.time())
+            try:
+                target_arr.extend(fut.result(timeout=rem))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    finally:
+        if ex is not None:
+            try:
+                ex.shutdown(wait=False, cancel_futures=True)
+            except TypeError:
+                ex.shutdown(wait=False)
+
+    # Keep global_raw strictly disjoint for O(N) fast-path; inject static RIR blocks only on live CSV failure
+    if not global_raw:
+        for cidr, cc in _MW_STATIC_GLOBAL_CIDRS:
+            rng = _mw_cidr_to_range(cidr)
+            if rng:
+                global_raw.append((rng[0], rng[1], cc))
+
+    radar = _MwGlobalCidrRadar(cloud_raw, global_raw)
+    print(
+        f"[CIDR-RADAR] Index ready in {time.time() - t0:.2f}s "
+        f"(Cloud={len(radar.c_starts)} ranges | Global={len(radar.g_starts)} ranges)"
+    )
+    return radar
+
+
 def classify_hint_bucket(line: str, feed_bucket: str) -> str:
     cc = _mw_extract_hint_cc(line)
     if cc and cc not in BLOCKED_COUNTRIES:
@@ -5693,9 +6067,52 @@ def main() -> int:
                         return picked
         return picked
 
-    # 4c) Rare-Country Fast-Lane: feed-interleaved Round-Robin across ALL non-saturated countries
-    rare_by_cc_pool = {}
+    # 4b.5) Global 3-Tier CIDR Radar: uncover hidden/untagged/disguised EG, Gulf (no AE) & Rare Global nodes
     _all_feed_buckets = [b for b in (near_buckets + eu_buckets + global_buckets) if b]
+    _radar_rescued = 0
+    _radar_vip = 0
+    _radar_rare = 0
+    _radar_ccs = set()
+    if _all_feed_buckets:
+        try:
+            _cidr_radar = _mw_load_global_cidr_radar()
+            for _b in _all_feed_buckets:
+                for _it in _b:
+                    _rcc, _rtier = _cidr_radar.lookup_candidate(_it)
+                    if not _rcc or _rcc in BLOCKED_COUNTRIES:
+                        continue
+                    _old_cc = (_it.get("hint_cc") or "").upper()
+                    _is_vip_cc = (_rcc in _EG_GULF_ALERT_CC)
+                    if (
+                        not _old_cc
+                        or (_is_vip_cc and _old_cc != _rcc)
+                        or (_old_cc in _MW_SATURATED_CCS and _rcc not in _MW_SATURATED_CCS)
+                    ):
+                        _it["hint_cc"] = _rcc
+                        _it["cidr_cc"] = _rcc
+                        _it["cidr_tier"] = _rtier
+                        if _is_vip_cc or _rcc in NEAR_LOW_PING_COUNTRIES:
+                            _it["hint_bucket"] = "NEAR"
+                        if _is_vip_cc:
+                            _radar_rescued += 1
+                            _radar_vip += 1
+                            _radar_ccs.add(_rcc)
+                        elif _rcc not in _MW_SATURATED_CCS:
+                            _radar_rescued += 1
+                            _radar_rare += 1
+                            _radar_ccs.add(_rcc)
+                    elif _old_cc == _rcc:
+                        _it["cidr_cc"] = _rcc
+                        _it["cidr_tier"] = _rtier
+            print(
+                f"[CIDR-RADAR] Rescued {_radar_rescued} hidden/disguised rare candidates across {len(_radar_ccs)} countries "
+                f"(VIP EG/Gulf={_radar_vip} | Rare Global={_radar_rare})"
+            )
+        except Exception as _rad_err:
+            print(f"[CIDR-RADAR] Skip: {_rad_err}")
+
+    # 4c) Rare-Country Fast-Lane: 3-Tier Priority (EG/Gulf VIP -> Near -> Rare Global -> Rare EU)
+    rare_by_cc_pool = {}
     if _all_feed_buckets:
         _max_blen = max(len(b) for b in _all_feed_buckets)
         for _pos in range(_max_blen):
@@ -5705,15 +6122,51 @@ def main() -> int:
                     _hcc = (_it.get("hint_cc") or "").upper()
                     if _hcc and _hcc not in _MW_SATURATED_CCS and _hcc not in BLOCKED_COUNTRIES:
                         rare_by_cc_pool.setdefault(_hcc, []).append(_it)
+        # Prioritize IP/CIDR-confirmed nodes ahead of text-only tag guesses inside each country
+        for _kcc, _arr in rare_by_cc_pool.items():
+            if len(_arr) > 1:
+                _arr.sort(key=lambda x: (0 if x.get("cidr_tier") == "cloud" else (1 if x.get("cidr_cc") else 2)))
 
     rare_cands = []
     _rare_picked_ids = set()
     if rare_by_cc_pool:
+        # Express VIP Burst: guarantee top slots for EG/SA/QA/KW/BH/OM before general Round-Robin
+        _vip_keys = sorted(c for c in rare_by_cc_pool if c in _EG_GULF_ALERT_CC)
+        _v_idx = {}
+        if _vip_keys:
+            _v_idx = {k: 0 for k in _vip_keys}
+            _vip_cap = min(600, MAX_RARE_CANDIDATES // 4)
+            while len(rare_cands) < _vip_cap:
+                _vprog = False
+                for _vk in _vip_keys:
+                    _vi = _v_idx[_vk]
+                    _varr = rare_by_cc_pool[_vk]
+                    if _vi < len(_varr):
+                        _vn = _varr[_vi]
+                        _v_idx[_vk] = _vi + 1
+                        _vnid = id(_vn)
+                        if _vnid not in _rare_picked_ids:
+                            _rare_picked_ids.add(_vnid)
+                            _vn["hint_bucket"] = "NEAR"
+                            rare_cands.append(_vn)
+                            _vprog = True
+                            if len(rare_cands) >= _vip_cap:
+                                break
+                if not _vprog:
+                    break
+
         _r_keys = sorted(
             rare_by_cc_pool.keys(),
-            key=lambda c: (0 if c in NEAR_LOW_PING_COUNTRIES else (1 if c not in EU_LOW_PING_COUNTRIES else 2), c),
+            key=lambda c: (
+                0 if c in _EG_GULF_ALERT_CC else (
+                    1 if c in NEAR_LOW_PING_COUNTRIES else (
+                        2 if c not in EU_LOW_PING_COUNTRIES else 3
+                    )
+                ),
+                c,
+            ),
         )
-        _r_idx = {k: 0 for k in _r_keys}
+        _r_idx = {k: _v_idx.get(k, 0) for k in _r_keys}
         while len(rare_cands) < MAX_RARE_CANDIDATES:
             progressed = False
             for k in _r_keys:
