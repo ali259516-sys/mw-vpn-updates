@@ -315,8 +315,25 @@ def main():
 
     try:
         cdn_u = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/update.json?t={bust}"))
-        if int(cdn_u.get("seq", 0)) < ch_seqs.get("update.json", 0):
-            alerts.append(f"⚠️ كاش jsDelivr متأخر في update.json (cdn={cdn_u.get('seq')} < main={ch_seqs.get('update.json')}).")
+        main_seq = int(ch_seqs.get("update.json") or 0)
+        if int(cdn_u.get("seq") or 0) < main_seq:
+            import time as _t_purge
+            for _pfn in ("update.json", "ads.json", "push.json"):
+                try:
+                    http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
+                except Exception:
+                    pass
+            for _wait_s in (5, 10, 15):
+                _t_purge.sleep(_wait_s)
+                try:
+                    cdn_u = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/update.json?t={int(_t_purge.time())}"))
+                    if int(cdn_u.get("seq") or 0) >= main_seq:
+                        print(f"[WATCHDOG] Auto-Purge synced jsDelivr update.json (seq={cdn_u.get('seq')})")
+                        break
+                except Exception:
+                    pass
+            if int(cdn_u.get("seq") or 0) < main_seq:
+                alerts.append(f"⚠️ كاش jsDelivr متأخر في update.json حتى بعد Auto-Purge (cdn={cdn_u.get('seq')} < main={main_seq}).")
     except Exception as e:
         alerts.append(f"❌ تعذّر الوصول لـ jsDelivr (update.json): {e}")
 
