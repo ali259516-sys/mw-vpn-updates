@@ -290,7 +290,11 @@ def main():
                     verify_ecdsa(f"MWVPN_NET_V1|{seq}|{nb}", str(obj.get("sig_net", "")).strip(), pub_p, td, "wd_net")
 
                 gz_len = len(base64.b64encode(gzip.compress(raw.encode("utf-8"), compresslevel=9)))
-                if gz_len > FCM_WARN_B64_BYTES:
+                if ch == "network.json":
+                    net_raw_len = len(raw.encode("utf-8"))
+                    if net_raw_len > 131072:
+                        alerts.append(f"⚠️ حجم network.json تضخّم بشكل غير طبيعي ({net_raw_len} B > 128 KB).")
+                elif gz_len > FCM_WARN_B64_BYTES:
                     alerts.append(f"⚠️ حجم {ch} المضغوط وصل {gz_len} / 3650 B (اقترب من حد FCM).")
             except Exception as e:
                 alerts.append(f"❌ فشل التحقق التشفيري أو القراءة لـ {ch}: {e}")
