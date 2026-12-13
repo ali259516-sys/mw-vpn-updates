@@ -5569,7 +5569,7 @@ def main() -> int:
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
 
     print(
-        f"[INFO] Cloud Hunter v7.3 (Reality+Vision) Global Meta-Crawler verifying {len(candidates)} candidates "
+        f"[INFO] Cloud Hunter v7.5 (Reality+Vision+gRPC+SS-2022+MTBF) Global Meta-Crawler verifying {len(candidates)} candidates "
         f"(Prev={len(prev_cands)}, Rare={len(rare_cands)}, Near={len(near_cands)}, EU={len(eu_cands)}, Global={len(global_cands)}) "
         f"from {len(active_feeds)} active feeds (auto={len(auto_sources)}, new_auto={newly_discovered_sources}, quarantined={quarantined_count})."
     )
@@ -6186,10 +6186,18 @@ def main() -> int:
     avg_mtbf = int(sum(mtbf_scores) / max(1, len(mtbf_scores)))
     veteran_cnt = sum(1 for n in ordered_final if int(n.get("mtbf_score", 0) or 0) >= 65 and int(n.get("streak", 0) or 0) >= 4)
     proven_cnt = sum(1 for n in ordered_final if int(n.get("mtbf_score", 0) or 0) >= 42 and int(n.get("streak", 0) or 0) >= 2)
+    grpc_nodes = [n for n in ordered_final if n.get("transport") == "grpc" or "type=grpc" in str(n.get("uri", "")).lower()]
+    grpc_published = len(grpc_nodes)
+    grpc_by_proto = {}
+    for _gn in grpc_nodes:
+        _gp = str(_gn.get("proto") or "OTHER")
+        grpc_by_proto[_gp] = grpc_by_proto.get(_gp, 0) + 1
+    grpc_detail = ", ".join(f"{k}={v}" for k, v in sorted(grpc_by_proto.items()))
+    grpc_stats_suffix = f" | gRPC={grpc_published} ({grpc_detail})" if grpc_detail else f" | gRPC={grpc_published}"
 
     lines = [
         "==========================================================",
-        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.3 Reality+Vision Global Meta-Crawler {mode_label})",
+        f"MaintenanceWorld VPN — Cloud Hunter Stats (v7.5 Reality+Vision+gRPC+SS-2022+MTBF Global Meta-Crawler {mode_label})",
         f"Updated: {now_utc} | Scan Duration: {elapsed}s",
         f"Candidates: {len(candidates)} | Real-Verified: {len(verified)} | Published: {len(ordered_final)} | Countries: {len(cc_counts)} | AI-Clean: {ai_published} | CF-Clean: {cf_published}",
         f"Reputation: Prev-Kept={kept_from_prev} | Golden-Grace={grace_kept} | Dead-Purged={dead_prev} | Newly-Found={newly_verified} | MTBF avg={avg_mtbf} (Veteran={veteran_cnt}, Proven={proven_cnt})",
@@ -6197,7 +6205,7 @@ def main() -> int:
         f"Tier-0 Near/MENA Published: {near_added} ({near_cc_str})",
         f"Tier-1 Europe Published: {eu_added} | Filtered: Blocked-CC={blocked_dropped} | Slow-Drop={slow_dropped} | Fake-Near={fake_near_dropped}",
         f"Performance: RTT min={(min(rtts) if rtts else 0)}ms avg={avg_rtt}ms | Real Speed avg={avg_kbps} KB/s (tested={len(speeds)})",
-        "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())),
+        "Protocols: " + ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items())) + grpc_stats_suffix,
         "Smart-Route Priority: " + (", ".join(f"{c}={cc_counts.get(c, 0)}" for c in sorted(routed_ccs)) or "None"),
         f"Linked Ghost Pool: {ghost_exclusions.get('pool_count', 0)} isolated nodes | Ghost-Overlap-Excluded: {ghost_overlap_excluded} (Zero-Overlap: GUARANTEED)",
         "Top Exit Countries: " + top_cc_str,
@@ -6213,7 +6221,11 @@ def main() -> int:
         f.write(stats_text)
 
     meta_obj = {
-        "version": "7.3",
+        "version": "7.5",
+        "grpc_published": grpc_published,
+        "mtbf_avg": avg_mtbf,
+        "mtbf_veteran": veteran_cnt,
+        "mtbf_proven": proven_cnt,
         "ghost_pool_linked": ghost_exclusions.get("pool_count", 0),
         "ghost_overlap_excluded": ghost_overlap_excluded,
         "zero_overlap_guaranteed": True,
@@ -6246,14 +6258,15 @@ def main() -> int:
         protos_str = ", ".join(f"{k}={v}" for k, v in sorted(proto_counts.items()))
         top12_str = ", ".join(f"{k}={v}" for k, v in sorted(cc_counts.items(), key=lambda kv: -kv[1])[:12])
         tg_msg = (
-            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.3)\n"
+            f"🌍⚡ تقرير الراصد الرئيسي (Cloud Hunter v7.5)\n"
             f"⏱ {now_utc} | المدة: {elapsed}s\n"
             f"========================================\n"
             f"• المنشور: {len(ordered_final)} سيرفر ({len(cc_counts)} دولة)\n"
             f"• الفحص: {len(candidates)} مرشح ⟶ {len(verified)} شغّال\n"
             f"• السرعة: متوسط {avg_kbps} KB/s | البنغ: {(min(rtts) if rtts else 0)}–{avg_rtt}ms\n"
             f"• النظافة: CF={cf_published} | AI={ai_published} | قريب/عربي={near_added}\n"
-            f"• البروتوكولات: {protos_str}\n"
+            f"• البروتوكولات: {protos_str} | gRPC={grpc_published}\n"
+            f"• الاستقرار (MTBF): avg={avg_mtbf} (Veteran={veteran_cnt} | Proven={proven_cnt})\n"
             f"• أعلى الدول: {top12_str}\n"
             f"• العزل الصفري: Ghost={ghost_exclusions.get('pool_count', 0)} | مستبعد={ghost_overlap_excluded} ✓"
         )
