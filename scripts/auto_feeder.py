@@ -3851,12 +3851,14 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
         queries = [
             f"v2ray configs pushed:>={cutoff}",
             f"shadowsocks vless trojan subscription pushed:>={cutoff}",
+            f"ss2022 OR 2022-blake3 v2ray pushed:>={cutoff}",
+            f"vless grpc reality configs pushed:>={cutoff}",
             f"free v2ray nodes pushed:>={cutoff}",
             f"v2ray-configs countries pushed:>={cutoff}",
             f"proxypool v2ray sub pushed:>={cutoff}",
         ]
         good_file_re = re.compile(
-            r"(?:(?:^|/)(?:all|sub\d*|best|merged|valid|verified|tested|proxy_configs(?:_tested)?|ss|shadowsocks|trojan|vmess|vless|configs?|"
+            r"(?:(?:^|/)(?:all|sub\d*|best|merged|valid|verified|tested|proxy_configs(?:_tested)?|ss|ss2022|ss-2022|shadowsocks|grpc|reality|trojan|vmess|vless|configs?|"
             r"ae|sa|qa|kw|bh|om|jo|eg|tr|cy|ge|am|az|gr|bg|ro|de|it|fr|nl|gb|us|ca|sg|jp|au|nz|"
             r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ma|ke|ng)\.(?:txt|sub)$|"
             r"(?:^|/)(?:countries|country|splitted-by-country|location)/[^/]+(?:/proxy_configs)?\.(?:txt|sub)$)",
@@ -4804,6 +4806,9 @@ def fetch_feed(feed_tuple):
                 _auth = raw_uri.split("://", 1)[-1].split("@", 1)[0].strip()
             return (str(pn.get("proto") or ""), _auth[:40], _bhost)
 
+        proto_fast_lines = []
+        ss22_fast_cnt = 0
+        grpc_fast_cnt = 0
         rare_by_cc = {}
         sat_by_cc = {}
         unknown_lines = []
@@ -4827,6 +4832,26 @@ def fetch_feed(feed_tuple):
             cc = _mw_extract_hint_cc(ln)
             if (not cc or cc in BLOCKED_COUNTRIES) and feed_cc:
                 cc = feed_cc
+            # Priority-0 Fast Capture: never drop SS-2022 or gRPC due to saturated-country caps
+            _is_ss22_hit = lo_ln.startswith("ss://") and ("2022-blake3-" in lo_ln or "MjAyMi1ibGFrZTMt" in ln)
+            _is_grpc_hit = ("type=grpc" in lo_ln) and lo_ln.startswith(("vless://", "trojan://"))
+            if (_is_ss22_hit or _is_grpc_hit) and cc not in BLOCKED_COUNTRIES:
+                if (_is_ss22_hit and ss22_fast_cnt < 45) or (_is_grpc_hit and grpc_fast_cnt < 45):
+                    p_node = parse_compatible_node(ln)
+                    if p_node is not None and not _is_cf_worker_node(p_node, ln):
+                        _ck = _cdn_clone_key(p_node, ln)
+                        if _ck is not None:
+                            _cnt = cdn_backend_counts.get(_ck, 0)
+                            if _cnt >= 2:
+                                continue
+                            cdn_backend_counts[_ck] = _cnt + 1
+                        parsed_cache[ln] = p_node
+                        proto_fast_lines.append((ln, cc or ""))
+                        if p_node.get("proto") == "SS-2022":
+                            ss22_fast_cnt += 1
+                        elif p_node.get("transport") == "grpc":
+                            grpc_fast_cnt += 1
+                        continue
             if cc in BLOCKED_COUNTRIES:
                 if len(blocked_hint_lines) >= 30:
                     continue
@@ -4894,6 +4919,9 @@ def fetch_feed(feed_tuple):
                 unknown_lines.append((ln, ""))
 
         ordered = []
+        # Priority 0: High-value SS-2022 & gRPC nodes captured before caps
+        if proto_fast_lines:
+            ordered.extend(proto_fast_lines)
         # Priority 1: Round-robin across ALL rare countries found anywhere in the feed
         if rare_by_cc:
             r_keys = sorted(
@@ -4939,7 +4967,7 @@ def fetch_feed(feed_tuple):
         if blocked_hint_lines:
             ordered.extend(blocked_hint_lines)
 
-        eff_limit = limit + min(480, sum(len(v) for v in rare_by_cc.values()))
+        eff_limit = limit + min(480, sum(len(v) for v in rare_by_cc.values())) + len(proto_fast_lines)
         for ln, hint_cc in ordered:
             if len(out) >= eff_limit:
                 break
@@ -5554,19 +5582,49 @@ def main() -> int:
             if not progressed:
                 break
 
+    # 4d) High-Value Protocol Fast-Lane: reserve dedicated Java verification slots for SS-2022 & gRPC
+    proto_cands = []
+    _proto_picked_ids = set()
+    _ss22_reserved = 0
+    _grpc_reserved = 0
+    if _all_feed_buckets:
+        _max_plen = max(len(b) for b in _all_feed_buckets)
+        for _pos in range(_max_plen):
+            if _ss22_reserved >= 750 and _grpc_reserved >= 750:
+                break
+            for _b in _all_feed_buckets:
+                if _pos < len(_b):
+                    _it = _b[_pos]
+                    _nid = id(_it)
+                    if _nid in _rare_picked_ids or _nid in _proto_picked_ids:
+                        continue
+                    _is_s22 = (_it.get("proto") == "SS-2022")
+                    _is_grp = (_it.get("transport") == "grpc")
+                    if _is_s22 and _ss22_reserved < 750:
+                        _proto_picked_ids.add(_nid)
+                        proto_cands.append(_it)
+                        _ss22_reserved += 1
+                    elif _is_grp and _grpc_reserved < 750:
+                        _proto_picked_ids.add(_nid)
+                        proto_cands.append(_it)
+                        _grpc_reserved += 1
+
+    _reserved_ids = _rare_picked_ids | _proto_picked_ids
+
     def _strip_rare(buckets):
         out_b = []
         for _b in buckets:
-            rem = [_it for _it in _b if id(_it) not in _rare_picked_ids]
+            rem = [_it for _it in _b if id(_it) not in _reserved_ids]
             if rem:
                 out_b.append(rem)
         return out_b
 
     near_cands = round_robin_pick(_strip_rare(near_buckets), 3200)
     eu_cands = round_robin_pick(_strip_rare(eu_buckets), 2200)
-    global_cands = round_robin_pick(_strip_rare(global_buckets), 6500)
-    candidates = prev_cands + rare_cands + near_cands + eu_cands + global_cands
+    global_cands = round_robin_pick(_strip_rare(global_buckets), 5400)
+    candidates = prev_cands + rare_cands + proto_cands + near_cands + eu_cands + global_cands
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
+    print(f"[PROTO-LANE] Reserved {len(proto_cands)} verification slots (SS-2022={_ss22_reserved}, gRPC={_grpc_reserved})")
 
     print(
         f"[INFO] Cloud Hunter v7.5 (Reality+Vision+gRPC+SS-2022+MTBF) Global Meta-Crawler verifying {len(candidates)} candidates "
@@ -5754,7 +5812,7 @@ def main() -> int:
         else:
             _cnt_cloud += 1
 
-    proto_priority = {"VLESS-REALITY": 0, "SS-2022": 1, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
+    proto_priority = {"VLESS-REALITY": 0, "SS-2022": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
         # Turbo Composite Score v9 (MTBF-Aware): CF-Clean -> ISP/ASN -> Rarity -> Direct -> Effective Speed -> MTBF Tier -> Proto -> Effective Latency
@@ -5785,7 +5843,8 @@ def main() -> int:
         # Veteran stability promotion: a proven multi-day 280+ KB/s node outranks a transient 650 KB/s newcomer
         if mtbf_tier == 0 and speed_tier == 2 and eff_kbps >= 280:
             speed_tier = 1
-        direct_pen = 0 if n.get("direct") else 45
+        is_direct_like = bool(n.get("direct")) or (n.get("transport") == "grpc")
+        direct_pen = 0 if is_direct_like else 45
         mtbf_bonus = min(115, int(round(mtbf * 1.15)))
         speed_bonus = min(90, eff_kbps // 45)
         cc = str(n.get("real_cc", "") or "").upper()
@@ -5799,7 +5858,7 @@ def main() -> int:
             0 if n.get("cf_ok") else 1,
             cf_rep,
             rarity_tier,
-            0 if n.get("direct") else 1,
+            0 if is_direct_like else 1,
             speed_tier,
             mtbf_tier,
             proto_priority.get(n.get("proto", ""), 4),
