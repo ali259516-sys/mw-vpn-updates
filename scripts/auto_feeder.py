@@ -305,6 +305,21 @@ SEED_FEEDS = [
     ("GLOBAL", "Au1rxx-TH",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-TH.txt", 90),
     ("GLOBAL", "Au1rxx-VN",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-VN.txt", 90),
     ("GLOBAL", "Au1rxx-ZA",     "https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-ZA.txt", 90),
+    # --- Dedicated VIP Regional Feeds (Egypt, Gulf no-AE, Jordan) ---
+    ("NEAR",   "HuntRef2-BH", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/BH.txt", 160),
+    ("NEAR",   "HuntRef2-EG", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/EG.txt", 160),
+    ("NEAR",   "HuntRef2-JO", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/JO.txt", 160),
+    ("NEAR",   "HuntRef2-KW", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/KW.txt", 160),
+    ("NEAR",   "HuntRef2-OM", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/OM.txt", 160),
+    ("NEAR",   "HuntRef2-QA", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/QA.txt", 160),
+    ("NEAR",   "HuntRef2-SA", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/SA.txt", 160),
+    ("NEAR",   "HuntRef3-BH", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/BH.txt", 160),
+    ("NEAR",   "HuntRef3-EG", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/EG.txt", 160),
+    ("NEAR",   "HuntRef3-JO", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/JO.txt", 160),
+    ("NEAR",   "HuntRef3-OM", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/OM.txt", 160),
+    ("NEAR",   "HuntRef3-QA", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/QA.txt", 160),
+    ("NEAR",   "HuntRef3-SA", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/SA.txt", 160),
+    ("NEAR",   "OpenRay-OM", "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/OM.txt", 160),
 ]
 
 NEAR_LOW_PING_COUNTRIES = {
