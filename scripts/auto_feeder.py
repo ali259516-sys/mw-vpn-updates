@@ -5248,17 +5248,169 @@ def run_self_test() -> int:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def send_telegram(text: str) -> None:
+def send_telegram(text: str, parse_mode: str = "") -> None:
     tok = os.environ.get("TG_BOT_TOKEN", "").strip()
     cid = os.environ.get("TG_CHAT_ID", "").strip()
     if not tok or not cid:
         return
     try:
-        data = urllib.parse.urlencode({"chat_id": cid, "text": text[:3900]}).encode("utf-8")
+        payload = {"chat_id": cid, "text": text if parse_mode else text[:3900]}
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+            payload["disable_web_page_preview"] = "true"
+        data = urllib.parse.urlencode(payload).encode("utf-8")
         req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data, method="POST")
         urllib.request.urlopen(req, timeout=15).read()
     except Exception as e:
         print(f"[TG] Skip: {e}")
+
+
+_EG_GULF_ALERT_CC = {
+    "EG": ("🇪🇬", "مصر"),
+    "SA": ("🇸🇦", "السعودية"),
+    "QA": ("🇶🇦", "قطر"),
+    "KW": ("🇰🇼", "الكويت"),
+    "BH": ("🇧🇭", "البحرين"),
+    "OM": ("🇴🇲", "عُمان"),
+}
+
+
+def _format_eg_gulf_copy_uri(n: dict) -> str:
+    raw_u = str(n.get("uri") or "").strip()
+    if not raw_u:
+        return ""
+    cc = str(n.get("real_cc") or "").strip().upper()
+    proto = str(n.get("proto") or "VPN")
+    tr = "+gRPC" if str(n.get("transport") or "").lower() == "grpc" else ""
+    rtt = int(n.get("rtt") or n.get("rtt_ms") or 0)
+    kbps = int(n.get("kbps") or n.get("speed_kbps") or 0)
+    badges = []
+    if n.get("cf_ok"):
+        badges.append("CF")
+    if n.get("ai_ok"):
+        badges.append("AI")
+    b_str = ("|" + "+".join(badges)) if badges else ""
+    flag = _EG_GULF_ALERT_CC.get(cc, ("🌐", cc))[0]
+    label = f"{flag} {cc} VIP | {proto}{tr} | {rtt}ms | {kbps}KB/s{b_str}"
+
+    base_u = raw_u.split("#", 1)[0].strip()
+    if base_u.lower().startswith("vmess://"):
+        try:
+            c = re.sub(r"\s+", "", base_u[8:]).replace("-", "+").replace("_", "/")
+            if not c or (len(c) % 4) == 1:
+                return base_u
+            if len(c) % 4:
+                c += "=" * (4 - (len(c) % 4))
+            obj = json.loads(base64.b64decode(c).decode("utf-8", "ignore"))
+            if isinstance(obj, dict):
+                obj["ps"] = label
+                enc = base64.b64encode(
+                    json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                ).decode("ascii")
+                return f"vmess://{enc}"
+        except Exception:
+            return base_u
+    return f"{base_u}#{urllib.parse.quote(label, safe='')}"
+
+
+def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: str) -> int:
+    """Instant Telegram alert for published real-exit EG/SA/QA/KW/BH/OM nodes (strictly excluding AE & Ghost Pool)."""
+    import html as _html
+
+    seen_fp = set()
+    matched = []
+    for n in (ordered_final or []):
+        if not isinstance(n, dict):
+            continue
+        cc = str(n.get("real_cc") or "").strip().upper()
+        if cc not in _EG_GULF_ALERT_CC or cc == "AE":
+            continue
+        try:
+            fp = node_fingerprint(n)
+        except Exception:
+            fp = (str(n.get("host") or ""), int(n.get("port") or 0), str(n.get("auth") or ""))
+        if fp in seen_fp:
+            continue
+        seen_fp.add(fp)
+        matched.append(n)
+
+    if not matched:
+        return 0
+
+    is_manual = (ev_name == "workflow_dispatch")
+    to_send = matched if is_manual else [n for n in matched if not n.get("is_prev")]
+    if not to_send:
+        print(f"[TG-EG-GULF] {len(matched)} live EG/Gulf node(s) already alerted in previous runs; skipping repeat.")
+        return 0
+
+    to_send.sort(key=lambda n: (
+        0 if not n.get("is_prev") else 1,
+        0 if n.get("cf_ok") else 1,
+        -(int(n.get("kbps") or n.get("speed_kbps") or 0)),
+        int(n.get("rtt") or n.get("rtt_ms") or 9999),
+    ))
+
+    cc_summary = {}
+    for n in to_send:
+        c = str(n.get("real_cc") or "").upper()
+        cc_summary[c] = cc_summary.get(c, 0) + 1
+    sum_txt = " | ".join(
+        f"{_EG_GULF_ALERT_CC[c][0]} {_EG_GULF_ALERT_CC[c][1]}={cnt}"
+        for c, cnt in sorted(cc_summary.items())
+    )
+
+    header = (
+        f"🚨🎯 <b>صيد فوري VIP — مصر والخليج (بدون الإمارات)</b>\n"
+        f"⏱ {_html.escape(str(now_utc))} | العدد: <b>{len(to_send)}</b>\n"
+        f"📍 {_html.escape(sum_txt)}\n"
+        f"<i>اضغط على أي رابط لنسخه مباشرة لتطبيق الإدارة:</i>"
+    )
+
+    entries = []
+    for idx, n in enumerate(to_send, 1):
+        cc = str(n.get("real_cc") or "").upper()
+        flag, cname = _EG_GULF_ALERT_CC[cc]
+        proto = str(n.get("proto") or "VPN")
+        tr = "+gRPC" if str(n.get("transport") or "").lower() == "grpc" else ""
+        rtt = int(n.get("rtt") or n.get("rtt_ms") or 0)
+        kbps = int(n.get("kbps") or n.get("speed_kbps") or 0)
+        badges = []
+        if n.get("cf_ok"):
+            badges.append("CF")
+        if n.get("ai_ok"):
+            badges.append("AI")
+        b_str = (" | " + "+".join(badges)) if badges else ""
+        status_tag = "♻️ مستمر" if n.get("is_prev") else "🆕 جديد"
+        copy_uri = _format_eg_gulf_copy_uri(n)
+        if not copy_uri:
+            continue
+        entries.append(
+            f"\n\n<b>[{idx}] {flag} {cname} ({cc})</b> [{status_tag}]\n"
+            f"⚡ {_html.escape(proto + tr)} | {rtt}ms | {kbps}KB/s{_html.escape(b_str)}\n"
+            f"<code>{_html.escape(copy_uri)}</code>"
+        )
+
+    if not entries:
+        return 0
+
+    chunks = []
+    cur = header
+    for ent in entries:
+        if len(cur) + len(ent) > 3500 and cur != header:
+            chunks.append(cur)
+            cur = f"🎯 <b>تابع صيد مصر والخليج ({_html.escape(str(now_utc))})</b>" + ent
+        else:
+            cur += ent
+    if cur:
+        chunks.append(cur)
+
+    for idx_c, ch in enumerate(chunks):
+        if idx_c > 0:
+            time.sleep(0.35)
+        send_telegram(ch, parse_mode="HTML")
+
+    print(f"[TG-EG-GULF] Sent instant Telegram alert for {len(entries)} node(s) in {len(chunks)} message(s): {sum_txt}")
+    return len(entries)
 
 
 def main() -> int:
@@ -6330,6 +6482,11 @@ def main() -> int:
             f"• العزل الصفري: Ghost={ghost_exclusions.get('pool_count', 0)} | مستبعد={ghost_overlap_excluded} ✓"
         )
         send_telegram(tg_msg)
+
+    try:
+        notify_eg_gulf_no_ae_telegram(ordered_final, now_utc, ev_name)
+    except Exception as _eg_err:
+        print(f"[TG-EG-GULF] Skip: {_eg_err}")
 
     return 0
 
