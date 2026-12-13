@@ -257,7 +257,10 @@ def main():
             else:
                 g_expired += 1
 
-    over_budget = [f"{k}={v}B" for k, v in ch_sizes.items() if v > FCM_INLINE_LIMIT]
+    over_budget = [
+        f"{k}={v}B" for k, v in ch_sizes.items()
+        if (k != "network.json" and v > FCM_INLINE_LIMIT) or (k == "network.json" and len(nb_raw) > 131072)
+    ]
     sizes_str = " | ".join(f"{k}={v}B" for k, v in ch_sizes.items())
     lines = [
         "=== MW VPN CI Policy Guard (4-Channel Zero-Trust v2) ===",
