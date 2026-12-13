@@ -96,7 +96,11 @@ def gh_api_headers():
     return h
 
 def decode_if_v1(raw):
-    s = raw.strip()
+    s = (raw or "").lstrip("\ufeff").strip()
+    if s.startswith("S1:"):
+        c2 = s.find(":", 3)
+        if c2 > 3:
+            s = s[c2 + 1:].strip()
     if s.startswith("V1:") and mfc is not None:
         return mfc.decrypt_text(s)
     return s
@@ -322,7 +326,7 @@ def main():
         main_seq = int(ch_seqs.get("update.json") or 0)
         if int(cdn_u.get("seq") or 0) < main_seq:
             import time as _t_purge
-            for _pfn in ("update.json", "ads.json", "push.json"):
+            for _pfn in ("update.json", "ads.json", "push.json", "network.json"):
                 try:
                     http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
                 except Exception:
