@@ -160,9 +160,6 @@ FEEDS = [
     ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/United_Arab_Emirates.txt", "AE"),
     ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/tr/all.txt", "TR"),
     ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/all_valid_proxies.txt", None),
-    ("https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", None),
-    ("https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/ss.txt", None),
-    ("https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt", None),
     ("https://radarhub.top/by-protocol/vless.txt", None),
     ("https://radarhub.top/by-protocol/shadowsocks.txt", None),
     ("https://radarhub.top/by-protocol/trojan.txt", None),
@@ -264,6 +261,11 @@ def encrypt_v1(plain_text: str) -> str:
 def decrypt_v1(packed: str) -> str:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     s = (packed or "").lstrip("\ufeff").strip()
+    if s.startswith("S1:"):
+        c2 = s.find(":", 3)
+        if c2 <= 3:
+            return ""
+        s = s[c2 + 1:].strip()
     if not s.startswith("V1:"):
         return ""
     parts = s.split(":", 2)
@@ -460,7 +462,7 @@ def load_main_pool_hosts() -> set:
         raw = fetch_text(u, 10, cache_bust=True).strip()
         if raw:
             break
-    if raw.startswith("V1:"):
+    if raw.startswith(("V1:", "S1:")):
         try:
             raw = decrypt_v1(raw)
         except Exception:
@@ -529,7 +531,7 @@ def load_prev_route_pool_state():
             break
     if not raw:
         return out, prev_mtbf
-    if raw.startswith("V1:"):
+    if raw.startswith(("V1:", "S1:")):
         try:
             raw = decrypt_v1(raw)
         except Exception:
