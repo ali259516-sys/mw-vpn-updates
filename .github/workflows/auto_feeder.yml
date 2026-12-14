@@ -40,6 +40,7 @@ jobs:
             git show FETCH_HEAD:vip_clean.txt > prev_vip_clean.txt 2>/dev/null || true
             git show FETCH_HEAD:registry.json > prev_registry.json 2>/dev/null || true
             git show FETCH_HEAD:sources_state.json > prev_sources_state.json 2>/dev/null || true
+            git show FETCH_HEAD:adshield.bin.gz > prev_adshield.bin.gz 2>/dev/null || true
           fi
           if git fetch origin route-pool --depth=1 2>/dev/null; then
             git show FETCH_HEAD:route_pool.enc > prev_route_pool.enc 2>/dev/null || true
@@ -73,6 +74,15 @@ jobs:
           if [ -s feeds_meta.json ]; then cp feeds_meta.json /tmp/mw_feeds_branch/; fi
           if [ -s registry.json ]; then cp registry.json /tmp/mw_feeds_branch/; fi
           if [ -s sources_state.json ]; then cp sources_state.json /tmp/mw_feeds_branch/; fi
+          # Preserve valid adshield.bin.gz atomically (fetch latest before force-push to prevent race with adshield_sync)
+          if git fetch origin feeds --depth=1 2>/dev/null && git show FETCH_HEAD:adshield.bin.gz > /tmp/mw_feeds_branch/adshield.bin.gz 2>/dev/null && [ -s /tmp/mw_feeds_branch/adshield.bin.gz ] && gzip -t /tmp/mw_feeds_branch/adshield.bin.gz 2>/dev/null; then
+            echo "Preserved live adshield.bin.gz ($(wc -c < /tmp/mw_feeds_branch/adshield.bin.gz) bytes)"
+          elif [ -s prev_adshield.bin.gz ] && gzip -t prev_adshield.bin.gz 2>/dev/null; then
+            cp prev_adshield.bin.gz /tmp/mw_feeds_branch/adshield.bin.gz
+            echo "Preserved fallback prev_adshield.bin.gz ($(wc -c < /tmp/mw_feeds_branch/adshield.bin.gz) bytes)"
+          else
+            rm -f /tmp/mw_feeds_branch/adshield.bin.gz
+          fi
           cd /tmp/mw_feeds_branch
           git init -b feeds
           git config user.name "mw-vpn-hunter"
