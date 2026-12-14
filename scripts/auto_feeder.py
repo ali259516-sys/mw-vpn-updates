@@ -5862,6 +5862,36 @@ def main() -> int:
     ghost_exclusions = load_ghost_route_exclusions()
     ghost_overlap_excluded = 0
 
+    # MW_CRAWLER_AUTO_PRUNE_V1: Evict dead/stale auto_sources so the 340 cap never stalls discovery
+    _pruned_auto = 0
+    for _u in list(auto_sources.keys()):
+        _info = auto_sources.get(_u)
+        if not isinstance(_info, dict):
+            del auto_sources[_u]
+            _pruned_auto += 1
+            continue
+        _zr = int(_info.get("zero_runs", 0) or 0)
+        _ok = int(_info.get("ok_runs", 0) or 0)
+        if (_ok == 0 and _zr >= 6) or (_zr >= 10):
+            del auto_sources[_u]
+            _pruned_auto += 1
+    _last_disc_ts = int(sources_state.get("last_discovery_ts", 0) or 0)
+    _target_cap = max(120, MAX_AUTO_DISCOVERED_SOURCES - 25)
+    if len(auto_sources) > _target_cap and (now_ts - _last_disc_ts) >= DISCOVERY_INTERVAL_SEC:
+        _ranked = sorted(
+            auto_sources.items(),
+            key=lambda kv: (
+                -int((kv[1] or {}).get("zero_runs", 0) or 0),
+                int((kv[1] or {}).get("ok_runs", 0) or 0),
+                int((kv[1] or {}).get("added_ts", 0) or 0),
+            ),
+        )
+        for _u, _ in _ranked[: len(auto_sources) - _target_cap]:
+            auto_sources.pop(_u, None)
+            _pruned_auto += 1
+    if _pruned_auto > 0:
+        print(f"[CRAWLER-PRUNE] Freed {_pruned_auto} dead/stale slots (remaining={len(auto_sources)}/{MAX_AUTO_DISCOVERED_SOURCES})")
+
     # 1) Autonomous Global Meta-Crawler & GitHub discovery (v7.0)
     newly_discovered_sources = discover_github_feeds(sources_state, now_ts)
 
