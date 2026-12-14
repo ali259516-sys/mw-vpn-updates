@@ -2955,7 +2955,7 @@ def subnet24_key(host: str) -> str:
 
 # MW_RARE_COUNTRY_ENGINE_V4_2
 _MW_SATURATED_CCS = {"US", "DE", "NL", "FR", "GB", "CA", "SG", "JP"}
-MAX_RARE_CANDIDATES = 9500
+MAX_RARE_CANDIDATES = 4800  # MW_WORLD_EQUAL_RARE_V11
 
 def _mw_kw(pat: str):
     return re.compile(r"(?<![A-Za-z])(?:" + pat + r")(?![A-Za-z])", re.I)
@@ -3187,14 +3187,16 @@ import socket as _mw_sock
 import struct as _mw_struct
 
 _MW_CLOUD_REGION_TO_CC = {
-    # AWS
+    # AWS (Global Rare & Non-Saturated Regions)
+    "il-central-1": "IL",
     "me-south-1": "BH", "me-central-1": "AE",
     "eu-central-2": "CH", "eu-north-1": "SE", "eu-south-1": "IT", "eu-south-2": "ES", "eu-west-1": "IE",
     "sa-east-1": "BR", "af-south-1": "ZA", "ca-central-1": "CA", "ca-west-1": "CA", "mx-central-1": "MX",
     "ap-south-1": "IN", "ap-south-2": "IN", "ap-northeast-2": "KR",
     "ap-southeast-2": "AU", "ap-southeast-3": "ID", "ap-southeast-4": "AU",
-    "ap-southeast-5": "MY", "ap-southeast-7": "TH", "ap-east-2": "TW",
+    "ap-southeast-5": "MY", "ap-southeast-6": "NZ", "ap-southeast-7": "TH", "ap-east-2": "TW",
     # Oracle Cloud (OCI)
+    "il-jerusalem-1": "IL",
     "me-jeddah-1": "SA", "me-riyadh-1": "SA", "me-dubai-1": "AE", "me-abudhabi-1": "AE",
     "eu-zurich-1": "CH", "eu-stockholm-1": "SE", "eu-milan-1": "IT",
     "eu-madrid-1": "ES", "eu-madrid-3": "ES", "eu-jovanovac-1": "RS",
@@ -3204,7 +3206,7 @@ _MW_CLOUD_REGION_TO_CC = {
     "ap-mumbai-1": "IN", "ap-hyderabad-1": "IN", "ap-seoul-1": "KR", "ap-chuncheon-1": "KR",
     "ap-sydney-1": "AU", "ap-melbourne-1": "AU", "ap-batam-1": "ID",
     # Google Cloud (GCP)
-    "me-central1": "QA", "me-central2": "SA",
+    "me-west1": "IL", "me-central1": "QA", "me-central2": "SA",
     "europe-north1": "FI", "europe-north2": "SE", "europe-west6": "CH",
     "europe-west8": "IT", "europe-west12": "IT", "europe-southwest1": "ES",
     "europe-central2": "PL", "europe-west1": "BE",
@@ -4366,7 +4368,7 @@ def sync_live_country_trees(sources_state: dict, now_ts: int) -> list:
                     continue
                 fpath = str(it.get("path", ""))
                 fsize = int(it.get("size", 0))
-                if not fpath.startswith(prefix) or fsize < 400 or fsize > 2_000_000:
+                if not fpath.startswith(prefix) or fsize < 45 or fsize > 2_000_000:
                     continue
                 low_p = fpath.lower()
                 if label == "Forge":
@@ -5826,6 +5828,15 @@ def main() -> int:
                     _hv["quarantine_until"] = 0
                     _hv["zero_runs"] = 0
         sources_state["v10_unquar_done"] = 1
+    if not sources_state.get("v11_world_rare_unquar"):
+        _cc_markers_v11 = ("/countries/", "/country/", "/by-country/", "/configs/", "splitted-by-country", "/location/")
+        for _tbl in (seed_health, auto_sources):
+            for _hk, _hv in _tbl.items():
+                if isinstance(_hv, dict) and any(k in _hk.lower() for k in _cc_markers_v11):
+                    _hv["quarantine_until"] = 0
+                    _hv["zero_runs"] = 0
+        sources_state["live_trees_ts"] = 0
+        sources_state["v11_world_rare_unquar"] = 1
     _cached_live_urls = {
         x[2] for x in (sources_state.get("live_country_feeds") or [])
         if isinstance(x, (list, tuple)) and len(x) == 4
@@ -5960,10 +5971,15 @@ def main() -> int:
                     _tg_failed_wave1.append(url)
                 else:
                     m["zero_runs"] = int(m.get("zero_runs", 0)) + 1
-                    if m["zero_runs"] >= 6:
+                    _aq_cc = _mw_cc_from_feed_meta(name, url)
+                    _is_rare_aq = bool(_aq_cc and _aq_cc not in _MW_SATURATED_CCS)
+                    _aq_del = 12 if _is_rare_aq else 6
+                    _aq_quar = 6 if _is_rare_aq else 3
+                    _aq_dur = min(SOURCE_QUARANTINE_SEC, 4 * 3600) if _is_rare_aq else SOURCE_QUARANTINE_SEC
+                    if m["zero_runs"] >= _aq_del:
                         del auto_sources[url]
-                    elif m["zero_runs"] >= 3:
-                        m["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
+                    elif m["zero_runs"] >= _aq_quar:
+                        m["quarantine_until"] = now_ts + _aq_dur
             else:
                 sh = seed_health.setdefault(url, {"zero_runs": 0, "ok_runs": 0, "quarantine_until": 0})
                 if len(items) > 0:
@@ -5974,8 +5990,12 @@ def main() -> int:
                     _tg_failed_wave1.append(url)
                 else:
                     sh["zero_runs"] = int(sh.get("zero_runs", 0)) + 1
-                    if sh["zero_runs"] >= 5:
-                        sh["quarantine_until"] = now_ts + SOURCE_QUARANTINE_SEC
+                    _q_cc = _mw_cc_from_feed_meta(name, url)
+                    _is_rare_feed_q = bool(_q_cc and _q_cc not in _MW_SATURATED_CCS)
+                    _q_limit = 10 if _is_rare_feed_q else 5
+                    _q_dur = min(SOURCE_QUARANTINE_SEC, 4 * 3600) if _is_rare_feed_q else SOURCE_QUARANTINE_SEC
+                    if sh["zero_runs"] >= _q_limit:
+                        sh["quarantine_until"] = now_ts + _q_dur
 
     if _tg_failed_wave1:
         with _MW_TG_HEALTH_LOCK:
@@ -6082,11 +6102,10 @@ def main() -> int:
                         return picked
         return picked
 
-    # 4b.5) Global 3-Tier CIDR Radar: uncover hidden/untagged/disguised EG, Gulf (no AE) & Rare Global nodes
+    # 4b.5) Global 3-Tier CIDR Radar (World-Equal): uncover hidden/disguised servers for ALL countries equally
     _all_feed_buckets = [b for b in (near_buckets + eu_buckets + global_buckets) if b]
     _radar_rescued = 0
-    _radar_vip = 0
-    _radar_rare = 0
+    _radar_sat_mismatch = 0
     _radar_ccs = set()
     if _all_feed_buckets:
         try:
@@ -6094,39 +6113,53 @@ def main() -> int:
             for _b in _all_feed_buckets:
                 for _it in _b:
                     _rcc, _rtier = _cidr_radar.lookup_candidate(_it)
-                    if not _rcc or _rcc in BLOCKED_COUNTRIES:
+                    if not _rcc:
                         continue
                     _old_cc = (_it.get("hint_cc") or "").upper()
-                    _is_vip_cc = (_rcc in _EG_GULF_ALERT_CC)
-                    if (
-                        not _old_cc
-                        or (_is_vip_cc and _old_cc != _rcc)
-                        or (_old_cc in _MW_SATURATED_CCS and _rcc not in _MW_SATURATED_CCS)
-                    ):
-                        _it["hint_cc"] = _rcc
-                        _it["cidr_cc"] = _rcc
-                        _it["cidr_tier"] = _rtier
-                        if _is_vip_cc or _rcc in NEAR_LOW_PING_COUNTRIES:
-                            _it["hint_bucket"] = "NEAR"
-                        if _is_vip_cc:
+                    if _rcc in BLOCKED_COUNTRIES:
+                        if _old_cc and _old_cc not in _MW_SATURATED_CCS:
+                            _it["cidr_sat_mismatch"] = True
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
+                            _radar_sat_mismatch += 1
+                        continue
+                    if _rcc not in _MW_SATURATED_CCS:
+                        # Any real non-saturated country IP confirmed by CIDR overrides missing or wrong tags equally
+                        if not _old_cc or _old_cc != _rcc:
+                            _it["hint_cc"] = _rcc
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
+                            if _rcc in NEAR_LOW_PING_COUNTRIES:
+                                _it["hint_bucket"] = "NEAR"
+                            else:
+                                _it["hint_bucket"] = "RARE"
                             _radar_rescued += 1
-                            _radar_vip += 1
                             _radar_ccs.add(_rcc)
-                        elif _rcc not in _MW_SATURATED_CCS:
-                            _radar_rescued += 1
-                            _radar_rare += 1
-                            _radar_ccs.add(_rcc)
-                    elif _old_cc == _rcc:
-                        _it["cidr_cc"] = _rcc
-                        _it["cidr_tier"] = _rtier
+                        else:
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
+                    else:
+                        if not _old_cc:
+                            _it["hint_cc"] = _rcc
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
+                        elif _old_cc not in _MW_SATURATED_CCS:
+                            # Likely fake flag (e.g., US/NL/JP IP wearing a rare-country tag): demote behind real IPs
+                            _it["cidr_sat_mismatch"] = True
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
+                            _radar_sat_mismatch += 1
+                        else:
+                            _it["cidr_cc"] = _rcc
+                            _it["cidr_tier"] = _rtier
             print(
                 f"[CIDR-RADAR] Rescued {_radar_rescued} hidden/disguised rare candidates across {len(_radar_ccs)} countries "
-                f"(VIP EG/Gulf={_radar_vip} | Rare Global={_radar_rare})"
+                f"(World-Equal | FakeFlag-Demoted={_radar_sat_mismatch})"
             )
         except Exception as _rad_err:
             print(f"[CIDR-RADAR] Skip: {_rad_err}")
 
-    # 4c) Rare-Country Fast-Lane: 3-Tier Priority (EG/Gulf VIP -> Near -> Rare Global -> Rare EU)
+    # 4c) World-Equal Rare-Country Fast-Lane: EVERY non-saturated country gets equal 2-Pass priority
     rare_by_cc_pool = {}
     if _all_feed_buckets:
         _max_blen = max(len(b) for b in _all_feed_buckets)
@@ -6137,71 +6170,99 @@ def main() -> int:
                     _hcc = (_it.get("hint_cc") or "").upper()
                     if _hcc and _hcc not in _MW_SATURATED_CCS and _hcc not in BLOCKED_COUNTRIES:
                         rare_by_cc_pool.setdefault(_hcc, []).append(_it)
-        # Prioritize IP/CIDR-confirmed nodes ahead of text-only tag guesses inside each country
+        # Inside EVERY country equally: Cloud-CIDR -> Global-CIDR -> Unverified Domain/CDN -> Fake-Flag Mismatch last
         for _kcc, _arr in rare_by_cc_pool.items():
             if len(_arr) > 1:
-                _arr.sort(key=lambda x: (0 if x.get("cidr_tier") == "cloud" else (1 if x.get("cidr_cc") else 2)))
+                _arr.sort(key=lambda x: (
+                    0 if (x.get("cidr_cc") == _kcc and x.get("cidr_tier") == "cloud") else (
+                        1 if x.get("cidr_cc") == _kcc else (
+                            3 if x.get("cidr_sat_mismatch") else 2
+                        )
+                    )
+                ))
 
+    rare_cidr_cands = []
+    rare_tag_cands = []
     rare_cands = []
     _rare_picked_ids = set()
     if rare_by_cc_pool:
-        # Express VIP Burst: guarantee top slots for EG/SA/QA/KW/BH/OM before general Round-Robin
-        _vip_keys = sorted(c for c in rare_by_cc_pool if c in _EG_GULF_ALERT_CC)
-        _v_idx = {}
-        if _vip_keys:
-            _v_idx = {k: 0 for k in _vip_keys}
-            _vip_cap = min(600, MAX_RARE_CANDIDATES // 4)
-            while len(rare_cands) < _vip_cap:
-                _vprog = False
-                for _vk in _vip_keys:
-                    _vi = _v_idx[_vk]
-                    _varr = rare_by_cc_pool[_vk]
-                    if _vi < len(_varr):
-                        _vn = _varr[_vi]
-                        _v_idx[_vk] = _vi + 1
-                        _vnid = id(_vn)
-                        if _vnid not in _rare_picked_ids:
-                            _rare_picked_ids.add(_vnid)
-                            _vn["hint_bucket"] = "NEAR"
-                            rare_cands.append(_vn)
-                            _vprog = True
-                            if len(rare_cands) >= _vip_cap:
-                                break
-                if not _vprog:
-                    break
+        # Equal rotation across ALL rare countries (eliminates even alphabetical A->Z bias across runs)
+        _base_keys = sorted(rare_by_cc_pool.keys())
+        _rot = (now_ts // 3600) % len(_base_keys)
+        _r_keys = _base_keys[_rot:] + _base_keys[:_rot]
 
-        _r_keys = sorted(
-            rare_by_cc_pool.keys(),
-            key=lambda c: (
-                0 if c in _EG_GULF_ALERT_CC else (
-                    1 if c in NEAR_LOW_PING_COUNTRIES else (
-                        2 if c not in EU_LOW_PING_COUNTRIES else 3
-                    )
-                ),
-                c,
-            ),
-        )
-        _r_idx = {k: _v_idx.get(k, 0) for k in _r_keys}
-        while len(rare_cands) < MAX_RARE_CANDIDATES:
+        # Pass 1 (Global CIDR-Confirmed Express): real IP-verified rare nodes from ALL countries go FIRST
+        _cidr_cap = min(2400, MAX_RARE_CANDIDATES // 2)
+        _per_cc_cidr_cap = 30
+        _cidr_idx = {k: 0 for k in _r_keys}
+        _cidr_taken = {k: 0 for k in _r_keys}
+        while len(rare_cidr_cands) < _cidr_cap:
             progressed = False
             for k in _r_keys:
-                idx = _r_idx[k]
+                if _cidr_taken[k] >= _per_cc_cidr_cap:
+                    continue
                 arr = rare_by_cc_pool[k]
+                idx = _cidr_idx[k]
+                while idx < len(arr) and arr[idx].get("cidr_cc") != k:
+                    idx += 1
+                _cidr_idx[k] = idx
                 if idx < len(arr):
-                    node_r = arr[idx]
-                    _r_idx[k] = idx + 1
-                    nid = id(node_r)
+                    node_c = arr[idx]
+                    _cidr_idx[k] = idx + 1
+                    nid = id(node_c)
                     if nid not in _rare_picked_ids:
                         _rare_picked_ids.add(nid)
-                        if node_r.get("hint_bucket") != "NEAR":
-                            node_r["hint_bucket"] = "RARE"
-                        rare_cands.append(node_r)
+                        if node_c.get("hint_bucket") != "NEAR":
+                            node_c["hint_bucket"] = "RARE"
+                        rare_cidr_cands.append(node_c)
+                        _cidr_taken[k] += 1
                         progressed = True
-                        if len(rare_cands) >= MAX_RARE_CANDIDATES:
+                        if len(rare_cidr_cands) >= _cidr_cap:
                             break
             if not progressed:
                 break
 
+        # Pass 2 (Global Fair Round-Robin): remaining rare candidates equally (caps mismatch/fake-flag floods at 8/cc)
+        _per_cc_tag_cap = 35
+        _per_cc_mismatch_cap = 8
+        _tag_idx = {k: 0 for k in _r_keys}
+        _tag_taken = {k: 0 for k in _r_keys}
+        _mis_taken = {k: 0 for k in _r_keys}
+        while (len(rare_cidr_cands) + len(rare_tag_cands)) < MAX_RARE_CANDIDATES:
+            progressed = False
+            for k in _r_keys:
+                if _tag_taken[k] >= _per_cc_tag_cap:
+                    continue
+                arr = rare_by_cc_pool[k]
+                idx = _tag_idx[k]
+                while idx < len(arr):
+                    _cand = arr[idx]
+                    if id(_cand) in _rare_picked_ids:
+                        idx += 1
+                        continue
+                    if _cand.get("cidr_sat_mismatch") and _mis_taken[k] >= _per_cc_mismatch_cap:
+                        idx += 1
+                        continue
+                    break
+                _tag_idx[k] = idx
+                if idx < len(arr):
+                    node_r = arr[idx]
+                    _tag_idx[k] = idx + 1
+                    nid = id(node_r)
+                    _rare_picked_ids.add(nid)
+                    if node_r.get("hint_bucket") != "NEAR":
+                        node_r["hint_bucket"] = "RARE"
+                    rare_tag_cands.append(node_r)
+                    _tag_taken[k] += 1
+                    if node_r.get("cidr_sat_mismatch"):
+                        _mis_taken[k] += 1
+                    progressed = True
+                    if (len(rare_cidr_cands) + len(rare_tag_cands)) >= MAX_RARE_CANDIDATES:
+                        break
+            if not progressed:
+                break
+
+        rare_cands = rare_cidr_cands + rare_tag_cands
     # 4d) High-Value Protocol Fast-Lane: reserve dedicated Java verification slots for SS-2022 & gRPC
     proto_cands = []
     _proto_picked_ids = set()
@@ -6239,10 +6300,12 @@ def main() -> int:
                 out_b.append(rem)
         return out_b
 
-    near_cands = round_robin_pick(_strip_rare(near_buckets), 3200)
-    eu_cands = round_robin_pick(_strip_rare(eu_buckets), 2200)
-    global_cands = round_robin_pick(_strip_rare(global_buckets), 5400)
-    candidates = prev_cands + rare_cands + proto_cands + near_cands + eu_cands + global_cands
+    near_cands = round_robin_pick(_strip_rare(near_buckets), 1600)
+    eu_cands = round_robin_pick(_strip_rare(eu_buckets), 1400)
+    global_cands = round_robin_pick(_strip_rare(global_buckets), 3200)
+    # World-Equal Express Ordering: CIDR-confirmed rare nodes from ANY country enter Java Stage 1 & 2 FIRST!
+    candidates = rare_cidr_cands + prev_cands + rare_tag_cands + proto_cands + near_cands + eu_cands + global_cands
+    print(f"[RARE-LANE-DETAIL] CIDR-Express={len(rare_cidr_cands)} | Tag-Fair={len(rare_tag_cands)}")
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
     print(f"[PROTO-LANE] Reserved {len(proto_cands)} verification slots (SS-2022={_ss22_reserved}, gRPC={_grpc_reserved})")
 
@@ -6555,26 +6618,25 @@ def main() -> int:
         cc_counts[cc] = cc_counts.get(cc, 0) + 1
         return True
 
-    # Seat Block 0 (World-First Global Diversity): guarantee top 2 servers from EVERY unique country found!
+    # Seat Block 0 (World-Equal Global Diversity): guarantee top seats for EVERY unique country equally (rarest first!)
     by_cc = {}
     for n in all_sorted:
         cc = n.get("real_cc", "UN")
         if cc != "UN":
             by_cc.setdefault(cc, []).append(n)
-    # Order countries: Near/MENA -> Non-EU World -> Europe
     ordered_ccs = sorted(
         by_cc.keys(),
-        key=lambda c: (0 if c in NEAR_LOW_PING_COUNTRIES else (1 if c not in EU_LOW_PING_COUNTRIES else 2), c),
+        key=lambda c: (0 if c not in _MW_SATURATED_CCS else 1, len(by_cc[c]), c),
     )
     for cc in ordered_ccs:
+        seat_quota = 3 if cc not in _MW_SATURATED_CCS else 2
         seated = 0
         for n in by_cc[cc]:
-            if seated >= 2:
+            if seated >= seat_quota:
                 break
-            # Relax host/subnet caps for the first 2 guaranteed seats per unique country (prevents shared-CDN drops)
+            # Relax host/subnet caps for guaranteed diversity seats (prevents shared-CDN drops)
             if try_add(n, 12, 24):
                 seated += 1
-
     # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
     for rcc in sorted(routed_ccs):
         for n in by_cc.get(rcc, []):
