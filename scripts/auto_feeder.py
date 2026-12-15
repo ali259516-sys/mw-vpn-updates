@@ -5657,12 +5657,28 @@ def send_telegram(text: str, parse_mode: str = "") -> None:
 
 
 _EG_GULF_ALERT_CC = {
-    "EG": ("🇪🇬", "مصر"),
+    "AE": ("🇦🇪", "الإمارات"),
     "SA": ("🇸🇦", "السعودية"),
     "QA": ("🇶🇦", "قطر"),
     "KW": ("🇰🇼", "الكويت"),
     "BH": ("🇧🇭", "البحرين"),
     "OM": ("🇴🇲", "عُمان"),
+    "EG": ("🇪🇬", "مصر"),
+    "JO": ("🇯🇴", "الأردن"),
+    "IQ": ("🇮🇶", "العراق"),
+    "LB": ("🇱🇧", "لبنان"),
+    "SY": ("🇸🇾", "سوريا"),
+    "PS": ("🇵🇸", "فلسطين"),
+    "YE": ("🇾🇪", "اليمن"),
+    "MA": ("🇲🇦", "المغرب"),
+    "TN": ("🇹🇳", "تونس"),
+    "DZ": ("🇩🇿", "الجزائر"),
+    "LY": ("🇱🇾", "ليبيا"),
+    "SD": ("🇸🇩", "السودان"),
+    "MR": ("🇲🇷", "موريتانيا"),
+    "SO": ("🇸🇴", "الصومال"),
+    "DJ": ("🇩🇯", "جيبوتي"),
+    "KM": ("🇰🇲", "جزر القمر"),
 }
 
 
@@ -5714,7 +5730,7 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
         if not isinstance(n, dict):
             continue
         cc = str(n.get("real_cc") or "").strip().upper()
-        if cc not in _EG_GULF_ALERT_CC or cc == "AE":
+        if cc not in _EG_GULF_ALERT_CC:
             continue
         try:
             fp = node_fingerprint(n)
@@ -5751,7 +5767,7 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
     )
 
     header = (
-        f"🚨🎯 <b>صيد فوري VIP — مصر والخليج (بدون الإمارات)</b>\n"
+        f"🚨🎯 <b>صيد فوري VIP — الوطن العربي</b>\n"
         f"⏱ {_html.escape(str(now_utc))} | العدد: <b>{len(to_send)}</b>\n"
         f"📍 {_html.escape(sum_txt)}\n"
         f"<i>اضغط على أي رابط لنسخه مباشرة لتطبيق الإدارة:</i>"
@@ -5789,7 +5805,7 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
     for ent in entries:
         if len(cur) + len(ent) > 3500 and cur != header:
             chunks.append(cur)
-            cur = f"🎯 <b>تابع صيد مصر والخليج ({_html.escape(str(now_utc))})</b>" + ent
+            cur = f"🎯 <b>تابع صيد الوطن العربي ({_html.escape(str(now_utc))})</b>" + ent
         else:
             cur += ent
     if cur:
