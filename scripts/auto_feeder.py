@@ -5732,6 +5732,8 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
         cc = str(n.get("real_cc") or "").strip().upper()
         if cc not in _EG_GULF_ALERT_CC:
             continue
+        if str(n.get("transport") or "").strip().lower() == "grpc" or "type=grpc" in str(n.get("uri") or "").lower():
+            continue
         try:
             fp = node_fingerprint(n)
         except Exception:
