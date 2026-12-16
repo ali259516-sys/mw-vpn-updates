@@ -2,7 +2,7 @@ name: Global Zero-CF Route Pool Scanner
 
 on:
   schedule:
-    - cron: '11 */3 * * *'
+    - cron: '11 */6 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -139,6 +139,7 @@ jobs:
           echo "published=true" >> "$GITHUB_OUTPUT"
 
       - name: Notify Telegram (Secret Route Pool)
+        continue-on-error: true
         if: success() && steps.publish_rp.outputs.published == 'true'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
