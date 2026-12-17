@@ -322,9 +322,23 @@ SEED_FEEDS = [
     ("NEAR",   "OpenRay-OM", "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/OM.txt", 160),
 ]
 
+# MW_ARAB_WORLD_FEEDS_V92
+_MW_EXISTING_URLS = {x[2] for x in SEED_FEEDS}
+for _cc in ("AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "LB", "MA", "TN", "DZ", "PS", "IQ", "SY", "LY", "YE", "SD", "MR", "SO", "DJ", "KM"):
+    for _tag, _u in (
+        (f"FastNodes-{_cc}", f"https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/{_cc}.txt"),
+        (f"Au1rxx-{_cc}", f"https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-{_cc}.txt"),
+        (f"PSG-Loc-{_cc}", f"https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/location/normal/{_cc}"),
+    ):
+        if _u not in _MW_EXISTING_URLS:
+            SEED_FEEDS.append(("NEAR", _tag, _u, 160))
+            _MW_EXISTING_URLS.add(_u)
+
+
 NEAR_LOW_PING_COUNTRIES = {
     "CY", "TR", "LB", "JO", "EG", "AE", "SA", "QA", "KW", "BH", "OM",
-    "GE", "AM", "AZ", "GR", "BG", "RO",
+    "GE", "AM", "AZ", "GR", "BG", "RO", "MA", "TN", "DZ", "PS", "IQ",
+    "SY", "LY", "YE", "SD", "MR", "SO", "DJ", "KM",
 }
 
 EU_LOW_PING_COUNTRIES = {
@@ -334,14 +348,14 @@ EU_LOW_PING_COUNTRIES = {
 }
 
 MENA_COUNTRIES = {
-    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG",
-    "TR", "CY", "LB", "GE", "AM", "AZ", "MA", "TN", "DZ",
+    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "TR", "CY", "LB",
+    "GE", "AM", "AZ", "MA", "TN", "DZ", "PS", "IQ", "SY", "LY", "YE",
+    "SD", "MR", "SO", "DJ", "KM",
 }
 
 BLOCKED_COUNTRIES = {
-    "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO",
-    "AF", "MM", "SD", "SS", "VE", "YE", "IQ", "LY", "SO",
-    "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
+    "IR", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SS",
+    "VE", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
 }
 
 NEAR_TAG_RE = re.compile(
