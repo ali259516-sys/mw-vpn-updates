@@ -53,6 +53,7 @@ HARD_WHITELIST = [
     "mw-ctrl-mirror.ali259516.workers.dev",
     "mw-beacon.syria148421.workers.dev",
     "mw-vip1.ali259516.workers.dev",
+    "mw-vip2.syria148421.workers.dev",
 ]
 
 BUILTIN_DOH = [
