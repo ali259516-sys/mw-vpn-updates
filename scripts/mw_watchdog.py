@@ -13,6 +13,7 @@ REPO = "mw-vpn-updates"
 PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
 DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
 VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
+VIP2_URL = "https://mw-vip2.syria148421.workers.dev/"
 GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
 
 MIN_MAIN_SERVERS = 40
@@ -516,6 +517,8 @@ def main():
 
     if http_status(VIP1_URL, "GET") != 200:
         alerts.append("❌ العامل mw-vip1 لا يستجيب (المتوقع HTTP 200).")
+    if http_status(VIP2_URL, "GET") != 200:
+        alerts.append("❌ العامل mw-vip2 لا يستجيب (المتوقع HTTP 200).")
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
 
