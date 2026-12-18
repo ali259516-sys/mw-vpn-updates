@@ -1,0 +1,117 @@
+name: Auto Release Sync & Purge
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'update.json'
+      - 'releases/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mw-auto-release-sync
+  cancel-in-progress: true
+
+jobs:
+  sync-and-purge:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Delete old APKs except active release
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.parse
+          from pathlib import Path
+
+          upd_path = Path("update.json")
+          if not upd_path.exists():
+              raise SystemExit("[FAIL] update.json not found")
+
+          data = json.loads(upd_path.read_text(encoding="utf-8"))
+          ver_name = str(data.get("version_name", ""))
+          ver_code = data.get("version_code", 0)
+          apk_url = str(data.get("apk_url", ""))
+          active_apk = os.path.basename(urllib.parse.unquote(urllib.parse.urlparse(apk_url).path))
+          print(f"[INFO] Active: v{ver_name} (code {ver_code}) | APK: {active_apk}")
+
+          rel_dir = Path("releases")
+          deleted = []
+          if rel_dir.is_dir() and active_apk.endswith(".apk"):
+              active_file = rel_dir / active_apk
+              if active_file.exists():
+                  for f in sorted(rel_dir.glob("*.apk")):
+                      if f.name != active_apk:
+                          f.unlink()
+                          deleted.append(f.name)
+                          print(f"[DEL] Removed old APK: {f.name}")
+              else:
+                  print(f"[WARN] Active APK {active_apk} missing in releases/ — skipped delete for safety")
+
+          Path("/tmp/deleted_apks.json").write_text(json.dumps(deleted), encoding="utf-8")
+          EOF
+
+      - name: Commit APK cleanup
+        run: |
+          if [ -n "$(git status --porcelain releases/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A releases/
+            git commit -m "Auto cleanup old APKs (keep active release) [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "[OK] releases/ already clean"
+          fi
+
+      - name: Purge jsDelivr CDN & Verify All Mirrors
+        run: |
+          python3 - <<'EOF'
+          import json, time, urllib.request
+          from pathlib import Path
+
+          OWNER = "ali259516-sys"
+          REPO = "mw-vpn-updates"
+          BRANCH = "main"
+
+          data = json.loads(Path("update.json").read_text(encoding="utf-8"))
+          target_code = data.get("version_code")
+          target_name = data.get("version_name")
+          deleted = json.loads(Path("/tmp/deleted_apks.json").read_text(encoding="utf-8"))
+
+          purge_paths = [f"/gh/{OWNER}/{REPO}@{BRANCH}/update.json"]
+          for name in deleted:
+              purge_paths.append(f"/gh/{OWNER}/{REPO}@{BRANCH}/releases/{name}")
+
+          def fetch(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "MW-ReleaseSync/1.0", "Cache-Control": "no-cache"},
+              )
+              with urllib.request.urlopen(req, timeout=25) as r:
+                  return r.getcode(), r.read().decode("utf-8", errors="replace")
+
+          for p in purge_paths:
+              try:
+                  c, b = fetch("https://purge.jsdelivr.net" + p)
+                  print(f"[PURGE] {p} -> HTTP {c} | {b[:160]}")
+              except Exception as e:
+                  print(f"[WARN] Purge failed for {p}: {e}")
+
+          time.sleep(5)
+          for host in ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"):
+              url = f"https://{host}/gh/{OWNER}/{REPO}@{BRANCH}/update.json"
+              try:
+                  c, b = fetch(url)
+                  j = json.loads(b)
+                  print(f"[CHECK] {host}: v{j.get('version_name')} (code {j.get('version_code')}) | expected v{target_name} ({target_code})")
+              except Exception as e:
+                  print(f"[WARN] Check failed on {host}: {e}")
+          EOF
