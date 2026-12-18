@@ -322,23 +322,9 @@ SEED_FEEDS = [
     ("NEAR",   "OpenRay-OM", "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/OM.txt", 160),
 ]
 
-# MW_ARAB_WORLD_FEEDS_V92
-_MW_EXISTING_URLS = {x[2] for x in SEED_FEEDS}
-for _cc in ("AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "LB", "MA", "TN", "DZ", "PS", "IQ", "SY", "LY", "YE", "SD", "MR", "SO", "DJ", "KM"):
-    for _tag, _u in (
-        (f"FastNodes-{_cc}", f"https://cdn.jsdelivr.net/gh/rtwo2/FastNodes@main/sub/countries/{_cc}.txt"),
-        (f"Au1rxx-{_cc}", f"https://cdn.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/country/v2ray-base64-{_cc}.txt"),
-        (f"PSG-Loc-{_cc}", f"https://cdn.jsdelivr.net/gh/itsyebekhe/PSG@main/subscriptions/location/normal/{_cc}"),
-    ):
-        if _u not in _MW_EXISTING_URLS:
-            SEED_FEEDS.append(("NEAR", _tag, _u, 160))
-            _MW_EXISTING_URLS.add(_u)
-
-
 NEAR_LOW_PING_COUNTRIES = {
     "CY", "TR", "LB", "JO", "EG", "AE", "SA", "QA", "KW", "BH", "OM",
-    "GE", "AM", "AZ", "GR", "BG", "RO", "MA", "TN", "DZ", "PS", "IQ",
-    "SY", "LY", "YE", "SD", "MR", "SO", "DJ", "KM",
+    "GE", "AM", "AZ", "GR", "BG", "RO",
 }
 
 EU_LOW_PING_COUNTRIES = {
@@ -348,14 +334,14 @@ EU_LOW_PING_COUNTRIES = {
 }
 
 MENA_COUNTRIES = {
-    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "TR", "CY", "LB",
-    "GE", "AM", "AZ", "MA", "TN", "DZ", "PS", "IQ", "SY", "LY", "YE",
-    "SD", "MR", "SO", "DJ", "KM",
+    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG",
+    "TR", "CY", "LB", "GE", "AM", "AZ", "MA", "TN", "DZ",
 }
 
 BLOCKED_COUNTRIES = {
-    "IR", "CU", "KP", "RU", "BY", "CN", "HK", "MO", "AF", "MM", "SS",
-    "VE", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
+    "IR", "SY", "CU", "KP", "RU", "BY", "CN", "HK", "MO",
+    "AF", "MM", "SD", "SS", "VE", "YE", "IQ", "LY", "SO",
+    "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
 }
 
 NEAR_TAG_RE = re.compile(
@@ -479,6 +465,11 @@ public final class RealExitVerifier {
     ));
     private static final Pattern YT_GL_PAT = Pattern.compile("\"INNERTUBE_CONTEXT_GL\"\\s*:\\s*\"([A-Z]{2})\"");
     private static final Pattern CONSENT_GL_PAT = Pattern.compile("[?&]gl=([A-Z]{2})");
+    // MW_GOOGLE_GEO_POISON_GUARD_V3
+    private static final Pattern GOOGLE_GL_CI_PAT = Pattern.compile("[?&]gl=([A-Za-z]{2})");
+    private static final Set<String> GOOGLE_POISON_CC = new HashSet<>(Arrays.asList(
+            "CN","HK","MO","RU","BY","IR","SY","KP","CU"
+    ));
     private static final String CHACHA_ALG = detectChaChaAlg();
     private static final Map<String, String> DNS_CACHE = new ConcurrentHashMap<>();
     private static SSLSocketFactory SSL_FACTORY;
@@ -2685,6 +2676,72 @@ public final class RealExitVerifier {
         }
     }
 
+    private static boolean isGoogleGeoPoisonedViaProxy(String[] f) {
+        Socket proxy = null;
+        SSLSocket ssl = null;
+        try {
+            String ip = resolvePublicIpv4(f[2]);
+            if (ip == null) return false;
+            int[] dummyRtt = {0};
+            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            String host = "www.google.com";
+            proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
+            if (proxy == null) return false;
+            ssl = wrapStrictTls(proxy, host, 443, 2800);
+            OutputStream out = ssl.getOutputStream();
+            out.write(("GET /search?q=a HTTP/1.1\r\n"
+                    + "Host: www.google.com\r\n"
+                    + "User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36\r\n"
+                    + "Accept-Language: en-US,en;q=0.9\r\n"
+                    + "Accept-Encoding: identity\r\n"
+                    + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
+            byte[] buf = new byte[1024];
+            InputStream in = ssl.getInputStream();
+            long rdDeadline = System.currentTimeMillis() + 2600L;
+            try {
+                while (baos.size() < 4096 && System.currentTimeMillis() < rdDeadline) {
+                    int r = in.read(buf);
+                    if (r <= 0) break;
+                    baos.write(buf, 0, r);
+                    String cur = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                    if (cur.contains("\r\n\r\n")) break;
+                }
+            } catch (Throwable ignored) {}
+            if (baos.size() == 0) return false;
+            String sample = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            String first = sample.toLowerCase(Locale.ROOT).split("\r?\n", 2)[0];
+            if (first.contains(" 451")) return true;
+            String loc = "";
+            for (String ln : sample.split("\r?\n")) {
+                if (ln.isEmpty()) break;
+                if (ln.toLowerCase(Locale.ROOT).startsWith("location:")) {
+                    loc = ln.substring(9).trim().toLowerCase(Locale.ROOT);
+                    break;
+                }
+            }
+            if (loc.contains("pref=hkredirect") || loc.contains("google.com.hk")
+                    || loc.contains("google.cn") || loc.contains("hl=zh-cn")
+                    || loc.contains("google.ru") || loc.contains("google.by")
+                    || loc.contains("google.com.cu") || loc.contains("google.ir")
+                    || loc.contains("google.com.sy")) {
+                return true;
+            }
+            Matcher glM = GOOGLE_GL_CI_PAT.matcher(sample);
+            if (glM.find()) {
+                String cGl = glM.group(1).toUpperCase(Locale.ROOT);
+                if (GOOGLE_POISON_CC.contains(cGl)) return true;
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
+            try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
+        }
+    }
+
     private static boolean queryYoutubeGeoCleanViaProxy(String[] f) {
         Socket proxy = null;
         SSLSocket ssl = null;
@@ -2866,6 +2923,9 @@ public final class RealExitVerifier {
                                 int[] bwCf = querySpeedAndCfViaProxy(f, exitIpOut);
                                 kbps = bwCf[0];
                                 cfOk = bwCf[1];
+                            }
+                            if (System.nanoTime() < deepDeadlineNs && isGoogleGeoPoisonedViaProxy(f)) {
+                                return;
                             }
 
                             int aiOk = 0;
