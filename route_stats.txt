@@ -1,0 +1,7 @@
+Engine: Global Zero-CF Route Pool Scanner v12 (v12-ss2022-grpc-mtbf)
+Updated: 2026-12-19 20:11:27 UTC
+Total Nodes: 102
+Total Countries: 23
+Protocols: gRPC=1 | SS-2022=0
+MTBF: avg=67 (Veteran=54, Proven=5)
+Countries: CA:10 | CH:10 | DE:10 | JP:10 | SG:10 | GB:6 | NL:6 | US:6 | PL:5 | FI:4 | FR:4 | IT:3 | KR:3 | AT:2 | BE:2 | CZ:2 | NO:2 | SK:2 | BR:1 | EE:1 | IE:1 | LT:1 | SE:1

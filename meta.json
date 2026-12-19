@@ -1,0 +1,38 @@
+{
+  "updated_at": 1797711087,
+  "engine": "v12-ss2022-grpc-mtbf",
+  "total_countries": 23,
+  "total_nodes": 102,
+  "grpc_nodes": 1,
+  "ss2022_nodes": 0,
+  "mtbf_summary": {
+    "avg": 67,
+    "veteran": 54,
+    "proven": 5
+  },
+  "counts": {
+    "AT": 2,
+    "BE": 2,
+    "BR": 1,
+    "CA": 10,
+    "CH": 10,
+    "CZ": 2,
+    "DE": 10,
+    "EE": 1,
+    "FI": 4,
+    "FR": 4,
+    "GB": 6,
+    "IE": 1,
+    "IT": 3,
+    "JP": 10,
+    "KR": 3,
+    "LT": 1,
+    "NL": 6,
+    "NO": 2,
+    "PL": 5,
+    "SE": 1,
+    "SG": 10,
+    "SK": 2,
+    "US": 6
+  }
+}

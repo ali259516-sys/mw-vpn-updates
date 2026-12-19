@@ -1,0 +1,189 @@
+{
+  "updated_at": 1797711087,
+  "updated_epoch": 1797711087,
+  "engine": "v12-ss2022-grpc-mtbf",
+  "total_nodes": 102,
+  "total_countries": 23,
+  "grpc_nodes": 1,
+  "ss2022_nodes": 0,
+  "mtbf_summary": {
+    "avg": 67,
+    "veteran": 54,
+    "proven": 5
+  },
+  "counts": {
+    "AT": 2,
+    "BE": 2,
+    "BR": 1,
+    "CA": 10,
+    "CH": 10,
+    "CZ": 2,
+    "DE": 10,
+    "EE": 1,
+    "FI": 4,
+    "FR": 4,
+    "GB": 6,
+    "IE": 1,
+    "IT": 3,
+    "JP": 10,
+    "KR": 3,
+    "LT": 1,
+    "NL": 6,
+    "NO": 2,
+    "PL": 5,
+    "SE": 1,
+    "SG": 10,
+    "SK": 2,
+    "US": 6
+  },
+  "countries": {
+    "CA": [
+      "ENC-CA-1",
+      "ENC-CA-2",
+      "ENC-CA-3",
+      "ENC-CA-4",
+      "ENC-CA-5",
+      "ENC-CA-6",
+      "ENC-CA-7",
+      "ENC-CA-8",
+      "ENC-CA-9",
+      "ENC-CA-10"
+    ],
+    "CH": [
+      "ENC-CH-1",
+      "ENC-CH-2",
+      "ENC-CH-3",
+      "ENC-CH-4",
+      "ENC-CH-5",
+      "ENC-CH-6",
+      "ENC-CH-7",
+      "ENC-CH-8",
+      "ENC-CH-9",
+      "ENC-CH-10"
+    ],
+    "DE": [
+      "ENC-DE-1",
+      "ENC-DE-2",
+      "ENC-DE-3",
+      "ENC-DE-4",
+      "ENC-DE-5",
+      "ENC-DE-6",
+      "ENC-DE-7",
+      "ENC-DE-8",
+      "ENC-DE-9",
+      "ENC-DE-10"
+    ],
+    "JP": [
+      "ENC-JP-1",
+      "ENC-JP-2",
+      "ENC-JP-3",
+      "ENC-JP-4",
+      "ENC-JP-5",
+      "ENC-JP-6",
+      "ENC-JP-7",
+      "ENC-JP-8",
+      "ENC-JP-9",
+      "ENC-JP-10"
+    ],
+    "SG": [
+      "ENC-SG-1",
+      "ENC-SG-2",
+      "ENC-SG-3",
+      "ENC-SG-4",
+      "ENC-SG-5",
+      "ENC-SG-6",
+      "ENC-SG-7",
+      "ENC-SG-8",
+      "ENC-SG-9",
+      "ENC-SG-10"
+    ],
+    "GB": [
+      "ENC-GB-1",
+      "ENC-GB-2",
+      "ENC-GB-3",
+      "ENC-GB-4",
+      "ENC-GB-5",
+      "ENC-GB-6"
+    ],
+    "NL": [
+      "ENC-NL-1",
+      "ENC-NL-2",
+      "ENC-NL-3",
+      "ENC-NL-4",
+      "ENC-NL-5",
+      "ENC-NL-6"
+    ],
+    "US": [
+      "ENC-US-1",
+      "ENC-US-2",
+      "ENC-US-3",
+      "ENC-US-4",
+      "ENC-US-5",
+      "ENC-US-6"
+    ],
+    "PL": [
+      "ENC-PL-1",
+      "ENC-PL-2",
+      "ENC-PL-3",
+      "ENC-PL-4",
+      "ENC-PL-5"
+    ],
+    "FI": [
+      "ENC-FI-1",
+      "ENC-FI-2",
+      "ENC-FI-3",
+      "ENC-FI-4"
+    ],
+    "FR": [
+      "ENC-FR-1",
+      "ENC-FR-2",
+      "ENC-FR-3",
+      "ENC-FR-4"
+    ],
+    "IT": [
+      "ENC-IT-1",
+      "ENC-IT-2",
+      "ENC-IT-3"
+    ],
+    "KR": [
+      "ENC-KR-1",
+      "ENC-KR-2",
+      "ENC-KR-3"
+    ],
+    "AT": [
+      "ENC-AT-1",
+      "ENC-AT-2"
+    ],
+    "BE": [
+      "ENC-BE-1",
+      "ENC-BE-2"
+    ],
+    "CZ": [
+      "ENC-CZ-1",
+      "ENC-CZ-2"
+    ],
+    "NO": [
+      "ENC-NO-1",
+      "ENC-NO-2"
+    ],
+    "SK": [
+      "ENC-SK-1",
+      "ENC-SK-2"
+    ],
+    "BR": [
+      "ENC-BR-1"
+    ],
+    "EE": [
+      "ENC-EE-1"
+    ],
+    "IE": [
+      "ENC-IE-1"
+    ],
+    "LT": [
+      "ENC-LT-1"
+    ],
+    "SE": [
+      "ENC-SE-1"
+    ]
+  }
+}
