@@ -1,0 +1,557 @@
+==========================================================
+MaintenanceWorld VPN — Cloud Hunter Stats (v7.5 Reality+Vision+gRPC+SS-2022+MTBF Global Meta-Crawler Autonomous Hunter + 64KB Speed + CF/AI (Java Engine))
+Updated: 2026-12-19 20:08 UTC | Scan Duration: 155.7s
+Candidates: 9890 | Real-Verified: 1507 | Published: 600 | Countries: 62 | AI-Clean: 58 | CF-Clean: 600
+Reputation: Prev-Kept=702 | Golden-Grace=18 | Dead-Purged=42 | Newly-Found=805 | MTBF avg=74 (Veteran=431, Proven=489)
+Sources: Active=564 | Auto-Discovered=331 (+16) | Quarantined=83
+Tier-0 Near/MENA Published: 19 (AE=3, BG=4, EG=3, GR=1, RO=4, TR=4)
+Tier-1 Europe Published: 399 | Filtered: Blocked-CC=0 | Slow-Drop=131 | Fake-Near=31
+Performance: RTT min=17ms avg=140ms | Real Speed avg=320 KB/s (tested=600)
+Protocols: SS-2022=14, SS-AEAD=273, TROJAN-TLS=9, VLESS-REALITY=25, VLESS-TLS=24, VMESS-AEAD=8, VMESS-TLS=247 | gRPC=11 (VLESS-REALITY=7, VLESS-TLS=4)
+Smart-Route Priority: IT=20
+Linked Ghost Pool: 97 isolated nodes | Ghost-Overlap-Excluded: 84 (Zero-Overlap: GUARANTEED)
+Top Exit Countries: GB=48, FR=48, NL=48, DE=48, CH=46, US=33, JP=24, AT=22, IT=20, ES=19, SE=18, SG=18, CA=18, BE=17, AU=10, KR=9, BR=8, EE=7, ZA=7, IL=6, LU=6, CZ=5, FI=5, BD=4
+==========================================================
+Source Breakdown (parsed / unique):
+  - AdminFeed-3   : 219 parsed / 139 unique
+  - AdminFeed-4   :  49 parsed /  34 unique
+  - AdminFeed-5   :  31 parsed /  19 unique
+  - AdminFeed-6   : 705 parsed / 575 unique
+  - AdminFeed-7   : 278 parsed / 243 unique
+  - AdminFeed-8   :  10 parsed /  10 unique
+  - AdminFeed-9   :   4 parsed /   0 unique
+  - AdminFeed-10  :   2 parsed /   1 unique
+  - AdminFeed-11  :   6 parsed /   6 unique
+  - AdminFeed-12  :   2 parsed /   2 unique
+  - AdminFeed-13  :   2 parsed /   0 unique
+  - AdminFeed-14  :   1 parsed /   1 unique
+  - AdminFeed-15  :   2 parsed /   0 unique
+  - AdminFeed-16  :   1 parsed /   1 unique
+  - Snakem-V2     :  34 parsed /  29 unique
+  - FreeNodes-Sub :  44 parsed /  27 unique
+  - Mahsa-MCI     :  23 parsed /  15 unique
+  - Mahsa-MTN     :  24 parsed /  13 unique
+  - Kwin-Mix      :  70 parsed /  69 unique
+  - Surf-VL       : 394 parsed / 288 unique
+  - Surf-VM       : 238 parsed /  99 unique
+  - Argh94-VL     : 581 parsed / 408 unique
+  - Ermaozi-V2    : 212 parsed / 114 unique
+  - Leon-Sub      : 160 parsed / 110 unique
+  - v2go-SS       : 234 parsed /  67 unique
+  - v2go-VMess    : 168 parsed /  75 unique
+  - v2go-Trojan   :  13 parsed /   9 unique
+  - Radikal-Top   :  24 parsed /  16 unique
+  - Radikal-Ver   : 668 parsed / 134 unique
+  - OpenRay-All   : 711 parsed / 365 unique
+  - Alirewa-1     :  84 parsed /  74 unique
+  - Morpheus      : 222 parsed / 197 unique
+  - CFY-Troj      :  14 parsed /  10 unique
+  - CFY-VMess     :  98 parsed /  22 unique
+  - Radar-SS      : 360 parsed /  39 unique
+  - Radar-Troj    :  48 parsed /   5 unique
+  - Radar-VMess   : 420 parsed /  25 unique
+  - Radar-VLESS   : 120 parsed /  39 unique
+  - LatinaSub     : 244 parsed /   7 unique
+  - WhiteDNS      : 226 parsed /  47 unique
+  - Rooster-Raw   : 118 parsed /   5 unique
+  - F0rc3-Best    : 463 parsed /  38 unique
+  - F0rc3-SS      : 332 parsed /   0 unique
+  - F0rc3-Troj    :   3 parsed /   0 unique
+  - F0rc3-VMess   : 184 parsed /   5 unique
+  - F0rc3-VLESS   :   7 parsed /   0 unique
+  - ALIILAPRO     : 700 parsed / 320 unique
+  - 4n0nymou3     : 361 parsed /  38 unique
+  - ShadowEx      :  99 parsed /  67 unique
+  - v2go-All      : 383 parsed /  20 unique
+  - Goida-M1      : 711 parsed /  68 unique
+  - Goida-M2      : 231 parsed / 187 unique
+  - Goida-M4      : 251 parsed /  49 unique
+  - NoMoreWalls   : 206 parsed /   0 unique
+  - MahdiBland    : 548 parsed / 332 unique
+  - Pawdroid      :  19 parsed /   5 unique
+  - Soli-All      : 343 parsed / 145 unique
+  - HuntRef3-OM   :   1 parsed /   1 unique
+  - HuntRef3-QA   :   1 parsed /   1 unique
+  - 4n0n-Tested   : 396 parsed /  22 unique
+  - Soli-AL       :   1 parsed /   0 unique
+  - Soli-AR       :   4 parsed /   0 unique
+  - Soli-AM       :   1 parsed /   1 unique
+  - Soli-AU       :  17 parsed /   8 unique
+  - Soli-AT       :  30 parsed /   6 unique
+  - Soli-AZ       :   5 parsed /   2 unique
+  - Soli-BE       :  21 parsed /  10 unique
+  - Soli-BZ       :   2 parsed /   0 unique
+  - Soli-BA       :   7 parsed /   3 unique
+  - Soli-BR       : 158 parsed /  49 unique
+  - Soli-BG       :  14 parsed /   6 unique
+  - Soli-CA       :   9 parsed /   4 unique
+  - Soli-CL       :   1 parsed /   1 unique
+  - Soli-CO       :  12 parsed /   7 unique
+  - Soli-CR       :   2 parsed /   1 unique
+  - Soli-HR       :   4 parsed /   2 unique
+  - Soli-CY       :   9 parsed /   1 unique
+  - Soli-CZ       :  29 parsed /   6 unique
+  - Soli-DK       :  92 parsed /   5 unique
+  - Soli-EE       :  10 parsed /   2 unique
+  - Soli-FI       :  83 parsed /  14 unique
+  - Soli-FR       :  37 parsed /   1 unique
+  - Soli-GE       :   1 parsed /   0 unique
+  - Soli-DE       :  66 parsed /  37 unique
+  - Soli-GR       :   2 parsed /   1 unique
+  - Soli-HU       :   5 parsed /   1 unique
+  - Soli-IS       :   3 parsed /   0 unique
+  - Soli-IN       :  15 parsed /   5 unique
+  - Soli-ID       :   2 parsed /   0 unique
+  - Soli-IE       :  81 parsed /  24 unique
+  - Soli-IL       :  15 parsed /   4 unique
+  - Soli-IT       :  30 parsed /   2 unique
+  - Soli-JP       :   9 parsed /   2 unique
+  - Soli-KZ       :   5 parsed /   1 unique
+  - Soli-LV       :  14 parsed /   3 unique
+  - Soli-LT       :  17 parsed /   8 unique
+  - Soli-LU       :  25 parsed /   8 unique
+  - Soli-MY       :   8 parsed /   2 unique
+  - Soli-MT       :   1 parsed /   1 unique
+  - Soli-MU       :  10 parsed /   2 unique
+  - Soli-MX       :   8 parsed /   5 unique
+  - Soli-MD       :   4 parsed /   2 unique
+  - Soli-NL       :   8 parsed /   2 unique
+  - Soli-NZ       :   3 parsed /   2 unique
+  - Soli-NE       :   2 parsed /   0 unique
+  - Soli-NG       :   1 parsed /   0 unique
+  - Soli-NL       :   3 parsed /   0 unique
+  - Soli-MK       :   1 parsed /   1 unique
+  - Soli-NO       :   7 parsed /   6 unique
+  - Soli-PK       :   5 parsed /   3 unique
+  - Soli-PL       :  31 parsed /   3 unique
+  - Soli-PT       :  10 parsed /   2 unique
+  - Soli-RO       :  10 parsed /   5 unique
+  - Soli-SA       :   1 parsed /   1 unique
+  - Soli-RS       :   3 parsed /   2 unique
+  - Soli-SG       :   4 parsed /   1 unique
+  - Soli-SG       :   9 parsed /   6 unique
+  - Soli-SK       :   4 parsed /   0 unique
+  - Soli-SI       :   2 parsed /   2 unique
+  - Soli-ZA       :  17 parsed /   5 unique
+  - Soli-KR       :  51 parsed /   8 unique
+  - Soli-ES       : 108 parsed /   9 unique
+  - Soli-SE       :  66 parsed /  11 unique
+  - Soli-CH       : 178 parsed /  17 unique
+  - Soli-TW       :   9 parsed /   1 unique
+  - Soli-TH       :  17 parsed /   4 unique
+  - Soli-NL       :  10 parsed /   0 unique
+  - Soli-TR       :   1 parsed /   0 unique
+  - Soli-UA       : 144 parsed /   5 unique
+  - Soli-GB       :  42 parsed /  22 unique
+  - Soli-US       :  35 parsed /  13 unique
+  - Soli-US       :  13 parsed /   5 unique
+  - Soli-UZ       :   2 parsed /   1 unique
+  - OpenRay-AL    :   3 parsed /   0 unique
+  - OpenRay-AR    :   1 parsed /   0 unique
+  - OpenRay-AT    :   7 parsed /   0 unique
+  - OpenRay-AU    :  12 parsed /   0 unique
+  - OpenRay-BE    :   6 parsed /   0 unique
+  - OpenRay-BG    :  11 parsed /   0 unique
+  - OpenRay-BR    :  84 parsed /  13 unique
+  - OpenRay-CA    :   8 parsed /   5 unique
+  - OpenRay-CH    :  77 parsed /   4 unique
+  - OpenRay-CZ    :   6 parsed /   0 unique
+  - OpenRay-DE    :  17 parsed /   8 unique
+  - OpenRay-DK    :   2 parsed /   0 unique
+  - OpenRay-DO    :   1 parsed /   0 unique
+  - OpenRay-EE    :   9 parsed /   0 unique
+  - OpenRay-ES    :  22 parsed /   0 unique
+  - OpenRay-FI    :  20 parsed /   0 unique
+  - OpenRay-FR    :  12 parsed /   4 unique
+  - OpenRay-GB    :   9 parsed /   6 unique
+  - OpenRay-GE    :   3 parsed /   0 unique
+  - OpenRay-GR    :   4 parsed /   0 unique
+  - OpenRay-HU    :   1 parsed /   0 unique
+  - OpenRay-ID    :   7 parsed /   0 unique
+  - OpenRay-IE    :   9 parsed /   0 unique
+  - OpenRay-IL    :  46 parsed /   0 unique
+  - OpenRay-IN    :   8 parsed /   0 unique
+  - OpenRay-IT    :  13 parsed /   0 unique
+  - OpenRay-JP    :  10 parsed /   4 unique
+  - OpenRay-KR    :  24 parsed /   3 unique
+  - OpenRay-KZ    :   5 parsed /   0 unique
+  - OpenRay-LT    :  20 parsed /   0 unique
+  - OpenRay-LU    :   6 parsed /   1 unique
+  - OpenRay-LV    :   2 parsed /   1 unique
+  - OpenRay-MD    :   3 parsed /   0 unique
+  - OpenRay-ME    :   1 parsed /   0 unique
+  - OpenRay-MT    :   1 parsed /   0 unique
+  - OpenRay-MX    :   2 parsed /   0 unique
+  - OpenRay-MY    :   2 parsed /   0 unique
+  - OpenRay-NE    :   9 parsed /   0 unique
+  - OpenRay-NG    :   3 parsed /   0 unique
+  - OpenRay-NL    :  12 parsed /   5 unique
+  - OpenRay-NO    :   2 parsed /   0 unique
+  - OpenRay-NZ    :   1 parsed /   0 unique
+  - OpenRay-OM    :   1 parsed /   0 unique
+  - OpenRay-PL    :  11 parsed /   0 unique
+  - OpenRay-PT    :   1 parsed /   0 unique
+  - OpenRay-RO    :   2 parsed /   0 unique
+  - OpenRay-RS    :   2 parsed /   0 unique
+  - OpenRay-SA    :   1 parsed /   0 unique
+  - OpenRay-SE    :  49 parsed /   2 unique
+  - OpenRay-SG    :  10 parsed /   3 unique
+  - OpenRay-SI    :   1 parsed /   0 unique
+  - OpenRay-SK    :  12 parsed /   0 unique
+  - OpenRay-TH    :   2 parsed /   0 unique
+  - OpenRay-TR    :  16 parsed /   0 unique
+  - OpenRay-TW    :   4 parsed /   2 unique
+  - OpenRay-UA    :  24 parsed /   0 unique
+  - OpenRay-US    :  53 parsed /  17 unique
+  - OpenRay-UZ    :   1 parsed /   0 unique
+  - OpenRay-VN    :   8 parsed /   0 unique
+  - OpenRay-ZA    :   8 parsed /   0 unique
+  - Forge-AT      : 205 parsed /  46 unique
+  - Forge-AU      : 178 parsed /  64 unique
+  - Forge-AZ      : 205 parsed /   6 unique
+  - Forge-BG      : 193 parsed /   1 unique
+  - Forge-BR      : 204 parsed /  75 unique
+  - Forge-CA      :  20 parsed /   1 unique
+  - Forge-CH      : 205 parsed /   1 unique
+  - Forge-CY      : 137 parsed /  29 unique
+  - Forge-CZ      : 212 parsed / 113 unique
+  - Forge-DE      :  20 parsed /   0 unique
+  - Forge-ES      : 204 parsed /   0 unique
+  - Forge-FI      : 141 parsed /  27 unique
+  - Forge-FR      :  20 parsed /   0 unique
+  - Forge-GB      :  20 parsed /   0 unique
+  - Forge-HU      : 205 parsed /   1 unique
+  - Forge-ID      : 204 parsed /  12 unique
+  - Forge-IL      : 204 parsed /   1 unique
+  - Forge-IN      : 201 parsed /   0 unique
+  - Forge-IS      : 194 parsed /  42 unique
+  - Forge-IT      : 205 parsed /   1 unique
+  - Forge-JP      :  20 parsed /   0 unique
+  - Forge-KR      : 218 parsed / 156 unique
+  - Forge-KZ      : 205 parsed /   1 unique
+  - Forge-LT      : 219 parsed /   5 unique
+  - Forge-MD      : 205 parsed /   1 unique
+  - Forge-NL      :  20 parsed /   0 unique
+  - Forge-PL      : 205 parsed /   1 unique
+  - Forge-PT      : 204 parsed /   0 unique
+  - Forge-RO      : 205 parsed /   1 unique
+  - Forge-RS      : 205 parsed /   1 unique
+  - Forge-SE      : 204 parsed /   2 unique
+  - Forge-SG      :  20 parsed /   0 unique
+  - Forge-SI      : 204 parsed /   0 unique
+  - Forge-TR      : 204 parsed /   1 unique
+  - Forge-UA      : 205 parsed /   0 unique
+  - Forge-US      :  19 parsed /   0 unique
+  - Forge-VN      : 204 parsed /   1 unique
+  - v2go-AE       :  16 parsed /   0 unique
+  - v2go-AR       :   2 parsed /   0 unique
+  - v2go-AT       :   2 parsed /   0 unique
+  - v2go-AU       :   6 parsed /   0 unique
+  - v2go-BE       :  10 parsed /   0 unique
+  - v2go-BG       :   2 parsed /   0 unique
+  - v2go-BR       :   8 parsed /   0 unique
+  - v2go-CA       :   8 parsed /   0 unique
+  - v2go-CH       :  34 parsed /   0 unique
+  - v2go-CY       :   1 parsed /   0 unique
+  - v2go-CZ       :  11 parsed /   0 unique
+  - v2go-DE       :  37 parsed /   0 unique
+  - v2go-DK       :   1 parsed /   0 unique
+  - v2go-EE       :   2 parsed /   0 unique
+  - v2go-ES       :  40 parsed /   0 unique
+  - v2go-FI       :   3 parsed /   0 unique
+  - v2go-FR       :   8 parsed /   0 unique
+  - v2go-GB       :   8 parsed /   0 unique
+  - v2go-IE       :   1 parsed /   1 unique
+  - v2go-IL       :   7 parsed /   1 unique
+  - v2go-IN       :   1 parsed /   0 unique
+  - v2go-IS       :   1 parsed /   0 unique
+  - v2go-JP       :   8 parsed /   0 unique
+  - v2go-KR       :   5 parsed /   0 unique
+  - v2go-KZ       :   1 parsed /   0 unique
+  - v2go-LU       :   2 parsed /   0 unique
+  - v2go-LV       :   1 parsed /   0 unique
+  - v2go-MX       :   1 parsed /   0 unique
+  - v2go-MY       :   2 parsed /   0 unique
+  - v2go-NG       :   1 parsed /   0 unique
+  - v2go-NL       :   8 parsed /   0 unique
+  - v2go-PL       :   5 parsed /   0 unique
+  - v2go-PT       :   2 parsed /   0 unique
+  - v2go-SE       :   5 parsed /   0 unique
+  - v2go-SG       :   8 parsed /   0 unique
+  - v2go-SK       :   1 parsed /   0 unique
+  - v2go-TW       :   2 parsed /   0 unique
+  - v2go-UA       :  29 parsed /   0 unique
+  - v2go-US       :   8 parsed /   0 unique
+  - v2go-VN       :   1 parsed /   0 unique
+  - v2go-ZA       :   4 parsed /   0 unique
+  - TG-PrrofilePurple: 113 parsed /  72 unique
+  - TG-OutlineVpn : 123 parsed /  25 unique
+  - TG-V2rayNG3   :  88 parsed /  25 unique
+  - TG-V2rayMatsuri:  54 parsed /  11 unique
+  - TG-V2rayAlpha :  82 parsed /   5 unique
+  - TG-meliproxyy : 174 parsed /  26 unique
+  - TG-V2raySwhil :  36 parsed /  36 unique
+  - TG-MeliProxyy :  66 parsed /  27 unique
+  - TG-SurfboardV2ray:  49 parsed /   2 unique
+  - TG-proxymtalpha:  82 parsed /   2 unique
+  - TG-FreeV2rays :  19 parsed /  18 unique
+  - TG-FreakConfig:  40 parsed /   4 unique
+  - TG-V2rayOutlineIr:   8 parsed /   7 unique
+  - TG-V2rayFreeConf:  18 parsed /   7 unique
+  - Auto-SolVPN   : 151 parsed /   8 unique
+  - Auto-VPNLK.onli:  10 parsed /   1 unique
+  - Auto-V2HUBIR-Fr: 118 parsed /  65 unique
+  - Auto-free-nodes: 103 parsed /   4 unique
+  - Auto-v2ray-conf: 142 parsed /  29 unique
+  - Auto-v2ray-conf:  14 parsed /   0 unique
+  - Auto-port-based: 532 parsed /  19 unique
+  - Auto-port-based: 210 parsed /  42 unique
+  - Auto-Free-v2ray: 575 parsed /  10 unique
+  - Auto-ProxyRift: 164 parsed /  39 unique
+  - Auto-FreeHarbor: 253 parsed /  14 unique
+  - Auto-FreeHarbor:  40 parsed /   2 unique
+  - Auto-free-v2ray:  43 parsed /   5 unique
+  - Auto-free-v2ray:  10 parsed /   4 unique
+  - Auto-hiddify-si:  20 parsed /   3 unique
+  - Meta-v2raycfgdu: 156 parsed /  22 unique
+  - Meta-byewhiteli: 177 parsed /  62 unique
+  - Meta-proxy-ming: 423 parsed / 271 unique
+  - Meta-xray-confi:  89 parsed /  15 unique
+  - Meta-autovpn  : 191 parsed /   5 unique
+  - Meta-cid-vpn-co: 133 parsed / 113 unique
+  - Meta-v2raycolle: 122 parsed /  48 unique
+  - Meta-vpn-config:  42 parsed /   9 unique
+  - Meta-vpn-config:  27 parsed /   4 unique
+  - Meta-vpn-config:  17 parsed /   0 unique
+  - Meta-5ubscrpt10: 600 parsed /   0 unique
+  - Meta-5ubscrpt10: 173 parsed /  44 unique
+  - Meta-5ubscrpt10: 167 parsed /  86 unique
+  - Meta-5ubscrpt10: 168 parsed /  50 unique
+  - Meta-hin-vpn  : 186 parsed / 170 unique
+  - Meta-multi-prox: 230 parsed / 165 unique
+  - Meta-proxycolle: 327 parsed /   9 unique
+  - Meta-c-sub    :   2 parsed /   0 unique
+  - Meta-go_v2rayco:  97 parsed /  79 unique
+  - Meta-v2rayextra: 128 parsed /  27 unique
+  - Meta-awesome-vp:  16 parsed /   0 unique
+  - Meta-elena-conf:  17 parsed /   9 unique
+  - Meta-v2ray-subs:  96 parsed /  14 unique
+  - Meta-cn-news  :   2 parsed /   2 unique
+  - Meta-sub_link :  12 parsed /  10 unique
+  - Meta-loon     : 380 parsed / 344 unique
+  - Meta-.proxy   : 210 parsed /  78 unique
+  - Meta-collectsub: 134 parsed / 133 unique
+  - Meta-v2ray-sub: 618 parsed / 370 unique
+  - Meta-v2ray-subs: 108 parsed /  45 unique
+  - Meta-config-col: 137 parsed /  32 unique
+  - Meta-vless    : 342 parsed /  10 unique
+  - Meta-shadowsock: 108 parsed /   2 unique
+  - Meta-free-confi: 211 parsed / 116 unique
+  - Meta-sub      :  13 parsed /  10 unique
+  - Meta-v2raycolle: 142 parsed /   3 unique
+  - Meta-kobabi   : 127 parsed /  60 unique
+  - Meta-kobabi   : 160 parsed /  64 unique
+  - Meta-v2hub3   : 429 parsed / 120 unique
+  - Meta-base64-enc: 210 parsed / 105 unique
+  - Meta-matnoffici: 319 parsed / 130 unique
+  - Meta-proxy-sub: 229 parsed / 153 unique
+  - Meta-proxydaemi:  82 parsed /  53 unique
+  - Meta-telegram-e:  54 parsed /   2 unique
+  - Meta-pulseproxy: 171 parsed /  37 unique
+  - Meta-pulseproxy: 665 parsed / 246 unique
+  - Meta-pulseproxy: 415 parsed /  17 unique
+  - Meta-pulseproxy: 165 parsed /  74 unique
+  - Meta-huntx    : 203 parsed / 168 unique
+  - Meta-huntx    : 165 parsed / 135 unique
+  - Meta-huntx    : 165 parsed / 142 unique
+  - Meta-huntx    : 174 parsed / 150 unique
+  - Meta-sub-mod  : 690 parsed / 217 unique
+  - Meta-vpn-free-r: 599 parsed /  13 unique
+  - Meta-port-based: 426 parsed /  33 unique
+  - Meta-sub-mod  : 645 parsed /  71 unique
+  - Meta-sub-mod  : 645 parsed /  12 unique
+  - Meta-sub-mod  : 277 parsed / 117 unique
+  - Meta-v2ray-list: 434 parsed / 363 unique
+  - Meta-v2ray-list: 434 parsed /   0 unique
+  - Meta-v2ray-list: 434 parsed /   0 unique
+  - Meta-v2ray-list: 434 parsed /   0 unique
+  - Meta-daily_free: 219 parsed /  11 unique
+  - Meta-free-confi: 172 parsed /  52 unique
+  - Meta-tg-v2ray-c: 690 parsed /  95 unique
+  - Meta-freedom-v2: 316 parsed /  20 unique
+  - Meta-freedom-v2: 321 parsed /   0 unique
+  - Meta-pusheen-v2: 201 parsed /  45 unique
+  - Meta-pusheen-v2: 201 parsed /   0 unique
+  - Meta-rjsxrd   : 330 parsed /  49 unique
+  - Meta-proxyrift: 145 parsed /  45 unique
+  - Meta-flarefeed: 642 parsed /  40 unique
+  - Meta-derafsh  : 227 parsed /  24 unique
+  - Meta-derafsh  : 227 parsed /   0 unique
+  - Meta-v2ray-coll: 274 parsed /  33 unique
+  - Meta-free-xray-: 295 parsed /   2 unique
+  - Meta-free-xray-: 311 parsed /   8 unique
+  - Meta-free-confi: 138 parsed / 110 unique
+  - Meta-port-based:  33 parsed /   8 unique
+  - Meta-apex-parse: 285 parsed /  38 unique
+  - Meta-apex-parse: 267 parsed /  15 unique
+  - Meta-free-xray-: 169 parsed /   1 unique
+  - Meta-free-xray-: 175 parsed /   3 unique
+  - Meta-vpn-free-r: 162 parsed /  12 unique
+  - Meta-flarefeed: 247 parsed /  15 unique
+  - Meta-apex-parse: 252 parsed /   2 unique
+  - Meta-apex-parse: 252 parsed /   0 unique
+  - Meta-harvester:  19 parsed /  11 unique
+  - Meta-v2rayfree:  98 parsed /  95 unique
+  - Meta-free-v2ray: 163 parsed /  56 unique
+  - Meta-sylphnet-p: 121 parsed /  13 unique
+  - Meta-sylphnet-p: 121 parsed /   0 unique
+  - Meta-tg-v2ray-c: 136 parsed /  11 unique
+  - Meta-rjsxrd   : 167 parsed /  10 unique
+  - Meta-rjsxrd   : 212 parsed /  26 unique
+  - Meta-rjsxrd   :  65 parsed /  11 unique
+  - Meta-freedom-fi: 133 parsed /  10 unique
+  - Meta-pusheen-v2: 104 parsed /  88 unique
+  - Meta-pusheen-v2: 101 parsed /  15 unique
+  - Meta-telegram-v: 126 parsed /   4 unique
+  - Meta-freedom-fi: 108 parsed /   0 unique
+  - Meta-v2ray-test:  68 parsed /  31 unique
+  - Meta-metafetch: 158 parsed /   9 unique
+  - Meta-metafetch: 158 parsed /   0 unique
+  - Meta-tg-v2ray-c: 106 parsed /   7 unique
+  - Meta-tg-v2ray-c: 112 parsed /   8 unique
+  - Meta-freedom-fi:  71 parsed /  36 unique
+  - Meta-freedom-fi:  25 parsed /   0 unique
+  - Meta-telegram-v:  40 parsed /   3 unique
+  - Meta-proxyrift:  89 parsed /  17 unique
+  - Meta-proxyrift:  89 parsed /   0 unique
+  - Meta-flarefeed:  78 parsed /   3 unique
+  - Meta-freeproxie:  66 parsed /  10 unique
+  - Meta-v2rayfree:  36 parsed /  27 unique
+  - Meta-solvpn   :  13 parsed /   2 unique
+  - Meta-solvpn   :  12 parsed /   0 unique
+  - Meta-telegram-v:  12 parsed /   0 unique
+  - Meta-vpn-free-r:  24 parsed /   0 unique
+  - Meta-vpn-config:  62 parsed /  11 unique
+  - Meta-v2rayfree:  43 parsed /  18 unique
+  - Meta-v2rayconfi: 149 parsed /  99 unique
+  - Meta-scrapeandc: 458 parsed / 227 unique
+  - Meta-v2rayextra:  91 parsed /   7 unique
+  - Meta-v2raycolle: 165 parsed / 123 unique
+  - Meta-go_v2rayco:  51 parsed /  45 unique
+  - Meta-vpn-vless-: 296 parsed / 153 unique
+  - Meta-vpn-vless-: 323 parsed /  96 unique
+  - Meta-free-confi: 131 parsed /  32 unique
+  - Meta-v2ray-coll: 171 parsed /  15 unique
+  - Meta-vpn-vless-: 220 parsed /  62 unique
+  - Meta-free-confi: 135 parsed /  84 unique
+  - Meta-flarefeed: 305 parsed /  10 unique
+  - Meta-freedom-v2:  72 parsed /   7 unique
+  - Meta-freedom-v2:  72 parsed /   0 unique
+  - Meta-free-vpn-k:  43 parsed /   2 unique
+  - Meta-vpn-vless-:  45 parsed /  18 unique
+  - Meta-v2ray-coll: 162 parsed /   7 unique
+  - Meta-shadowsock: 234 parsed /  72 unique
+  - Meta-go_v2rayco: 137 parsed / 120 unique
+  - Meta-scrapeandc: 197 parsed / 126 unique
+  - Meta-v2ray-coll:  34 parsed /   0 unique
+  - Meta-sub      :  84 parsed /  78 unique
+  - Meta-v2raycolle: 145 parsed /  79 unique
+  - Meta-go_v2rayco: 102 parsed /  85 unique
+  - Meta-v2hub3   : 174 parsed /  16 unique
+  - Meta-scrapeandc: 255 parsed /  60 unique
+  - Meta-v2rayn   : 143 parsed /  57 unique
+  - Meta-freenodes:  55 parsed /  45 unique
+  - Meta-v2configs:  39 parsed /  31 unique
+  - Meta-mineral  : 666 parsed /  73 unique
+  - Meta-v2ray    :  12 parsed /  12 unique
+  - Meta-irv2ray  :  26 parsed /  23 unique
+  - Meta-irv2ray  :   6 parsed /   4 unique
+  - Meta-v2ray    :  21 parsed /  12 unique
+  - Meta-v2ray    :  56 parsed /  51 unique
+  - Meta-pr0xy    : 137 parsed /  92 unique
+  - Meta-v2ray    : 107 parsed /  84 unique
+  - Meta-free     : 102 parsed /  77 unique
+  - Meta-freenode :  36 parsed /  28 unique
+  - Meta-v2ray    :   3 parsed /   1 unique
+  - Meta-baipiao02:  12 parsed /  11 unique
+  - Meta-jeidian4.1:  43 parsed /  43 unique
+  - Meta-free-node-:  13 parsed /  13 unique
+  - Meta-v2ray    :  17 parsed /  11 unique
+  - Meta-free     :   9 parsed /   5 unique
+  - Meta-permalink:   3 parsed /   3 unique
+  - Meta-permalink:  34 parsed /  25 unique
+  - Meta-vpnsetting:  11 parsed /  11 unique
+  - Meta-v2ray    :   9 parsed /   9 unique
+  - Meta-v2ray    :  16 parsed /  14 unique
+  - Meta-meskell  :  11 parsed /   2 unique
+  - Meta-abc      :  30 parsed /  17 unique
+  - Meta-v2raychesh: 121 parsed / 111 unique
+  - Meta-free_proxy:   1 parsed /   1 unique
+  - Meta-free_proxy:   1 parsed /   0 unique
+  - Meta-0516     : 120 parsed / 119 unique
+  - Meta-mirza    :  33 parsed /  15 unique
+  - Meta-mirza    :  58 parsed /  52 unique
+  - Meta-v2rayn_pro: 103 parsed /  98 unique
+  - Meta-jiedian  :  37 parsed /  31 unique
+  - Meta-free_proxy:   1 parsed /   0 unique
+  - Meta-auto_proxy:  42 parsed /  36 unique
+  - Meta-auto_proxy:  36 parsed /  35 unique
+  - Meta-auto_proxy:  43 parsed /  39 unique
+  - Meta-auto_proxy:  36 parsed /  31 unique
+  - Meta-free     :  23 parsed /  18 unique
+  - Meta-v2rayn   :   7 parsed /   7 unique
+  - Meta-freefq   :  84 parsed /  29 unique
+  - Meta-yaney01  :  38 parsed /  33 unique
+  - Meta-freefq   :  16 parsed /   4 unique
+  - Meta--free2conf: 147 parsed /  41 unique
+  - Meta-solvpn   :  16 parsed /   0 unique
+  - Meta-freenodes:   4 parsed /   4 unique
+  - Meta-freenode :   6 parsed /   1 unique
+  - Meta-newcollect:   2 parsed /   0 unique
+  - Meta-free-vpn-k:  55 parsed /   2 unique
+  - Meta-free-shado:  80 parsed /  46 unique
+  - Meta-ab_841-con:  54 parsed /  39 unique
+  - Meta-free-confi:   8 parsed /   4 unique
+  - Meta-wl       :  49 parsed /   0 unique
+  - Meta-v2hub-conf: 280 parsed /  13 unique
+  - Meta-sub      :   4 parsed /   2 unique
+  - Meta-harvester:   7 parsed /   5 unique
+  - Meta-homayounco:  47 parsed /   1 unique
+  - Meta-wl       :  49 parsed /   1 unique
+  - Meta-lte-univer: 106 parsed /   5 unique
+  - Meta-kizyak-vpn:  22 parsed /   4 unique
+  - Meta-airlinkvpn:  56 parsed /  31 unique
+  - Meta-aetrisvpn-: 153 parsed /   2 unique
+  - Meta-aetrisvpn-: 153 parsed /  21 unique
+  - Meta-hardvpn-by: 236 parsed /   6 unique
+  - Meta-vpn-checke:  53 parsed /   2 unique
+  - Meta-limevpn  : 111 parsed /  50 unique
+  - Meta-harvester:   3 parsed /   0 unique
+  - Meta-freeintern: 114 parsed /  16 unique
+  - Meta-vless-po-g: 558 parsed /  82 unique
+  - Meta-bs       : 194 parsed / 140 unique
+  - Meta-shadowsock: 108 parsed /   0 unique
+  - Meta-shadowsock:  30 parsed /  30 unique
+  - Meta-ssaggregat: 448 parsed /   0 unique
+  - Meta-ssaggregat: 448 parsed /   0 unique
+  - Meta-ssaggregat:  30 parsed /   0 unique
+  - Meta-ssaggregat:  30 parsed /   0 unique
+  - TG-Auto-meli_proxyy1:  66 parsed /   0 unique
+  - Meta-clash    : 353 parsed /  13 unique
+  - Meta-clash    :   6 parsed /   1 unique
+  - Meta--free2conf: 149 parsed /  46 unique
+  - Meta-freesub  : 162 parsed / 107 unique
+  - Meta-freesub  : 136 parsed /  96 unique
+  - Meta-daily_free: 219 parsed /   2 unique
+  - Meta-daily_free: 219 parsed /   0 unique
+  - Meta-daily_free: 219 parsed /   0 unique
+  - Meta-v2rayfree:  70 parsed /  22 unique
+  - Meta-metafetch: 148 parsed /   2 unique
+  - Meta-v2ray-test:  68 parsed /   0 unique
+  - Meta-freeproxie:  62 parsed /   7 unique
+  - Meta-jsnzkpg  :  16 parsed /  16 unique
+  - Meta-clash    :  21 parsed /  18 unique
+  - Meta-dxz      :  75 parsed /  75 unique
+  - Meta-freenode :   4 parsed /   3 unique
+  - Meta-free-node-: 105 parsed / 100 unique
+  - Meta-limevpn  :   1 parsed /   0 unique
