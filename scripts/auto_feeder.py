@@ -2789,9 +2789,17 @@ public final class RealExitVerifier {
                     }
                 }
             } catch (Throwable ignored) {}
+            /* MW_YT_STRICT_FAIL_CLOSED_V2 */
+            if (ytLen < 128) return false;
+            String headChk = new String(ytArr, 0, Math.min(ytLen, 256), StandardCharsets.US_ASCII).toLowerCase(Locale.ROOT);
+            int nlIdx = headChk.indexOf(10);
+            String statusLn = (nlIdx > 0) ? headChk.substring(0, nlIdx) : headChk;
+            if (!statusLn.startsWith("http/1.") || statusLn.contains(" 403") || statusLn.contains(" 429") || statusLn.contains(" 451")) {
+                return false;
+            }
             return true;
         } catch (Throwable ignored) {
-            return true;
+            return false;
         } finally {
             try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
             try { if (proxy != null) proxy.close(); } catch (Throwable ignored) {}
@@ -3925,42 +3933,73 @@ def load_json_safe(path: str, default):
         return default
 
 
+def _load_admin_network_payload() -> dict:
+    # MW_NETWORK_JSON_LOADER_V1: Prefer isolated network.json (net_b64), fallback to legacy update.json (ext_b64)
+    if os.path.isfile("network.json"):
+        try:
+            net_man = load_json_safe("network.json", {})
+            net_b64 = str(net_man.get("net_b64", "")).strip() if isinstance(net_man, dict) else ""
+            if net_b64:
+                dec_net = b64_decode_flex(net_b64)
+                if dec_net:
+                    obj = json.loads(dec_net)
+                    if isinstance(obj, dict):
+                        return obj
+        except Exception:
+            pass
+    elif os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
+        repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
+        for u in (
+            f"https://raw.githubusercontent.com/{repo}/main/network.json?t={int(time.time() // 30)}",
+            "https://mw-ctrl-mirror.ali259516.workers.dev/network.json",
+        ):
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.5"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    net_man = json.loads(r.read(262144).decode("utf-8", errors="ignore"))
+                net_b64 = str(net_man.get("net_b64", "")).strip() if isinstance(net_man, dict) else ""
+                if net_b64:
+                    dec_net = b64_decode_flex(net_b64)
+                    if dec_net:
+                        obj = json.loads(dec_net)
+                        if isinstance(obj, dict):
+                            return obj
+            except Exception:
+                continue
+    if os.path.isfile("update.json"):
+        try:
+            man = load_json_safe("update.json", {})
+            ext_b64 = str(man.get("ext_b64", "")).strip() if isinstance(man, dict) else ""
+            if ext_b64:
+                dec = b64_decode_flex(ext_b64)
+                if dec:
+                    obj = json.loads(dec)
+                    if isinstance(obj, dict):
+                        return obj
+        except Exception:
+            pass
+    return {}
+
+
 def load_admin_feeds_from_update_json() -> list:
     out = []
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_payload()
         feeds = ext.get("feeds", [])
         if isinstance(feeds, list):
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
-                if us.startswith("https://") and "vip_clean.txt" not in us:
+                if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
                     out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
 
+
 def load_admin_routed_countries_from_update_json() -> set:
     out = set()
-    if not os.path.isfile("update.json"):
-        return out
     try:
-        man = load_json_safe("update.json", {})
-        ext_b64 = str(man.get("ext_b64", "")).strip()
-        if not ext_b64:
-            return out
-        dec = b64_decode_flex(ext_b64)
-        if not dec:
-            return out
-        ext = json.loads(dec)
+        ext = _load_admin_network_payload()
         rt = ext.get("routing", {})
         if isinstance(rt, dict):
             for key in ("domain_routes", "app_routes"):
