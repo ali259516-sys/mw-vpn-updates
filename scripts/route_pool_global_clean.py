@@ -495,15 +495,30 @@ def load_main_pool_hosts() -> set:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
         except Exception:
             continue
+    # MW_RP_CDN_STRIP_V1: Never poison main_hosts exclusion set with shared CDN/Anycast IPs
     cdn_nets = (
         ipaddress.ip_network("104.16.0.0/12"), ipaddress.ip_network("172.64.0.0/13"),
         ipaddress.ip_network("162.158.0.0/15"), ipaddress.ip_network("188.114.96.0/20"),
         ipaddress.ip_network("198.41.128.0/17"), ipaddress.ip_network("108.162.192.0/18"),
-        ipaddress.ip_network("141.101.64.0/18"), ipaddress.ip_network("151.101.0.0/16"),
+        ipaddress.ip_network("141.101.64.0/18"), ipaddress.ip_network("190.93.240.0/20"),
+        ipaddress.ip_network("197.234.240.0/22"), ipaddress.ip_network("173.245.48.0/20"),
+        ipaddress.ip_network("103.21.244.0/22"), ipaddress.ip_network("103.22.200.0/22"),
+        ipaddress.ip_network("103.31.4.0/22"), ipaddress.ip_network("151.101.0.0/16"),
+        ipaddress.ip_network("199.232.0.0/16"),
     )
+    def _is_cdn_ipv4(ip_s: str) -> bool:
+        if not ip_s or not IPV4_RE.match(ip_s):
+            return False
+        try:
+            addr = ipaddress.IPv4Address(ip_s)
+            return any(addr in net for net in cdn_nets)
+        except Exception:
+            return False
+
+    hosts = {h for h in hosts if not _is_cdn_ipv4(h)}
     def _res_main(h):
         if IPV4_RE.match(h):
-            return h
+            return ""
         try:
             infos = socket.getaddrinfo(h, 443, socket.AF_INET, socket.SOCK_STREAM)
             return infos[0][4][0] if infos else ""
@@ -512,13 +527,8 @@ def load_main_pool_hosts() -> set:
     if hosts:
         with concurrent.futures.ThreadPoolExecutor(max_workers=24) as _ex:
             for ip in _ex.map(_res_main, list(hosts)):
-                if ip and IPV4_RE.match(ip):
-                    try:
-                        addr = ipaddress.IPv4Address(ip)
-                        if not any(addr in net for net in cdn_nets):
-                            hosts.add(ip)
-                    except Exception:
-                        pass
+                if ip and IPV4_RE.match(ip) and not _is_cdn_ipv4(ip):
+                    hosts.add(ip)
     return hosts
 
 def load_prev_route_pool_state():
@@ -1235,15 +1245,18 @@ def main():
         print(f"[WARN] Too few clean nodes ({total_clean} < {MIN_PUBLISH_NODES}) — skipping publish to protect existing pool.")
         sys.exit(0)
 
-    pub_nodes = [x for arr in final_countries.values() for x in arr]
-    avg_mtbf = int(round(sum(int(x.get("mtbf_score", 50) or 50) for x in pub_nodes) / max(1, len(pub_nodes))))
-    vet_cnt = sum(1 for x in pub_nodes if int(x.get("mtbf_score", 0) or 0) >= 80 and int(x.get("streak", 0) or 0) >= 4)
-    prv_cnt = sum(1 for x in pub_nodes if 65 <= int(x.get("mtbf_score", 0) or 0) < 80 and int(x.get("streak", 0) or 0) >= 2)
-    mtbf_summary = {"avg": avg_mtbf, "veteran": vet_cnt, "proven": prv_cnt}
+    # MW_RP_POST_TRIM_STATS_V1: Always recompute pub_nodes & mtbf_summary after any MAX_ENC_BYTES trim
+    def _summarize_final(countries_map):
+        nodes = [x for arr in countries_map.values() for x in arr]
+        avg_m = int(round(sum(int(x.get("mtbf_score", 50) or 50) for x in nodes) / max(1, len(nodes))))
+        vet_c = sum(1 for x in nodes if int(x.get("mtbf_score", 0) or 0) >= 80 and int(x.get("streak", 0) or 0) >= 4)
+        prv_c = sum(1 for x in nodes if 65 <= int(x.get("mtbf_score", 0) or 0) < 80 and int(x.get("streak", 0) or 0) >= 2)
+        return nodes, avg_m, {"avg": avg_m, "veteran": vet_c, "proven": prv_c}
 
     now_ep = int(time.time())
     include_mtbf_reg = True
     while True:
+        pub_nodes, avg_mtbf, mtbf_summary = _summarize_final(final_countries)
         payload_obj = {
             "updated_at": now_ep,
             "updated_epoch": now_ep,
