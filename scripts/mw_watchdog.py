@@ -15,6 +15,7 @@ DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
 VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
 VIP2_URL = "https://mw-vip2.syria148421.workers.dev/"
 GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
+BEACON_URL = "https://mw-beacon.syria148421.workers.dev/"
 
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
@@ -400,29 +401,43 @@ def main():
     except Exception:
         pass
 
-    try:
-        cdn_u = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/update.json?t={bust}"))
-        main_seq = int(ch_seqs.get("update.json") or 0)
-        if int(cdn_u.get("seq") or 0) < main_seq:
-            import time as _t_purge
-            for _pfn in ("update.json", "ads.json", "push.json", "network.json"):
+    # MW_JSDELIVR_4CH_CHECK_V1: Verify & Auto-Purge all 4 signed channels on jsDelivr
+    lagging_cdn = {}
+    for _ch_cdn in ("update.json", "push.json", "ads.json", "network.json"):
+        _main_seq = int(ch_seqs.get(_ch_cdn) or 0)
+        if _main_seq <= 0:
+            continue
+        try:
+            _cdn_obj = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={bust}"))
+            _cdn_seq = int(_cdn_obj.get("seq") or 0)
+            if _cdn_seq < _main_seq:
+                lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
+        except Exception as e:
+            alerts.append(f"❌ تعذّر الوصول لـ jsDelivr ({_ch_cdn}): {e}")
+    if lagging_cdn:
+        for _pfn in ("update.json", "ads.json", "push.json", "network.json"):
+            try:
+                http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
+            except Exception:
+                pass
+        for _wait_s in (5, 10, 15):
+            time.sleep(_wait_s)
+            for _ch_cdn in list(lagging_cdn.keys()):
+                _main_seq = lagging_cdn[_ch_cdn][1]
                 try:
-                    http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
+                    _cdn_obj = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={int(time.time())}"))
+                    _cdn_seq = int(_cdn_obj.get("seq") or 0)
+                    if _cdn_seq >= _main_seq:
+                        print(f"[WATCHDOG] Auto-Purge synced jsDelivr {_ch_cdn} (seq={_cdn_seq})")
+                        del lagging_cdn[_ch_cdn]
+                    else:
+                        lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
                 except Exception:
                     pass
-            for _wait_s in (5, 10, 15):
-                _t_purge.sleep(_wait_s)
-                try:
-                    cdn_u = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/update.json?t={int(_t_purge.time())}"))
-                    if int(cdn_u.get("seq") or 0) >= main_seq:
-                        print(f"[WATCHDOG] Auto-Purge synced jsDelivr update.json (seq={cdn_u.get('seq')})")
-                        break
-                except Exception:
-                    pass
-            if int(cdn_u.get("seq") or 0) < main_seq:
-                alerts.append(f"⚠️ كاش jsDelivr متأخر في update.json حتى بعد Auto-Purge (cdn={cdn_u.get('seq')} < main={main_seq}).")
-    except Exception as e:
-        alerts.append(f"❌ تعذّر الوصول لـ jsDelivr (update.json): {e}")
+            if not lagging_cdn:
+                break
+        for _ch_cdn, (_cdn_seq, _main_seq) in sorted(lagging_cdn.items()):
+            alerts.append(f"⚠️ كاش jsDelivr متأخر في {_ch_cdn} حتى بعد Auto-Purge (cdn={_cdn_seq} < main={_main_seq}).")
 
     main_hosts = set()
     try:
@@ -521,14 +536,16 @@ def main():
         alerts.append("❌ العامل mw-vip2 لا يستجيب (المتوقع HTTP 200).")
     if http_status(GH_RELAY_PING_URL, "GET") != 401:
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
+    if http_status(BEACON_URL, "GET") != 200:
+        alerts.append("❌ العامل mw-beacon لا يستجيب (المتوقع HTTP 200).")
 
     check_adshield_health(alerts, base_m, bust)
     check_github_health(alerts)
 
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.1):\n\n" + "\n".join(alerts))
+        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.2):\n\n" + "\n".join(alerts))
         sys.exit(1)
-    print("[✓] Watchdog v5.1: All channels, ECDSA sigs, Mirror v4.1 (/health+KV), Workers, Feeds, Route-Pool, AdShield, Repo size & Workflows healthy.")
+    print("[✓] Watchdog v5.2: All 4 channels, ECDSA sigs, jsDelivr, Mirror v4.1, Beacon+Workers, Feeds, Route-Pool, AdShield, Repo & Workflows healthy.")
 
 if __name__ == "__main__":
     main()
