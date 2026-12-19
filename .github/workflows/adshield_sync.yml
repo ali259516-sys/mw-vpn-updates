@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mw-adshield-sync
+  group: mw-vpn-hunters-serial
   cancel-in-progress: false
 
 jobs:

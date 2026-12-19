@@ -3982,7 +3982,15 @@ def _load_admin_network_payload() -> dict:
 
 
 def load_admin_feeds_from_update_json() -> list:
+    # MW_ADMIN_FEEDS_NEAR_TAG_V2: Tag Gulf/MENA admin feeds as NEAR so BH/SA/KW/QA never starve in cloud feeder
     out = []
+    near_names = {
+        "bahrain": "BH", "bh": "BH", "saudi": "SA", "saudi_arabia": "SA", "sa": "SA",
+        "kuwait": "KW", "kw": "KW", "qatar": "QA", "qa": "QA",
+        "united_arab_emirates": "AE", "uae": "AE", "emirates": "AE", "ae": "AE",
+        "oman": "OM", "om": "OM", "egypt": "EG", "eg": "EG",
+        "jordan": "JO", "jo": "JO", "lebanon": "LB", "lb": "LB", "turkey": "TR", "tr": "TR",
+    }
     try:
         ext = _load_admin_network_payload()
         feeds = ext.get("feeds", [])
@@ -3990,7 +3998,15 @@ def load_admin_feeds_from_update_json() -> list:
             for idx, u in enumerate(feeds):
                 us = str(u).strip()
                 if us.startswith("https://") and "vip_clean.txt" not in us and "vip_clean.enc" not in us:
-                    out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
+                    path = us.split("?", 1)[0].split("#", 1)[0]
+                    segs = [s for s in path.split("/") if s]
+                    stem = segs[-1].rsplit(".", 1)[0].lower().replace("%20", "_").replace("-", "_") if segs else ""
+                    parent = segs[-2].lower().replace("%20", "_").replace("-", "_") if len(segs) >= 2 else ""
+                    cc = near_names.get(stem) or (near_names.get(parent) if stem in ("all", "nodes", "sub", "configs") else None)
+                    if cc:
+                        out.append(("NEAR", f"AdminFeed-{idx + 1}-{cc}", us, 240))
+                    else:
+                        out.append(("GLOBAL", f"AdminFeed-{idx + 1}", us, 180))
     except Exception:
         pass
     return out
@@ -5769,30 +5785,7 @@ def send_telegram(text: str, parse_mode: str = "") -> None:
         print(f"[TG] Skip: {e}")
 
 
-_EG_GULF_ALERT_CC = {
-    "AE": ("🇦🇪", "الإمارات"),
-    "SA": ("🇸🇦", "السعودية"),
-    "QA": ("🇶🇦", "قطر"),
-    "KW": ("🇰🇼", "الكويت"),
-    "BH": ("🇧🇭", "البحرين"),
-    "OM": ("🇴🇲", "عُمان"),
-    "EG": ("🇪🇬", "مصر"),
-    "JO": ("🇯🇴", "الأردن"),
-    "IQ": ("🇮🇶", "العراق"),
-    "LB": ("🇱🇧", "لبنان"),
-    "SY": ("🇸🇾", "سوريا"),
-    "PS": ("🇵🇸", "فلسطين"),
-    "YE": ("🇾🇪", "اليمن"),
-    "MA": ("🇲🇦", "المغرب"),
-    "TN": ("🇹🇳", "تونس"),
-    "DZ": ("🇩🇿", "الجزائر"),
-    "LY": ("🇱🇾", "ليبيا"),
-    "SD": ("🇸🇩", "السودان"),
-    "MR": ("🇲🇷", "موريتانيا"),
-    "SO": ("🇸🇴", "الصومال"),
-    "DJ": ("🇩🇯", "جيبوتي"),
-    "KM": ("🇰🇲", "جزر القمر"),
-}
+_EG_GULF_ALERT_CC = {"SA", "QA", "KW", "BH", "OM", "EG", "JO", "LB", "PS", "MA", "TN", "DZ", "MR", "DJ", "KM"}
 
 
 def _format_eg_gulf_copy_uri(n: dict) -> str:

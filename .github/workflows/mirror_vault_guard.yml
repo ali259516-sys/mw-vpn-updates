@@ -7,6 +7,9 @@ on:
       - admin-vault
     paths:
       - 'update.json'
+      - 'push.json'
+      - 'ads.json'
+      - 'network.json'
       - 'admin_vault.enc'
       - 'scripts/mirror_and_alert.py'
       - '.github/workflows/mirror_vault_guard.yml'
@@ -35,15 +38,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ env.EVENT_BRANCH }}
-          fetch-depth: 1
+          fetch-depth: 2
 
-      - name: Ensure cryptography available (if main)
-        if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
-        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install -q --user cryptography || python3 -m pip install -q --break-system-packages cryptography
+      - name: Checkout latest main scripts for cross-branch safety (admin-vault)
+        if: env.EVENT_BRANCH != 'main'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            scripts
+          path: _main_scripts
 
       - name: Verify ECDSA Signatures (if main)
         if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
         run: python3 scripts/verify_policy.py update.json
 
       - name: Mirror to GitLab & Send Telegram Notification
-        run: python3 scripts/mirror_and_alert.py
+        run: |
+          if [ -f _main_scripts/scripts/mirror_and_alert.py ]; then
+            python3 _main_scripts/scripts/mirror_and_alert.py
+          else
+            python3 scripts/mirror_and_alert.py
+          fi

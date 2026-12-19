@@ -5,6 +5,9 @@ on:
     branches: [ main ]
     paths:
       - 'update.json'
+      - 'push.json'
+      - 'ads.json'
+      - 'network.json'
       - 'scripts/verify_policy.py'
       - '.github/workflows/policy_guard.yml'
   workflow_dispatch:
@@ -17,13 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout main
+      - name: Checkout main (with parent commit for anti-rollback)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 2
 
-      - name: Ensure cryptography available
-        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install -q --user cryptography || python3 -m pip install -q --break-system-packages cryptography
-
-      - name: Verify ECDSA P-256 Signatures & FCM Budget
+      - name: Verify ECDSA P-256 Signatures & FCM Budget (All 4 Channels)
         run: python3 scripts/verify_policy.py update.json
