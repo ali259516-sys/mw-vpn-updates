@@ -79,6 +79,20 @@ def get_oauth2_token(sa: dict) -> str:
 
 def detect_changed_targets() -> list:
     if os.environ.get("GITHUB_EVENT_NAME", "").strip().lower() == "workflow_dispatch":
+        # MW_FCM_DISPATCH_CHANNELS_V1: Optional MW_FCM_CHANNEL=all | update.json,network.json,...
+        ch_env = os.environ.get("MW_FCM_CHANNEL", "").strip().lower()
+        if ch_env == "all":
+            return [c for c in VALID_CHANNELS if os.path.isfile(c)]
+        if ch_env:
+            picked = []
+            for tok in ch_env.split(","):
+                name = tok.strip()
+                if name and not name.endswith(".json"):
+                    name += ".json"
+                if name in VALID_CHANNELS and os.path.isfile(name) and name not in picked:
+                    picked.append(name)
+            if picked:
+                return picked
         return ["update.json"] if os.path.isfile("update.json") else []
     before = os.environ.get("GITHUB_EVENT_BEFORE", "").strip()
     if before and len(before) == 40 and set(before) != {"0"}:
