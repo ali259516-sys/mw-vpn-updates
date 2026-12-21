@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mw-encrypt-feeds
+  group: mw-vpn-hunters-serial
   cancel-in-progress: false
 
 jobs:
