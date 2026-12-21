@@ -320,6 +320,38 @@ SEED_FEEDS = [
     ("NEAR",   "HuntRef3-QA", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/QA.txt", 160),
     ("NEAR",   "HuntRef3-SA", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/SA.txt", 160),
     ("NEAR",   "OpenRay-OM", "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/OM.txt", 160),
+    # --- MW_ARAB_ULTRA_V95: All-Arab Equal Boost (AE + Gulf + Levant + Maghreb) ---
+    ("NEAR",   "HuntRef2-AE", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/AE.txt", 160),
+    ("NEAR",   "HuntRef2-LB", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/LB.txt", 140),
+    ("NEAR",   "HuntRef2-MA", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/MA.txt", 140),
+    ("NEAR",   "HuntRef2-TN", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/TN.txt", 140),
+    ("NEAR",   "HuntRef2-DZ", "https://cdn.jsdelivr.net/gh/cybersecplayground/V2Hive@main/by-country/DZ.txt", 140),
+    ("NEAR",   "HuntRef3-AE", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/AE.txt", 160),
+    ("NEAR",   "HuntRef3-KW", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/KW.txt", 160),
+    ("NEAR",   "HuntRef3-LB", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/LB.txt", 140),
+    ("NEAR",   "HuntRef3-MA", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/MA.txt", 140),
+    ("NEAR",   "HuntRef3-TN", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/TN.txt", 140),
+    ("NEAR",   "HuntRef3-DZ", "https://cdn.jsdelivr.net/gh/alireza786786/V2RAY-BREACHING-THE-BARRIERS@main/sub/split/countries/DZ.txt", 140),
+    ("NEAR",   "Forge-LB",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/lb/all.txt", 120),
+    ("NEAR",   "Forge-MA",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/ma/all.txt", 120),
+    ("NEAR",   "Forge-TN",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/tn/all.txt", 120),
+    ("NEAR",   "Forge-DZ",    "https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/dz/all.txt", 120),
+    ("NEAR",   "OpenRay-BH",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/BH.txt", 140),
+    ("NEAR",   "OpenRay-JO",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/JO.txt", 140),
+    ("NEAR",   "OpenRay-LB",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/LB.txt", 120),
+    ("NEAR",   "OpenRay-MA",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/MA.txt", 120),
+    ("NEAR",   "OpenRay-TN",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/TN.txt", 120),
+    ("NEAR",   "OpenRay-DZ",  "https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/country/DZ.txt", 120),
+    ("NEAR",   "Soli-LB",     "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Lebanon.txt", 120),
+    ("NEAR",   "Soli-TN",     "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Tunisia.txt", 120),
+    ("NEAR",   "Soli-DZ",     "https://cdn.jsdelivr.net/gh/SoliSpirit/v2ray-configs@main/Countries/Algeria.txt", 120),
+    ("NEAR",   "Epo-AE",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/AE.txt", 140),
+    ("NEAR",   "Epo-SA",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/SA.txt", 140),
+    ("NEAR",   "Epo-QA",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/QA.txt", 120),
+    ("NEAR",   "Epo-KW",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/KW.txt", 120),
+    ("NEAR",   "Epo-EG",      "https://cdn.jsdelivr.net/gh/Epodonios/v2ray-configs@main/Splitted-By-Country/EG.txt", 120),
+    ("NEAR",   "Barry-AE",    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Country/AE.txt", 140),
+    ("NEAR",   "Barry-SA",    "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Splitted-By-Country/SA.txt", 140),
 ]
 
 NEAR_LOW_PING_COUNTRIES = {
@@ -3313,6 +3345,10 @@ _MW_STATIC_CLOUD_CIDRS = (
     ("140.238.128.0/19", "SA"),
     # GCP Qatar (me-central1) & Dammam (me-central2)
     ("34.18.0.0/16", "QA"), ("34.166.0.0/16", "SA"),
+    # MW_ARAB_CLOUD_CIDRS_V95: AWS UAE, Oracle UAE, Azure UAE & Qatar
+    ("3.28.0.0/15", "AE"), ("51.112.0.0/16", "AE"),
+    ("129.151.144.0/20", "AE"), ("144.24.208.0/20", "AE"), ("193.123.80.0/20", "AE"),
+    ("20.46.128.0/18", "AE"), ("20.74.128.0/17", "AE"), ("20.21.0.0/16", "QA"),
 )
 
 _MW_STATIC_GLOBAL_CIDRS = (
@@ -3330,6 +3366,14 @@ _MW_STATIC_GLOBAL_CIDRS = (
     ("37.131.0.0/16", "BH"), ("77.69.128.0/17", "BH"), ("89.148.0.0/17", "BH"),
     # Oman (Omantel, Ooredoo OM)
     ("5.36.0.0/15", "OM"), ("37.40.0.0/14", "OM"), ("85.154.0.0/16", "OM"),
+    # MW_ARAB_ISP_CIDRS_V95: AE, JO, LB, MA, TN, DZ, PS
+    ("2.48.0.0/14", "AE"), ("5.30.0.0/15", "AE"), ("86.96.0.0/14", "AE"), ("94.200.0.0/13", "AE"),
+    ("37.17.192.0/18", "JO"), ("46.185.128.0/17", "JO"), ("176.29.0.0/16", "JO"),
+    ("77.42.128.0/17", "LB"), ("178.135.0.0/16", "LB"), ("185.12.244.0/22", "LB"),
+    ("41.140.0.0/14", "MA"), ("105.66.0.0/15", "MA"), ("160.176.0.0/14", "MA"),
+    ("41.224.0.0/13", "TN"), ("197.0.0.0/13", "TN"),
+    ("41.96.0.0/12", "DZ"), ("105.96.0.0/12", "DZ"), ("154.121.0.0/16", "DZ"),
+    ("82.213.32.0/19", "PS"), ("188.161.0.0/16", "PS"),
 )
 
 _MW_INVALID_GEO_CCS = {"ZZ", "XX", "EU", "AP", "A1", "A2", "T1"}
@@ -4463,10 +4507,15 @@ _MW_DEAD_SEED_REPOS = (
 )
 
 _MW_LIVE_TREE_SOURCES = (
+    # MW_LIVE_TREES_V95: Expanded multi-repo country trees
     ("SoliSpirit/v2ray-configs", "main", "Countries/", "Soli"),
     ("sakha1370/OpenRay", "main", "output/country/", "OpenRay"),
     ("ShatakVPN/ConfigForge-V2Ray", "main", "configs/", "Forge"),
     ("Danialsamadi/v2go", "main", "Splitted-By-Country/", "v2go"),
+    ("cybersecplayground/V2Hive", "main", "by-country/", "V2Hive"),
+    ("alireza786786/V2RAY-BREACHING-THE-BARRIERS", "main", "sub/split/countries/", "Breach"),
+    ("Epodonios/v2ray-configs", "main", "Splitted-By-Country/", "Epo"),
+    ("barry-far/V2ray-Config", "main", "Splitted-By-Country/", "Barry"),
 )
 
 _MW_LIVE_TREE_URL_PREFIXES = (
@@ -5804,8 +5853,9 @@ def send_telegram(text: str, parse_mode: str = "") -> None:
         print(f"[TG] Skip: {e}")
 
 
-# MW_EXCLUDE_AE_GULF_ALERT_V1
+# MW_ARAB_EQUAL_ALERT_V95 (All Arab Countries including AE)
 _EG_GULF_ALERT_CC = {
+    "AE": ("🇦🇪", "الإمارات"),
     "SA": ("🇸🇦", "السعودية"),
     "QA": ("🇶🇦", "قطر"),
     "KW": ("🇰🇼", "الكويت"),
@@ -5868,42 +5918,98 @@ def _format_eg_gulf_copy_uri(n: dict) -> str:
     return f"{base_u}#{urllib.parse.quote(label, safe='')}"
 
 
+def _arab_provider_dedup_keys(n: dict) -> tuple:
+    """MW_ARAB_DEDUP_V95: Extracts (cc, auth_or_uuid, sni) and (cc, subnet24) to stop same-provider floods."""
+    cc = str(n.get("real_cc") or "").strip().upper()
+    host = str(n.get("host") or "").strip().lower()
+    auth = str(n.get("auth") or "").strip().lower()
+    sni = str(n.get("sni") or "").strip().lower()
+    raw_u = str(n.get("uri") or "").strip()
+    if raw_u.lower().startswith("vmess://"):
+        try:
+            c = re.sub(r"\s+", "", raw_u.split("#", 1)[0][8:]).replace("-", "+").replace("_", "/")
+            if len(c) % 4:
+                c += "=" * (4 - (len(c) % 4))
+            obj = json.loads(base64.b64decode(c).decode("utf-8", "ignore"))
+            if isinstance(obj, dict):
+                auth = str(obj.get("id") or auth).strip().lower()
+                sni = str(obj.get("sni") or obj.get("host") or sni).strip().lower()
+                host = str(obj.get("add") or host).strip().lower()
+        except Exception:
+            pass
+    elif "://" in raw_u:
+        try:
+            pr = urllib.parse.urlsplit(raw_u)
+            if pr.username:
+                auth = pr.username.strip().lower()
+            qs = urllib.parse.parse_qs(pr.query)
+            sni = str((qs.get("sni") or qs.get("host") or [sni])[0]).strip().lower()
+        except Exception:
+            pass
+    sub24 = subnet24_key(host) if host else ""
+    prov_key = (cc, auth, sni) if (auth and sni) else (cc, auth, host)
+    sub_key = (cc, sub24) if sub24 else None
+    return prov_key, sub_key
+
+
 def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: str) -> int:
-    """Instant Telegram alert for published real-exit EG/SA/QA/KW/BH/OM nodes (strictly excluding AE & Ghost Pool)."""
+    """MW_ARAB_FAIR_RR_V95: Instant Telegram alert for ALL Arab countries (incl. AE) with strict provider/subnet dedup & equal Round-Robin."""
     import html as _html
 
+    raw_arab = [
+        n for n in (ordered_final or [])
+        if isinstance(n, dict) and str(n.get("real_cc") or "").strip().upper() in _EG_GULF_ALERT_CC
+    ]
+    if not raw_arab:
+        return 0
+
+    is_manual = (ev_name == "workflow_dispatch")
+    pool = raw_arab if is_manual else [n for n in raw_arab if not n.get("is_prev")]
+    if not pool:
+        print(f"[TG-ARAB] {len(raw_arab)} live Arab node(s) already alerted in previous runs; skipping repeat.")
+        return 0
+
+    # Sort best first so dedup ALWAYS keeps the fastest/cleanest node per provider & /24 subnet
+    pool.sort(key=lambda n: (
+        0 if not n.get("is_prev") else 1,
+        0 if n.get("cf_ok") else 1,
+        0 if n.get("ai_ok") else 1,
+        -(int(n.get("kbps") or n.get("speed_kbps") or 0)),
+        int(n.get("rtt") or n.get("rtt_ms") or 9999),
+    ))
+
     seen_fp = set()
-    matched = []
-    for n in (ordered_final or []):
-        if not isinstance(n, dict):
-            continue
+    seen_prov = set()
+    seen_sub = set()
+    by_cc = {}
+    for n in pool:
         cc = str(n.get("real_cc") or "").strip().upper()
-        if cc not in _EG_GULF_ALERT_CC:
-            continue
         try:
             fp = node_fingerprint(n)
         except Exception:
             fp = (str(n.get("host") or ""), int(n.get("port") or 0), str(n.get("auth") or ""))
-        if fp in seen_fp:
+        prov_key, sub_key = _arab_provider_dedup_keys(n)
+        if fp in seen_fp or prov_key in seen_prov or (sub_key and sub_key in seen_sub):
             continue
         seen_fp.add(fp)
-        matched.append(n)
+        seen_prov.add(prov_key)
+        if sub_key:
+            seen_sub.add(sub_key)
+        by_cc.setdefault(cc, []).append(n)
 
-    if not matched:
+    if not by_cc:
         return 0
 
-    is_manual = (ev_name == "workflow_dispatch")
-    to_send = matched if is_manual else [n for n in matched if not n.get("is_prev")]
-    if not to_send:
-        print(f"[TG-EG-GULF] {len(matched)} live EG/Gulf node(s) already alerted in previous runs; skipping repeat.")
-        return 0
-
-    to_send.sort(key=lambda n: (
-        0 if not n.get("is_prev") else 1,
-        0 if n.get("cf_ok") else 1,
-        -(int(n.get("kbps") or n.get("speed_kbps") or 0)),
-        int(n.get("rtt") or n.get("rtt_ms") or 9999),
-    ))
+    # Fair Equal Round-Robin across all detected Arab countries (max 2 per country, max 24 total)
+    PER_CC_CAP = 2
+    MAX_ALERT_TOTAL = 24
+    to_send = []
+    ordered_ccs = sorted(by_cc.keys())
+    for rnd in range(PER_CC_CAP):
+        for cc in ordered_ccs:
+            arr = by_cc[cc]
+            if rnd < len(arr) and len(to_send) < MAX_ALERT_TOTAL:
+                to_send.append(arr[rnd])
 
     cc_summary = {}
     for n in to_send:
@@ -6497,8 +6603,33 @@ def main() -> int:
     near_cands = round_robin_pick(_strip_rare(near_buckets), 1600)
     eu_cands = round_robin_pick(_strip_rare(eu_buckets), 1400)
     global_cands = round_robin_pick(_strip_rare(global_buckets), 3200)
-    # World-Equal Express Ordering: CIDR-confirmed rare nodes from ANY country enter Java Stage 1 & 2 FIRST!
-    candidates = rare_cidr_cands + prev_cands + rare_tag_cands + proto_cands + near_cands + eu_cands + global_cands
+    # MW_ARAB_EXPRESS_LANE_V95: Guarantee equal top-priority verification slots for ALL Arab countries FIRST
+    arab_express_cands = []
+    _arab_seen_ids = set()
+    _arab_ccs_avail = [c for c in sorted(_EG_GULF_ALERT_CC.keys()) if c in rare_by_cc_pool]
+    if _arab_ccs_avail:
+        _arab_per_cc_cap = 45
+        _arab_total_cap = 900
+        for _r_idx in range(_arab_per_cc_cap):
+            if len(arab_express_cands) >= _arab_total_cap:
+                break
+            for _acc in _arab_ccs_avail:
+                _arr = rare_by_cc_pool[_acc]
+                if _r_idx < len(_arr):
+                    _an = _arr[_r_idx]
+                    _anid = id(_an)
+                    if _anid not in _arab_seen_ids:
+                        _arab_seen_ids.add(_anid)
+                        arab_express_cands.append(_an)
+                        if len(arab_express_cands) >= _arab_total_cap:
+                            break
+    if arab_express_cands:
+        rare_cidr_cands = [x for x in rare_cidr_cands if id(x) not in _arab_seen_ids]
+        rare_tag_cands = [x for x in rare_tag_cands if id(x) not in _arab_seen_ids]
+        print(f"[ARAB-EXPRESS] Reserved {len(arab_express_cands)} top-priority slots across {len(_arab_ccs_avail)} Arab countries: {','.join(_arab_ccs_avail)}")
+
+    # World-Equal Express Ordering: Arab-Equal Express -> CIDR-confirmed rare -> Prev -> Tag-Fair -> Proto -> Near/EU/Global
+    candidates = arab_express_cands + rare_cidr_cands + prev_cands + rare_tag_cands + proto_cands + near_cands + eu_cands + global_cands
     print(f"[RARE-LANE-DETAIL] CIDR-Express={len(rare_cidr_cands)} | Tag-Fair={len(rare_tag_cands)}")
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
     print(f"[PROTO-LANE] Reserved {len(proto_cands)} verification slots (SS-2022={_ss22_reserved}, gRPC={_grpc_reserved})")
