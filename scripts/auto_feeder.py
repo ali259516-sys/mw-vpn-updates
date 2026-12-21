@@ -3934,19 +3934,42 @@ def load_json_safe(path: str, default):
 
 
 def _load_admin_network_payload() -> dict:
-    # MW_NETWORK_JSON_LOADER_V1: Prefer isolated network.json (net_b64), fallback to legacy update.json (ext_b64)
-    if os.path.isfile("network.json"):
+    # MW_NETWORK_JSON_LOADER_V2: Unified ECDSA-verified loader for both local & remote network.json
+    def _decode_verified_net(net_man):
+        # MW_VERIFY_NET_ECDSA_V2
+        if not isinstance(net_man, dict):
+            return None
+        net_b64 = str(net_man.get("net_b64", "")).strip()
+        sig_net = str(net_man.get("sig_net", "")).strip()
+        seq_net = int(net_man.get("seq", 0) or 0)
+        if not (net_b64 and sig_net and seq_net > 0):
+            return None
         try:
-            net_man = load_json_safe("network.json", {})
-            net_b64 = str(net_man.get("net_b64", "")).strip() if isinstance(net_man, dict) else ""
-            if net_b64:
-                dec_net = b64_decode_flex(net_b64)
-                if dec_net:
-                    obj = json.loads(dec_net)
-                    if isinstance(obj, dict):
-                        return obj
+            import tempfile as _mw_tf
+            _pub_b64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
+            _pub_pem = "-----BEGIN PUBLIC KEY-----\n" + "\n".join(_pub_b64[i:i+64] for i in range(0, len(_pub_b64), 64)) + "\n-----END PUBLIC KEY-----\n"
+            _sig_der = base64.urlsafe_b64decode(sig_net + "=" * (-len(sig_net) % 4))
+            with _mw_tf.TemporaryDirectory(prefix="mw_net_sig_") as _td:
+                _pp, _mp, _sp = os.path.join(_td, "p.pem"), os.path.join(_td, "m.bin"), os.path.join(_td, "s.der")
+                with open(_pp, "w", encoding="ascii") as _f: _f.write(_pub_pem)
+                with open(_mp, "wb") as _f: _f.write(f"MWVPN_NET_V1|{seq_net}|{net_b64}".encode("utf-8"))
+                with open(_sp, "wb") as _f: _f.write(_sig_der)
+                _vr = subprocess.run(["openssl", "dgst", "-sha256", "-verify", _pp, "-signature", _sp, _mp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if _vr.returncode != 0:
+                return None
+            dec_net = b64_decode_flex(net_b64)
+            if dec_net:
+                obj = json.loads(dec_net)
+                if isinstance(obj, dict):
+                    return obj
         except Exception:
-            pass
+            return None
+        return None
+
+    if os.path.isfile("network.json"):
+        obj_loc = _decode_verified_net(load_json_safe("network.json", {}))
+        if obj_loc is not None:
+            return obj_loc
     elif os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
         for u in (
@@ -3957,13 +3980,9 @@ def _load_admin_network_payload() -> dict:
                 req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.5"})
                 with urllib.request.urlopen(req, timeout=8) as r:
                     net_man = json.loads(r.read(262144).decode("utf-8", errors="ignore"))
-                net_b64 = str(net_man.get("net_b64", "")).strip() if isinstance(net_man, dict) else ""
-                if net_b64:
-                    dec_net = b64_decode_flex(net_b64)
-                    if dec_net:
-                        obj = json.loads(dec_net)
-                        if isinstance(obj, dict):
-                            return obj
+                obj_rem = _decode_verified_net(net_man)
+                if obj_rem is not None:
+                    return obj_rem
             except Exception:
                 continue
     if os.path.isfile("update.json"):
@@ -4175,7 +4194,7 @@ def load_ghost_route_exclusions() -> dict:
             f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc?t={bust}",
             f"https://mw-ctrl-mirror.ali259516.workers.dev/route_pool.enc?t={bust}",
             f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
-            f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.json?t={bust}",
+            f"https://fastly.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
         ):
             try:
                 req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.3"})
@@ -5785,8 +5804,8 @@ def send_telegram(text: str, parse_mode: str = "") -> None:
         print(f"[TG] Skip: {e}")
 
 
+# MW_EXCLUDE_AE_GULF_ALERT_V1
 _EG_GULF_ALERT_CC = {
-    "AE": ("🇦🇪", "الإمارات"),
     "SA": ("🇸🇦", "السعودية"),
     "QA": ("🇶🇦", "قطر"),
     "KW": ("🇰🇼", "الكويت"),
