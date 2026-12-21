@@ -1,4 +1,4 @@
-name: Manual Sync Control Mirror (Cloudflare KV)
+name: Sync All Control Mirrors (Cloudflare KV M1 + M2)
 on:
   workflow_dispatch:
 
@@ -12,37 +12,117 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+
       - name: Verify ECDSA P-256 Signatures (Zero-Trust Gate)
         run: python3 scripts/verify_policy.py update.json
-      - name: Push all 4 signed channels to Cloudflare Worker KV
+
+      - name: Push All Signed Channels & Feeds Artifacts to M1 + M2 KV
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          CTRL_MIRROR2_SYNC_URL: ${{ secrets.CTRL_MIRROR2_SYNC_URL }}
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
-          if [ -z "$CTRL_MIRROR_SYNC_URL" ] || [ -z "$MIRROR_SYNC_TOKEN" ]; then
-            echo "::error::CTRL_MIRROR_SYNC_URL or MIRROR_SYNC_TOKEN secret is missing!"
-            exit 1
-          fi
-          curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
-            -H "Content-Type: application/json" \
-            -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-            --data-binary @update.json
-          echo " -> Synced update.json"
-          case "$CTRL_MIRROR_SYNC_URL" in
-            *\?*) SEP="&" ;;
-            *) SEP="?" ;;
-          esac
-          for fn in push.json ads.json network.json; do
-            if [ -f "$fn" ]; then
-              curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
-                -H "Content-Type: application/json" \
-                -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-                --data-binary @"$fn"
-              echo " -> Synced $fn"
-            fi
-          done
+          python3 - << 'PY_ALL_SYNC'
+          import os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          def norm_mirror(u: str) -> str:
+              b = u.strip().split("?", 1)[0]
+              if b.endswith("/update.json"):
+                  b = b[:-len("update.json")]
+              return b if b.endswith("/") else (b + "/")
+
+          tok = os.environ.get("MIRROR_SYNC_TOKEN", "").strip()
+          repo = os.environ.get("GITHUB_REPOSITORY", "ali259516-sys/mw-vpn-updates").strip()
+          if not tok:
+              print("::error::MIRROR_SYNC_TOKEN secret is missing!")
+              sys.exit(1)
+
+          mirrors = []
+          for env_k in ("CTRL_MIRROR_SYNC_URL", "CTRL_MIRROR2_SYNC_URL"):
+              for part in os.environ.get(env_k, "").split(","):
+                  u = part.strip()
+                  if u.startswith("https://"):
+                      nb = norm_mirror(u)
+                      if nb not in mirrors:
+                          mirrors.append(nb)
+          default_m2 = norm_mirror("https://mw-ctrl-mirror2.syria148421.workers.dev/")
+          if default_m2 not in mirrors:
+              mirrors.append(default_m2)
+
+          if not mirrors:
+              print("::error::No mirror URLs configured!")
+              sys.exit(1)
+
+          payloads = []
+          for fn in ("update.json", "push.json", "ads.json", "network.json"):
+              if os.path.isfile(fn):
+                  payloads.append((fn, "application/json", open(fn, "rb").read(), True))
+
+          bust = int(time.time())
+          extra_files = [
+              ("feeds", "vip_clean.enc", "text/plain"),
+              ("route-pool", "route_pool.enc", "text/plain"),
+              ("feeds", "adshield.bin.gz", "application/gzip"),
+          ]
+          for br, fn, ct in extra_files:
+              raw_url = f"https://raw.githubusercontent.com/{repo}/{br}/{fn}?t={bust}"
+              try:
+                  req = urllib.request.Request(raw_url, headers={"User-Agent": "MW-SyncMirror/4.2", "Accept-Encoding": "identity"})
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      data = r.read()
+                      if data:
+                          payloads.append((fn, ct, data, False))
+              except Exception as ex:
+                  print(f"::warning::Optional artifact {br}/{fn} skipped: {ex}")
+
+          def post_item(base_url: str, fn: str, ct: str, data: bytes) -> tuple[bool, str]:
+              target = f"{base_url}?file={urllib.parse.quote(fn, safe='')}"
+              last = "err"
+              for attempt in range(1, 4):
+                  req = urllib.request.Request(
+                      target,
+                      data=data,
+                      headers={"Content-Type": ct, "X-Mirror-Token": tok, "User-Agent": "MW-SyncMirror/4.2"},
+                      method="POST",
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=25) as r:
+                          snip = r.read(120).decode("utf-8", errors="ignore").strip()
+                          return True, f"HTTP {r.status} {snip}"
+                  except urllib.error.HTTPError as e:
+                      snip = e.read(120).decode("utf-8", errors="ignore").strip()
+                      if e.code == 409:
+                          return True, "HTTP 409 (newer seq active)"
+                      last = f"HTTP {e.code} {snip}"
+                      if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                          time.sleep(attempt * 2)
+                          continue
+                      return False, last
+                  except Exception as ex:
+                      last = str(ex)
+                      if attempt < 3:
+                          time.sleep(attempt * 2)
+                          continue
+              return False, last
+
+          critical_failed = False
+          for idx, mu in enumerate(mirrors, 1):
+              print(f"\n=== Syncing Mirror M{idx}: {mu} ===")
+              for fn, ct, data, is_req in payloads:
+                  ok, info = post_item(mu, fn, ct, data)
+                  print(f"  [{'OK' if ok else 'FAIL'}] {fn:16} ({len(data)} B) -> {info}")
+                  if not ok:
+                      if is_req:
+                          critical_failed = True
+                      else:
+                          print(f"::warning::Optional artifact {fn} failed on M{idx}: {info}")
+
+          if critical_failed:
+              sys.exit(1)
+          print(f"\n[✓] All {len(mirrors)} mirrors synced cleanly.")
+          PY_ALL_SYNC

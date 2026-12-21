@@ -11,11 +11,14 @@ except Exception:
 OWNER = "ali259516-sys"
 REPO = "mw-vpn-updates"
 PUB_X509_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqYswGYsF0bZHJSnUXCbqfJFNOrzOeeU7CzwZhuPdAauuvVLlXGpg1lXgc3ApkjsWjoIuVsAxXBaIlIZxBhXBGQ=="
-DEFAULT_MIRROR_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
+DEFAULT_MIRROR1_URL = "https://mw-ctrl-mirror.ali259516.workers.dev/update.json"
+DEFAULT_MIRROR2_URL = "https://mw-ctrl-mirror2.syria148421.workers.dev/update.json"
 VIP1_URL = "https://mw-vip1.ali259516.workers.dev/"
 VIP2_URL = "https://mw-vip2.syria148421.workers.dev/"
 GH_RELAY_PING_URL = "https://mw-gh-relay.ali259516.workers.dev/v1/ping"
+CRON_TRIGGER_HEALTH_URL = "https://mw-cron-trigger.ali259516.workers.dev/health"
 BEACON_URL = "https://mw-beacon.syria148421.workers.dev/"
+PAGES_URL = f"https://{OWNER}.github.io/{REPO}/"
 
 MIN_MAIN_SERVERS = 40
 MIN_GHOST_COUNTRIES = 5
@@ -36,8 +39,9 @@ BLOCKED_CCS = {
     "VE", "YE", "IQ", "LY", "SO", "CF", "CD", "ER", "ZW", "XX", "T1", "A1", "A2", "EU",
 }
 
+
 def http_get_bytes(url, timeout=20, extra_headers=None, retries=2, max_bytes=6 * 1024 * 1024):
-    hdrs = {"User-Agent": "MW-Watchdog/5.1", "Accept-Encoding": "identity"}
+    hdrs = {"User-Agent": "MW-Watchdog/5.5", "Accept-Encoding": "identity"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_err = None
@@ -53,66 +57,9 @@ def http_get_bytes(url, timeout=20, extra_headers=None, retries=2, max_bytes=6 *
                 time.sleep(1.5)
     raise last_err
 
-def check_adshield_health(alerts, base_m, bust):
-    gh_gz_len = 0
-    try:
-        st, _, gz_raw = http_get_bytes(
-            f"https://raw.githubusercontent.com/{OWNER}/{REPO}/feeds/adshield.bin.gz?t={bust}",
-            timeout=25,
-            max_bytes=6 * 1024 * 1024,
-        )
-        if st != 200 or len(gz_raw) < 32 or gz_raw[:2] != b"\x1f\x8b":
-            alerts.append(f"❌ تلف أو غياب feeds/adshield.bin.gz على GitHub (HTTP {st}, {len(gz_raw)} B)!")
-        else:
-            gh_gz_len = len(gz_raw)
-            blob = gzip.decompress(gz_raw)
-            if len(blob) < 56:
-                alerts.append("❌ قاعدة adshield.bin بعد فك الضغط تالفة (<56 B)!")
-            else:
-                magic, ver, _fl, seq, _seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack(
-                    "<IHHQQIIIIIIII", blob[:56]
-                )
-                if magic != ADSHIELD_MAGIC or ver != 1:
-                    alerts.append(f"❌ ترويسة MWAS غير صالحة في adshield.bin (magic={magic:#x}, ver={ver})!")
-                elif bblk == 0 or boff + bblk * 64 > len(blob) or hoff + hcnt * 8 > len(blob) or coff + ccnt * 12 > len(blob):
-                    alerts.append("❌ حدود أقسام adshield.bin غير صالحة أو مبتورة!")
-                elif (zlib.crc32(blob[56:]) & 0xFFFFFFFF) != crc:
-                    alerts.append("❌ فشل فحص السلامة CRC32 لقاعدة adshield.bin!")
-                else:
-                    if hcnt < MIN_ADSHIELD_RULES:
-                        alerts.append(f"⚠️ انخفاض قواعد AdShield إلى {hcnt} (الحد الآمن: {MIN_ADSHIELD_RULES}).")
-                    if 1_700_000_000 <= seq <= 2_100_000_000:
-                        ads_age_h = (time.time() - seq) / 3600.0
-                        if ads_age_h > MAX_ADSHIELD_AGE_HOURS:
-                            alerts.append(f"⚠️ قاعدة AdShield لم تتحدّث منذ {ads_age_h:.1f} ساعة!")
-    except Exception as e:
-        alerts.append(f"❌ خطأ بفحص قاعدة feeds/adshield.bin.gz: {e}")
-
-    for label, probe_url in (
-        ("مرآة Cloudflare", f"{base_m}adshield.bin.gz"),
-        ("jsDelivr", f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz"),
-    ):
-        try:
-            st, hl, head = http_get_bytes(
-                probe_url,
-                timeout=15,
-                extra_headers={"Range": "bytes=0-63"},
-                max_bytes=64,
-            )
-            cr = hl.get("content-range", "")
-            tot_s = cr.rsplit("/", 1)[-1].strip() if "/" in cr else hl.get("content-length", "")
-            tot_b = int(tot_s) if tot_s.isdigit() else 0
-            if st not in (200, 206) or head[:2] != b"\x1f\x8b":
-                alerts.append(f"❌ {label} أعادت محتوى غير صالح لـ adshield.bin.gz (HTTP {st}).")
-            elif tot_b > 0 and tot_b < 50_000:
-                alerts.append(f"⚠️ حجم adshield.bin.gz في {label} صغير جداً ({tot_b} B).")
-            elif gh_gz_len > 0 and tot_b > 0 and abs(tot_b - gh_gz_len) > 512 * 1024:
-                alerts.append(f"⚠️ تفاوت غير طبيعي بحجم adshield.bin.gz في {label} ({tot_b} B vs GH {gh_gz_len} B).")
-        except Exception as e:
-            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {e}")
 
 def http_get(url, timeout=15, extra_headers=None, retries=2):
-    hdrs = {"User-Agent": "MW-Watchdog/5.0"}
+    hdrs = {"User-Agent": "MW-Watchdog/5.5"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_err = None
@@ -135,8 +82,9 @@ def http_get(url, timeout=15, extra_headers=None, retries=2):
             raise
     raise last_err
 
+
 def http_status(url, method="HEAD", timeout=12, retries=2, extra_headers=None):
-    hdrs = {"User-Agent": "MW-Watchdog/5.0"}
+    hdrs = {"User-Agent": "MW-Watchdog/5.5"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_code = 0
@@ -158,22 +106,144 @@ def http_status(url, method="HEAD", timeout=12, retries=2, extra_headers=None):
                 continue
     return last_code
 
+
 def check_download_url(url: str) -> int:
     st = http_status(url, "HEAD")
     if st in (200, 206):
         return st
-    # Fallback for presigned CDN/GitHub Releases URLs that reject HEAD
     return http_status(url, "GET", extra_headers={"Range": "bytes=0-0"})
+
 
 def gh_api_headers():
     tok = os.environ.get("GITHUB_TOKEN", "").strip()
     h = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "MW-Watchdog/5.5",
     }
     if tok:
         h["Authorization"] = f"Bearer {tok}"
     return h
+
+
+def auto_dispatch_workflow(wf_file: str, inputs: dict | None = None) -> str:
+    """Self-healing: trigger workflow_dispatch unless already queued/in_progress."""
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not tok:
+        return "skipped(no-token)"
+    hdrs = gh_api_headers()
+    try:
+        r_raw = http_get(
+            f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wf_file}/runs?per_page=5",
+            extra_headers=hdrs,
+        )
+        runs = (json.loads(r_raw).get("workflow_runs") or [])
+        if any(r.get("status") in ("queued", "in_progress") for r in runs):
+            return "already-running"
+    except Exception:
+        pass
+
+    payload: dict = {"ref": "main"}
+    if inputs:
+        payload["inputs"] = inputs
+    hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wf_file}/dispatches",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=hdrs,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return "dispatched ✓" if r.status == 204 else f"HTTP {r.status}"
+    except urllib.error.HTTPError as e:
+        return f"HTTP {e.code}"
+    except Exception as ex:
+        return str(ex)[:60]
+
+
+def normalize_mirror_base(url: str) -> str:
+    b = (url or "").strip().split("?", 1)[0]
+    if b.endswith("/update.json"):
+        b = b[:-len("update.json")]
+    if not b.endswith("/"):
+        b += "/"
+    return b
+
+
+def check_adshield_health(alerts, mirror_bases, bust, heal_set):
+    gh_gz_len = 0
+    adshield_bad = False
+    try:
+        st, _, gz_raw = http_get_bytes(
+            f"https://raw.githubusercontent.com/{OWNER}/{REPO}/feeds/adshield.bin.gz?t={bust}",
+            timeout=25,
+            max_bytes=6 * 1024 * 1024,
+        )
+        if st != 200 or len(gz_raw) < 32 or gz_raw[:2] != b"\x1f\x8b":
+            alerts.append(f"❌ تلف أو غياب feeds/adshield.bin.gz على GitHub (HTTP {st}, {len(gz_raw)} B)!")
+            adshield_bad = True
+        else:
+            gh_gz_len = len(gz_raw)
+            blob = gzip.decompress(gz_raw)
+            if len(blob) < 56 or len(blob) > 6 * 1024 * 1024:
+                alerts.append(f"❌ حجم adshield.bin بعد فك الضغط غير صالح ({len(blob)} B)!")
+                adshield_bad = True
+            else:
+                magic, ver, _fl, seq, _seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack(
+                    "<IHHQQIIIIIIII", blob[:56]
+                )
+                if magic != ADSHIELD_MAGIC or ver != 1:
+                    alerts.append(f"❌ ترويسة MWAS غير صالحة في adshield.bin (magic={magic:#x}, ver={ver})!")
+                    adshield_bad = True
+                elif bblk == 0 or boff + bblk * 64 > len(blob) or hoff + hcnt * 8 > len(blob) or coff + ccnt * 12 > len(blob):
+                    alerts.append("❌ حدود أقسام adshield.bin غير صالحة أو مبتورة!")
+                    adshield_bad = True
+                elif (zlib.crc32(blob[56:]) & 0xFFFFFFFF) != crc:
+                    alerts.append("❌ فشل فحص السلامة CRC32 لقاعدة adshield.bin!")
+                    adshield_bad = True
+                else:
+                    if hcnt < MIN_ADSHIELD_RULES:
+                        alerts.append(f"⚠️ انخفاض قواعد AdShield إلى {hcnt} (الحد الآمن: {MIN_ADSHIELD_RULES}).")
+                        adshield_bad = True
+                    if 1_700_000_000 <= seq <= 2_100_000_000:
+                        ads_age_h = (time.time() - seq) / 3600.0
+                        if ads_age_h > MAX_ADSHIELD_AGE_HOURS:
+                            alerts.append(f"⚠️ قاعدة AdShield لم تتحدّث منذ {ads_age_h:.1f} ساعة!")
+                            adshield_bad = True
+    except Exception as e:
+        alerts.append(f"❌ خطأ بفحص قاعدة feeds/adshield.bin.gz: {e}")
+        adshield_bad = True
+
+    if adshield_bad:
+        heal_set.add("adshield_sync.yml")
+
+    probes = [(f"مرآة CF M{i}", f"{mb}adshield.bin.gz") for i, mb in enumerate(mirror_bases, 1)]
+    probes.append(("jsDelivr", f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz"))
+    for label, probe_url in probes:
+        try:
+            st, hl, head = http_get_bytes(
+                probe_url,
+                timeout=15,
+                extra_headers={"Range": "bytes=0-63"},
+                max_bytes=64,
+            )
+            cr = hl.get("content-range", "")
+            tot_s = cr.rsplit("/", 1)[-1].strip() if "/" in cr else hl.get("content-length", "")
+            tot_b = int(tot_s) if tot_s.isdigit() else 0
+            if st not in (200, 206) or head[:2] != b"\x1f\x8b":
+                alerts.append(f"❌ {label} أعادت محتوى غير صالح لـ adshield.bin.gz (HTTP {st}).")
+                if label.startswith("مرآة CF"):
+                    heal_set.add("sync_ctrl_mirror.yml")
+            elif tot_b > 0 and tot_b < 50_000:
+                alerts.append(f"⚠️ حجم adshield.bin.gz في {label} صغير جداً ({tot_b} B).")
+            elif gh_gz_len > 0 and tot_b > 0 and abs(tot_b - gh_gz_len) > 512 * 1024:
+                alerts.append(f"⚠️ تفاوت غير طبيعي بحجم adshield.bin.gz في {label} ({tot_b} B vs GH {gh_gz_len} B).")
+                if label.startswith("مرآة CF"):
+                    heal_set.add("sync_ctrl_mirror.yml")
+        except Exception as e:
+            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {e}")
+
 
 def decode_if_v1(raw):
     s = (raw or "").lstrip("\ufeff").strip()
@@ -184,6 +254,7 @@ def decode_if_v1(raw):
     if s.startswith("V1:") and mfc is not None:
         return mfc.decrypt_text(s)
     return s
+
 
 def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, td: str, label: str):
     if not sig_b64url:
@@ -203,7 +274,7 @@ def verify_ecdsa(payload: str, sig_b64url: str, pub_pem_path: str, td: str, labe
     if r.returncode != 0:
         raise ValueError(f"invalid {label}")
 
-# MW_P0_PACK1_WATCHDOG
+
 _WD_CDN_NETS = (
     ipaddress.ip_network("104.16.0.0/12"), ipaddress.ip_network("172.64.0.0/13"),
     ipaddress.ip_network("162.158.0.0/15"), ipaddress.ip_network("188.114.96.0/20"),
@@ -215,6 +286,7 @@ _WD_CDN_NETS = (
     ipaddress.ip_network("199.232.0.0/16"),
 )
 
+
 def _is_cdn_anycast_host(host: str) -> bool:
     if not host:
         return False
@@ -224,6 +296,7 @@ def _is_cdn_anycast_host(host: str) -> bool:
     except ValueError:
         return False
 
+
 def _safe_epoch(val) -> int:
     if isinstance(val, bool) or val is None:
         return 0
@@ -231,6 +304,7 @@ def _safe_epoch(val) -> int:
         return int(val)
     s = str(val).strip()
     return int(s) if s.isdigit() else 0
+
 
 def host_of(uri: str) -> str:
     u = (uri or "").strip()
@@ -259,6 +333,7 @@ def host_of(uri: str) -> str:
     m = re.search(r"@(\[[^\]]+\]|[^:/?#]+):", u)
     return m.group(1).strip("[]").lower() if m else ""
 
+
 def send_tg(msg):
     tok = os.environ.get("TG_BOT_TOKEN", "").strip()
     cid = os.environ.get("TG_CHAT_ID", "").strip()
@@ -272,9 +347,37 @@ def send_tg(msg):
     except Exception as e:
         print(f"[TG] Delivery warning: {e}", flush=True)
 
+
+def check_gitlab_mirror(alerts: list, ch_seqs: dict, heal_set: set):
+    gl_proj = os.environ.get("GITLAB_PROJECT", "").strip()
+    gl_tok = os.environ.get("GITLAB_TOKEN", "").strip()
+    if not gl_proj or not gl_tok:
+        return
+    enc_proj = urllib.parse.quote(gl_proj, safe="")
+    gl_hdrs = {"PRIVATE-TOKEN": gl_tok}
+    lagged = False
+    for ch in ("update.json", "push.json", "ads.json", "network.json"):
+        gh_seq = int(ch_seqs.get(ch) or 0)
+        if gh_seq <= 0:
+            continue
+        try:
+            raw = http_get(
+                f"https://gitlab.com/api/v4/projects/{enc_proj}/repository/files/{urllib.parse.quote(ch, safe='')}/raw?ref=main",
+                timeout=15,
+                extra_headers=gl_hdrs,
+            )
+            gl_seq = int(json.loads(raw).get("seq") or 0)
+            if gl_seq < gh_seq:
+                alerts.append(f"⚠️ مرآة GitLab متأخرة في {ch} (gitlab={gl_seq} < main={gh_seq}).")
+                lagged = True
+        except Exception as e:
+            alerts.append(f"⚠️ تعذّر فحص مرآة GitLab ({ch}): {e}")
+    if lagged:
+        heal_set.add("mirror_vault_guard.yml")
+
+
 def check_github_health(alerts: list):
     hdrs = gh_api_headers()
-    # 1) Repository bloat check (5-year safety guard)
     try:
         repo_meta = json.loads(http_get(f"https://api.github.com/repos/{OWNER}/{REPO}", extra_headers=hdrs))
         size_kb = int(repo_meta.get("size", 0))
@@ -285,27 +388,24 @@ def check_github_health(alerts: list):
     except Exception as e:
         print(f"[WARN] Repo size check skipped: {e}", flush=True)
 
-    # 2) Consecutive failure detection across all active GitHub Workflows
     try:
         wfs_raw = http_get(f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows?per_page=30", extra_headers=hdrs)
         wfs = (json.loads(wfs_raw).get("workflows") or [])
-    except urllib.error.HTTPError as e:
-        if e.code == 403:
-            print("[WARN] Workflows health skipped (HTTP 403 — add 'actions: read' in watchdog.yml).", flush=True)
-            return
-        print(f"[WARN] Workflows list error (HTTP {e.code})", flush=True)
-        return
     except Exception as e:
         print(f"[WARN] Workflows list skipped: {e}", flush=True)
         return
 
     for wf in wfs:
-        if wf.get("state") != "active":
-            continue
+        wf_state = str(wf.get("state") or "")
         wf_path = str(wf.get("path", "")).strip()
         wf_name = str(wf.get("name", wf_path)).strip()
+        if wf_state == "disabled_inactivity":
+            alerts.append(f"🚨 تم إيقاف Workflow '{wf_name}' تلقائياً بسبب خمول 60 يوم (disabled_inactivity) — أعد تفعيله فوراً!")
+            continue
+        if wf_state != "active":
+            continue
         wf_id = wf.get("id")
-        if not wf_id or wf_path.endswith("/watchdog.yml"):
+        if not wf_id or wf_path.endswith("/watchdog.yml") or wf_path.startswith("dynamic/"):
             continue
         try:
             runs_raw = http_get(
@@ -326,8 +426,10 @@ def check_github_health(alerts: list):
         except Exception as e:
             print(f"[WARN] Could not inspect runs for {wf_path}: {e}", flush=True)
 
+
 def main():
     alerts = []
+    heal_set = set()
     ch_seqs = {}
     ch_objs = {}
     bust = int(datetime.now(timezone.utc).timestamp() // 10)
@@ -401,7 +503,7 @@ def main():
     except Exception:
         pass
 
-    # MW_JSDELIVR_4CH_CHECK_V1: Verify & Auto-Purge all 4 signed channels on jsDelivr
+    # Verify & Auto-Purge all 4 signed channels on jsDelivr
     lagging_cdn = {}
     for _ch_cdn in ("update.json", "push.json", "ads.json", "network.json"):
         _main_seq = int(ch_seqs.get(_ch_cdn) or 0)
@@ -498,38 +600,40 @@ def main():
     except Exception as e:
         alerts.append(f"❌ خطأ بفحص فرع route-pool / route_pool.enc: {e}")
 
-    mirror = (os.environ.get("CTRL_MIRROR_URL") or DEFAULT_MIRROR_URL).strip()
-    base_m = mirror.split("?", 1)[0]
-    if base_m.endswith("/update.json"):
-        base_m = base_m[:-len("update.json")]
-    elif not base_m.endswith("/"):
-        base_m += "/"
+    # Check BOTH Cloudflare Control Mirrors (M1 + M2)
+    m1_base = normalize_mirror_base(os.environ.get("CTRL_MIRROR_URL") or DEFAULT_MIRROR1_URL)
+    m2_base = normalize_mirror_base(os.environ.get("CTRL_MIRROR2_URL") or DEFAULT_MIRROR2_URL)
+    mirror_bases = [m1_base] if m1_base == m2_base else [m1_base, m2_base]
 
-    # Mirror v4.0 /health + KV binding check
-    try:
-        h_obj = json.loads(http_get(f"{base_m}health?t={bust}"))
-        if h_obj.get("ok") is not True or h_obj.get("kv_bound") is not True:
-            alerts.append(f"❌ مرآة Cloudflare (/health) غير سليمة: {h_obj}")
-    except Exception as e:
-        alerts.append(f"❌ فشل فحص /health لمرآة Cloudflare: {e}")
-
-    for ch in ("update.json", "push.json", "ads.json", "network.json"):
+    for idx_m, base_m in enumerate(mirror_bases, 1):
+        m_tag = f"مرآة Cloudflare M{idx_m}"
         try:
-            m_obj = json.loads(http_get(f"{base_m}{ch}?nocache=1&t={bust}"))
-            m_seq = int(m_obj.get("seq", 0))
-            gh_seq = ch_seqs.get(ch, 0)
-            if m_seq < gh_seq:
-                alerts.append(f"⚠️ مرآة Cloudflare متأخرة في {ch} (mirror={m_seq} < main={gh_seq}).")
+            h_obj = json.loads(http_get(f"{base_m}health?t={bust}"))
+            if h_obj.get("ok") is not True or h_obj.get("kv_bound") is not True:
+                alerts.append(f"❌ {m_tag} (/health) غير سليمة: {h_obj}")
         except Exception as e:
-            alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {ch}: {e}")
-    for enc_f in ("route_pool.enc", "vip_clean.enc"):
-        try:
-            m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
-            if not m_enc.strip().startswith(("V1:", "S1:")):
-                alerts.append(f"⚠️ مرآة Cloudflare أعادت محتوى غير صالح لـ {enc_f}.")
-        except Exception as e:
-            alerts.append(f"❌ مرآة Cloudflare لا تستجيب في {enc_f}: {e}")
+            alerts.append(f"❌ فشل فحص /health لـ {m_tag}: {e}")
 
+        for ch in ("update.json", "push.json", "ads.json", "network.json"):
+            try:
+                m_obj = json.loads(http_get(f"{base_m}{ch}?nocache=1&t={bust}"))
+                m_seq = int(m_obj.get("seq", 0))
+                gh_seq = ch_seqs.get(ch, 0)
+                if m_seq < gh_seq:
+                    alerts.append(f"⚠️ {m_tag} متأخرة في {ch} (mirror={m_seq} < main={gh_seq}).")
+                    heal_set.add("sync_ctrl_mirror.yml")
+            except Exception as e:
+                alerts.append(f"❌ {m_tag} لا تستجيب في {ch}: {e}")
+        for enc_f in ("route_pool.enc", "vip_clean.enc"):
+            try:
+                m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
+                if not m_enc.strip().startswith(("V1:", "S1:")):
+                    alerts.append(f"⚠️ {m_tag} أعادت محتوى غير صالح لـ {enc_f}.")
+                    heal_set.add("sync_ctrl_mirror.yml")
+            except Exception as e:
+                alerts.append(f"❌ {m_tag} لا تستجيب في {enc_f}: {e}")
+
+    # Core Workers + Cron Trigger + GitHub Pages
     if http_status(VIP1_URL, "GET") != 200:
         alerts.append("❌ العامل mw-vip1 لا يستجيب (المتوقع HTTP 200).")
     if http_status(VIP2_URL, "GET") != 200:
@@ -538,14 +642,35 @@ def main():
         alerts.append("❌ العامل mw-gh-relay لا يستجيب بشكل سليم (المتوقع HTTP 401 بدون مفتاح).")
     if http_status(BEACON_URL, "GET") != 200:
         alerts.append("❌ العامل mw-beacon لا يستجيب (المتوقع HTTP 200).")
+    try:
+        ct_obj = json.loads(http_get(f"{CRON_TRIGGER_HEALTH_URL}?t={bust}"))
+        if ct_obj.get("ok") is not True:
+            alerts.append(f"❌ العامل mw-cron-trigger غير سليم: {ct_obj}")
+    except Exception as e:
+        alerts.append(f"❌ العامل mw-cron-trigger لا يستجيب: {e}")
 
-    check_adshield_health(alerts, base_m, bust)
+    if http_status(PAGES_URL, "GET") != 200:
+        alerts.append(f"⚠️ صفحة التحميل والخصوصية (GitHub Pages) لا تستجيب بـ HTTP 200: {PAGES_URL}")
+
+    check_adshield_health(alerts, mirror_bases, bust, heal_set)
+    check_gitlab_mirror(alerts, ch_seqs, heal_set)
     check_github_health(alerts)
 
+    # Execute Self-Healing Dispatches if needed
+    heal_notes = []
+    for wf in sorted(heal_set):
+        wf_inputs = {"force": "true"} if wf == "adshield_sync.yml" else None
+        res = auto_dispatch_workflow(wf, wf_inputs)
+        heal_notes.append(f"• {wf}: {res}")
+
     if alerts:
-        send_tg("🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.2):\n\n" + "\n".join(alerts))
+        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.5):\n\n" + "\n".join(alerts)
+        if heal_notes:
+            body += "\n\n🛠️ إصلاح ذاتي تلقائي (Auto-Heal):\n" + "\n".join(heal_notes)
+        send_tg(body)
         sys.exit(1)
-    print("[✓] Watchdog v5.2: All 4 channels, ECDSA sigs, jsDelivr, Mirror v4.1, Beacon+Workers, Feeds, Route-Pool, AdShield, Repo & Workflows healthy.")
+    print(f"[✓] Watchdog v5.5: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.2), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
+
 
 if __name__ == "__main__":
     main()

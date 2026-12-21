@@ -20,6 +20,8 @@ import zlib
 
 ADSHIELD_MAGIC   = 0x5341574D  # "MWAS"
 ADSHIELD_VERSION = 1
+MAX_BIN_BYTES    = 5_600_000   # Strictly below 6 MB native app safety cap
+MIN_ONLINE_RULES = 20_000      # Abort online publish if upstream sources collapse
 
 RF_ADS       = 1 << 0
 RF_TRACKER   = 1 << 1
@@ -39,18 +41,22 @@ ONLINE_SOURCES = [
     ("HaGeZi_DoH",      RF_DOH,     "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/doh.txt"),
 ]
 
-# Hard Syria + Gaming + Infrastructure Allowlist (never blocked)
+# Hard Syria + Banking + Gaming + MW Cloud Infrastructure Allowlist (never blocked)
 HARD_WHITELIST = [
     "google.com", "googleapis.com", "gstatic.com", "youtube.com", "googlevideo.com",
     "ytimg.com", "play.googleapis.com", "gvt1.com", "gvt2.com",
     "whatsapp.com", "whatsapp.net", "telegram.org", "t.me", "cdn-telegram.org",
-    "github.com", "githubusercontent.com", "jsdelivr.net", "cloudflare.com",
+    "github.com", "githubusercontent.com", "gitlab.com", "jsdelivr.net", "cloudflare.com",
     "apple.com", "icloud.com", "microsoft.com", "live.com", "outlook.com",
     "pubgmobile.com", "igamecj.com", "proximabeta.com", "gcloudsdk.com",
     "tencent.com", "qq.com", "epicgames.com", "supercell.com", "riotgames.com",
     "syriatel.sy", "mtnsyr.com", "ecash-sy.com", "fatora.sy", "syriatelcash.sy",
+    "shamcash.com", "bbsfbank.com", "sgb.sy",
     "cbs-bank.sy", "bemo.sy", "albaraka.com.sy", "cham-bank.com",
     "mw-ctrl-mirror.ali259516.workers.dev",
+    "mw-ctrl-mirror2.syria148421.workers.dev",
+    "mw-gh-relay.ali259516.workers.dev",
+    "mw-cron-trigger.ali259516.workers.dev",
     "mw-beacon.syria148421.workers.dev",
     "mw-vip1.ali259516.workers.dev",
     "mw-vip2.syria148421.workers.dev",
@@ -78,7 +84,6 @@ BUILTIN_ADS_FALLBACK = [
     "ad.xiaomi.com", "tracking.miui.com", "data.mistat.xiaomi.com",
 ]
 
-# Known dedicated DoH resolver IPv4s (UDP/53 still passes to Fake-IP DNS; TCP/443 DoH is blocked)
 BUILTIN_CIDR4 = [
     ("8.8.8.8/32", RF_DOH),
     ("8.8.4.4/32", RF_DOH),
@@ -145,14 +150,21 @@ def extract_domain(line: str) -> str | None:
     return s
 
 
-def fetch_url(url: str, timeout: int = 25) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "MW-AdShieldBuilder/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(25 * 1024 * 1024).decode("utf-8", "ignore")
+def fetch_url(url: str, timeout: int = 25, attempts: int = 3) -> str:
+    last_err: Exception | None = None
+    for i in range(1, attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "MW-AdShieldBuilder/1.2"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read(25 * 1024 * 1024).decode("utf-8", "ignore")
+        except Exception as e:
+            last_err = e
+            if i < attempts:
+                time.sleep(i * 2)
+    raise last_err if last_err else RuntimeError(f"Failed fetching {url}")
 
 
 def prune_redundant_subdomains(rules: dict[str, int]) -> dict[str, int]:
-    """Remove child.example.com if parent example.com already has >= same block flags and isn't whitelisted."""
     pruned = {}
     for dom, fl in rules.items():
         if fl & RF_WHITELIST:
@@ -206,7 +218,7 @@ def merge_cidr4(raw_cidrs: list[tuple[str, int]]) -> list[tuple[int, int, int]]:
 
 
 def build_binary(rules: dict[str, int], cidrs: list[tuple[int, int, int]], build_seq: int, hash_seed: int) -> bytes:
-    h_map: dict[int, tuple[int, int]] = {}  # key56 -> (full_h, flags8)
+    h_map: dict[int, tuple[int, int]] = {}
     for dom, fl in rules.items():
         h = hash64_domain(dom, hash_seed)
         k56 = h & ~0xFF
@@ -269,6 +281,8 @@ def build_binary(rules: dict[str, int], cidrs: list[tuple[int, int, int]], build
 def self_verify_binary(blob: bytes, sample_checks: list[tuple[str, int]]) -> None:
     if len(blob) < 56:
         raise ValueError("Binary too short")
+    if len(blob) > MAX_BIN_BYTES:
+        raise ValueError(f"Binary exceeds safety limit: {len(blob)} > {MAX_BIN_BYTES}")
     magic, ver, _fl, seq, seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack("<IHHQQIIIIIIII", blob[:56])
     if magic != ADSHIELD_MAGIC or ver != ADSHIELD_VERSION:
         raise ValueError("Bad magic/version")
@@ -317,6 +331,7 @@ def main() -> int:
     for d in BUILTIN_DOH:
         rules[d] = rules.get(d, 0) | RF_DOH
 
+    sources_ok = 0
     if not args.offline:
         for name, flag, url in ONLINE_SOURCES:
             try:
@@ -329,6 +344,8 @@ def main() -> int:
                         if (prev & flag) == 0:
                             rules[d] = prev | flag
                             added += 1
+                if added > 0:
+                    sources_ok += 1
                 print(f"  [✓] {name}: +{added} دومين")
             except Exception as e:
                 print(f"  [!] فشل تحميل {name}: {e}")
@@ -349,6 +366,10 @@ def main() -> int:
 
     before_prune = len(rules)
     rules = prune_redundant_subdomains(rules)
+    if (not args.offline) and (sources_ok < 2 or len(rules) < MIN_ONLINE_RULES):
+        print(f"[ABORT] عدد المصادر ({sources_ok}) أو القواعد ({len(rules)}) أقل من الحد الآمن ({MIN_ONLINE_RULES})!", file=sys.stderr)
+        return 1
+
     if len(rules) > args.max_domains:
         def prio(item):
             fl = item[1]
@@ -368,6 +389,8 @@ def main() -> int:
         ("doubleclick.net", RF_ADS),
         ("dns.google", RF_DOH),
         ("syriatel.sy", RF_WHITELIST),
+        ("shamcash.com", RF_WHITELIST),
+        ("mw-ctrl-mirror2.syria148421.workers.dev", RF_WHITELIST),
     ])
 
     out_path = Path(args.out)

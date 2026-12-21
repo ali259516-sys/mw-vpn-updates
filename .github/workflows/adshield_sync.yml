@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '15 3 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force rebuild even if live DB is < 12h old (true/false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -20,7 +25,41 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
-      - name: Build & Self-Verify adshield.bin.gz
+      - name: Check Live Freshness (Avoid Duplicate Cron+Backup Rebuilds)
+        id: fresh
+        env:
+          FORCE_REBUILD: ${{ github.event.inputs.force || 'false' }}
+        run: |
+          python3 - << 'PY_FRESH'
+          import gzip, os, struct, time, urllib.request, zlib
+
+          force = os.environ.get("FORCE_REBUILD", "false").strip().lower() in ("1", "true", "yes")
+          repo = os.environ.get("GITHUB_REPOSITORY", "ali259516-sys/mw-vpn-updates").strip()
+          skip = False
+          if not force:
+              try:
+                  url = f"https://raw.githubusercontent.com/{repo}/feeds/adshield.bin.gz?t={int(time.time())}"
+                  req = urllib.request.Request(url, headers={"User-Agent": "MW-AdShieldFresh/1.0", "Accept-Encoding": "identity"})
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      gz_raw = r.read(6 * 1024 * 1024)
+                  blob = gzip.decompress(gz_raw)
+                  if len(blob) >= 56 and len(blob) <= 5_600_000:
+                      magic, ver, _fl, seq, _seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack("<IHHQQIIIIIIII", blob[:56])
+                      crc_ok = (zlib.crc32(blob[56:]) & 0xFFFFFFFF) == crc
+                      age_h = (time.time() - seq) / 3600.0
+                      if magic == 0x5341574D and ver == 1 and crc_ok and hcnt >= 20_000 and 0.0 <= age_h < 12.0:
+                          print(f"[SKIP] Live adshield.bin.gz already fresh ({age_h:.2f}h old, {hcnt:,} rules, CRC OK) — backup trigger no-op ✓")
+                          skip = True
+              except Exception as ex:
+                  print(f"[i] Freshness check fell back to rebuild: {ex}")
+          out_p = os.environ.get("GITHUB_OUTPUT")
+          if out_p:
+              with open(out_p, "a", encoding="utf-8") as f:
+                  f.write(f"skip={'true' if skip else 'false'}\n")
+          PY_FRESH
+
+      - name: Build, Bounds-Check & Last-Known-Good Gate
+        if: steps.fresh.outputs.skip != 'true'
         id: build
         run: |
           set -euo pipefail
@@ -28,7 +67,15 @@ jobs:
           BIN_BYTES="$(stat -c%s /tmp/adshield.bin)"
           GZ_BYTES="$(stat -c%s /tmp/adshield.bin.gz)"
           if [ "$BIN_BYTES" -lt 102400 ]; then
-            echo "[ABORT] حجم adshield.bin صغير جداً (${BIN_BYTES} B) — يبدو أن مصادر القوائم فشلت. تم إلغاء النشر لحماية القاعدة الحية."
+            echo "[ABORT] حجم adshield.bin صغير جداً (${BIN_BYTES} B) — تم إلغاء النشر لحماية القاعدة الحية."
+            exit 1
+          fi
+          if [ "$BIN_BYTES" -gt 5600000 ]; then
+            echo "[ABORT] حجم adshield.bin تجاوز الحد الأقصى الآمن 5.6MB (${BIN_BYTES} B) — تم إلغاء النشر."
+            exit 1
+          fi
+          if [ "$GZ_BYTES" -gt 4000000 ]; then
+            echo "[ABORT] حجم adshield.bin.gz تجاوز حد الرفع للمرآة 4MB (${GZ_BYTES} B) — تم إلغاء النشر."
             exit 1
           fi
           BIN_KB="$(awk "BEGIN {printf \"%.1f\", ${BIN_BYTES}/1024}")"
@@ -40,7 +87,8 @@ jobs:
           echo "sha256=${SHA256:0:16}" >> "$GITHUB_OUTPUT"
           echo "rules_line=$RULES_LINE" >> "$GITHUB_OUTPUT"
 
-      - name: Publish adshield.bin.gz to feeds branch
+      - name: Publish adshield.bin.gz to feeds branch (with 40% Drop Guard)
+        if: steps.fresh.outputs.skip != 'true'
         id: publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,6 +98,22 @@ jobs:
           cd /tmp/feeds_repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          python3 - << 'PY_LKG'
+          import gzip, os, struct, sys
+          def read_hcnt(path, is_gz):
+              raw = open(path, "rb").read()
+              blob = gzip.decompress(raw) if is_gz else raw
+              if len(blob) < 56:
+                  return 0
+              return struct.unpack("<IHHQQIIIIIIII", blob[:56])[8]
+          new_hcnt = read_hcnt("/tmp/adshield.bin", False)
+          old_hcnt = read_hcnt("./adshield.bin.gz", True) if os.path.isfile("./adshield.bin.gz") else 0
+          print(f"[LKG] AdShield rules check: new={new_hcnt:,} vs live={old_hcnt:,}")
+          if old_hcnt >= 20000 and new_hcnt < int(old_hcnt * 0.60):
+              print(f"[ABORT] هبوط مفاجئ بقواعد AdShield ({new_hcnt:,} < 60% من {old_hcnt:,}) — تم الإبقاء على النسخة الحية!")
+              sys.exit(1)
+          PY_LKG
 
           pushed=0
           changed=false
@@ -78,40 +142,87 @@ jobs:
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
-      - name: Purge jsDelivr & Sync Cloudflare Mirror
+      - name: Purge jsDelivr & Sync All Cloudflare Mirrors (M1 + M2)
+        if: steps.fresh.outputs.skip != 'true'
         id: mirror
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          CTRL_MIRROR2_SYNC_URL: ${{ secrets.CTRL_MIRROR2_SYNC_URL }}
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
           set -euo pipefail
           curl -sS -m 10 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/adshield.bin.gz" >/dev/null || true
 
-          MIRROR_RES="SKIPPED"
-          if [ -n "$CTRL_MIRROR_SYNC_URL" ] && [ -n "$MIRROR_SYNC_TOKEN" ]; then
-            case "$CTRL_MIRROR_SYNC_URL" in
-              *\?*) SEP="&" ;;
-              *)    SEP="?" ;;
-            esac
-            HTTP_CODE="$(curl -sS --max-time 25 --retry 2 --retry-delay 2 \
-              -o /tmp/mirror_resp.txt -w "%{http_code}" \
-              -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=adshield.bin.gz" \
-              -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-              -H "Content-Type: application/gzip" \
-              --data-binary @/tmp/adshield.bin.gz || true)"
-            HTTP_CODE="$(printf '%s' "${HTTP_CODE:-000}" | tr -d '\r\n')"
-            if [ "$HTTP_CODE" = "200" ]; then
-              MIRROR_RES="OK (HTTP 200)"
-            else
-              RESP_SNIP="$(head -c 120 /tmp/mirror_resp.txt 2>/dev/null | tr '\n\r' ' ' || true)"
-              MIRROR_RES="HTTP ${HTTP_CODE} (${RESP_SNIP})"
-            fi
-          fi
-          echo "[i] Cloudflare Mirror Sync: $MIRROR_RES"
-          echo "status=$MIRROR_RES" >> "$GITHUB_OUTPUT"
+          python3 - << 'PY_M_ADS'
+          import os, sys, time, urllib.error, urllib.request
+
+          def norm_mirror(u: str) -> str:
+              b = u.strip().split("?", 1)[0]
+              if b.endswith("/update.json"):
+                  b = b[:-len("update.json")]
+              return b if b.endswith("/") else (b + "/")
+
+          tok = os.environ.get("MIRROR_SYNC_TOKEN", "").strip()
+          urls = []
+          for k in ("CTRL_MIRROR_SYNC_URL", "CTRL_MIRROR2_SYNC_URL"):
+              for p in os.environ.get(k, "").split(","):
+                  u = p.strip()
+                  if u.startswith("https://"):
+                      nb = norm_mirror(u)
+                      if nb not in urls:
+                          urls.append(nb)
+          d2 = norm_mirror("https://mw-ctrl-mirror2.syria148421.workers.dev/")
+          if d2 not in urls:
+              urls.append(d2)
+
+          results = []
+          ok_cnt = 0
+          data = open("/tmp/adshield.bin.gz", "rb").read()
+          if tok and urls:
+              for idx, base in enumerate(urls, 1):
+                  target = f"{base}?file=adshield.bin.gz"
+                  res_s = "ERR"
+                  for att in range(1, 4):
+                      req = urllib.request.Request(
+                          target, data=data,
+                          headers={"X-Mirror-Token": tok, "Content-Type": "application/gzip", "User-Agent": "MW-AdShieldSync/2.0"},
+                          method="POST",
+                      )
+                      try:
+                          with urllib.request.urlopen(req, timeout=25) as r:
+                              res_s = f"M{idx}:OK"
+                              ok_cnt += 1
+                              break
+                      except urllib.error.HTTPError as e:
+                          res_s = f"M{idx}:HTTP{e.code}"
+                          if e.code in (429, 500, 502, 503, 504) and att < 3:
+                              time.sleep(att * 2)
+                              continue
+                          break
+                      except Exception:
+                          res_s = f"M{idx}:NET_ERR"
+                          if att < 3:
+                              time.sleep(att * 2)
+                              continue
+                  if not res_s.endswith(":OK"):
+                      print(f"::warning::AdShield sync failed on {res_s} ({base})")
+                  results.append(res_s)
+          else:
+              results.append("SKIPPED")
+
+          summary = " | ".join(results)
+          print(f"[i] Cloudflare Mirrors Sync: {summary}")
+          out_p = os.environ.get("GITHUB_OUTPUT")
+          if out_p:
+              with open(out_p, "a", encoding="utf-8") as f:
+                  f.write(f"status={summary}\n")
+          if tok and urls and ok_cnt == 0:
+              print("::error::All Cloudflare mirrors failed to accept adshield.bin.gz!")
+              sys.exit(1)
+          PY_M_ADS
 
       - name: Notify Telegram
-        if: always()
+        if: always() && steps.fresh.outputs.skip != 'true'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
@@ -128,7 +239,6 @@ jobs:
           tok = os.environ.get("TG_BOT_TOKEN", "").strip()
           cid = os.environ.get("TG_CHAT_ID", "").strip()
           if not tok or not cid:
-              print("[TG] Missing secrets; skipping.")
               raise SystemExit(0)
           st = os.environ.get("JOB_STATUS", "unknown")
           icon = "🛡️✅" if st == "success" else "🚨"
@@ -140,7 +250,7 @@ jobs:
               f"• الحجم: {os.environ.get('BIN_KB', '?')} KB (gz: {os.environ.get('GZ_KB', '?')} KB)\n"
               f"• SHA-256: {os.environ.get('SHA_SHORT', '?')}...\n"
               f"{rules_row}"
-              f"• مرآة Cloudflare: {os.environ.get('MIRROR_STATUS', '?')}"
+              f"• مرايا Cloudflare: {os.environ.get('MIRROR_STATUS', '?')}"
           )
           data = json.dumps({"chat_id": cid, "text": msg, "disable_web_page_preview": True}).encode("utf-8")
           req = urllib.request.Request(

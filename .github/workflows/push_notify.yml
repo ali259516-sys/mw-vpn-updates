@@ -20,7 +20,7 @@ concurrency:
 jobs:
   sync-and-notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - name: Checkout main (depth 30 for multi-commit detection)
         uses: actions/checkout@v4
@@ -30,33 +30,94 @@ jobs:
       - name: Verify ECDSA P-256 Policy Integrity (Zero-Trust Gate)
         run: python3 scripts/verify_policy.py update.json
 
-      - name: Sync Signed Channels to Cloudflare Worker KV BEFORE FCM Wakeup
+      - name: Sync Signed Channels to All Cloudflare Mirrors BEFORE FCM Wakeup
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          CTRL_MIRROR2_SYNC_URL: ${{ secrets.CTRL_MIRROR2_SYNC_URL }}
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
-          if [ -z "$CTRL_MIRROR_SYNC_URL" ] || [ -z "$MIRROR_SYNC_TOKEN" ]; then
-            echo "::warning::Mirror sync secrets not configured — skipping pre-FCM KV sync."
-            exit 0
-          fi
-          curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "$CTRL_MIRROR_SYNC_URL" \
-            -H "Content-Type: application/json" \
-            -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-            --data-binary @update.json
-          echo " -> Synced update.json"
-          case "$CTRL_MIRROR_SYNC_URL" in
-            *\?*) SEP="&" ;;
-            *) SEP="?" ;;
-          esac
-          for fn in push.json ads.json network.json; do
-            if [ -f "$fn" ]; then
-              curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=${fn}" \
-                -H "Content-Type: application/json" \
-                -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-                --data-binary @"$fn"
-              echo " -> Synced $fn"
-            fi
-          done
+          python3 - << 'PY_SYNC'
+          import os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          def norm_mirror(u: str) -> str:
+              b = u.strip().split("?", 1)[0]
+              if b.endswith("/update.json"):
+                  b = b[:-len("update.json")]
+              return b if b.endswith("/") else (b + "/")
+
+          tok = os.environ.get("MIRROR_SYNC_TOKEN", "").strip()
+          if not tok:
+              print("::warning::MIRROR_SYNC_TOKEN not configured — skipping pre-FCM KV sync.")
+              sys.exit(0)
+
+          raw_urls = []
+          for env_k in ("CTRL_MIRROR_SYNC_URL", "CTRL_MIRROR2_SYNC_URL"):
+              for part in os.environ.get(env_k, "").split(","):
+                  u = part.strip()
+                  if u.startswith("https://"):
+                      nb = norm_mirror(u)
+                      if nb not in raw_urls:
+                          raw_urls.append(nb)
+          default_m2 = norm_mirror("https://mw-ctrl-mirror2.syria148421.workers.dev/")
+          if default_m2 not in raw_urls:
+              raw_urls.append(default_m2)
+
+          if not raw_urls:
+              print("::warning::No mirror sync URLs configured.")
+              sys.exit(0)
+
+          def post_file(base_url: str, fname: str, data: bytes) -> tuple[bool, str]:
+              target = f"{base_url}?file={urllib.parse.quote(fname, safe='')}"
+              last = "err"
+              for attempt in range(1, 4):
+                  req = urllib.request.Request(
+                      target,
+                      data=data,
+                      headers={
+                          "Content-Type": "application/json",
+                          "X-Mirror-Token": tok,
+                          "User-Agent": "MW-PushSync/4.2",
+                      },
+                      method="POST",
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=20) as r:
+                          return True, f"HTTP {r.status}"
+                  except urllib.error.HTTPError as e:
+                      body = e.read(160).decode("utf-8", errors="ignore").strip()
+                      if e.code == 409:
+                          return True, "HTTP 409 (newer seq already active)"
+                      last = f"HTTP {e.code} ({body})"
+                      if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                          time.sleep(attempt * 2)
+                          continue
+                      return False, last
+                  except Exception as ex:
+                      last = str(ex)
+                      if attempt < 3:
+                          time.sleep(attempt * 2)
+                          continue
+              return False, last
+
+          channels = [fn for fn in ("update.json", "push.json", "ads.json", "network.json") if os.path.isfile(fn)]
+          mirror_ok_count = 0
+          for idx, mu in enumerate(raw_urls, 1):
+              all_ch_ok = True
+              for fn in channels:
+                  ok, info = post_file(mu, fn, open(fn, "rb").read())
+                  print(f"  [M{idx}] {fn:12} -> {info}")
+                  if not ok:
+                      all_ch_ok = False
+              if all_ch_ok:
+                  mirror_ok_count += 1
+              else:
+                  print(f"::warning::Mirror M{idx} ({mu}) had sync error(s).")
+
+          if mirror_ok_count == 0:
+              print("::error::All Cloudflare mirrors failed to sync!")
+              sys.exit(1)
+          print(f"[✓] Pre-FCM mirror sync complete ({mirror_ok_count}/{len(raw_urls)} mirrors synced).")
+          PY_SYNC
 
       - name: Verify ECDSA, Purge CDN, Wait 3s & Send High-Priority FCM Push
         env:

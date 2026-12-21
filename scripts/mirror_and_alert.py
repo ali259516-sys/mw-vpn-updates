@@ -8,6 +8,7 @@ TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TG_CHAT_ID", "").strip()
 GH_REPO = os.environ.get("GITHUB_REPOSITORY", "mw-vpn-updates")
 
+
 def send_telegram(text: str) -> str:
     if not TG_TOKEN or not TG_CHAT:
         return "SKIPPED (TG_BOT_TOKEN / TG_CHAT_ID not configured)"
@@ -20,8 +21,40 @@ def send_telegram(text: str) -> str:
     except Exception as e:
         return f"FAILED ({e})"
 
+
+def send_telegram_document(file_path: str, caption: str) -> str:
+    """Off-Site DR 3rd Copy: send encrypted admin_vault.enc attachment to Telegram."""
+    if not TG_TOKEN or not TG_CHAT or not os.path.isfile(file_path):
+        return "SKIPPED"
+    raw = open(file_path, "rb").read()
+    fname = os.path.basename(file_path)
+    boundary = f"----MWVaultDR{int(time.time() * 1000)}"
+    parts = [
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{TG_CHAT}\r\n".encode("utf-8"),
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption[:950]}\r\n".encode("utf-8"),
+        (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{fname}\"\r\n"
+            f"Content-Type: application/octet-stream\r\n\r\n"
+        ).encode("utf-8") + raw + b"\r\n",
+        f"--{boundary}--\r\n".encode("utf-8"),
+    ]
+    body = b"".join(parts)
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{TG_TOKEN}/sendDocument",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return "SENT ✓" if r.status == 200 else f"HTTP {r.status}"
+    except Exception as e:
+        return f"FAILED ({e})"
+
+
 def is_mirror_failure(res: str) -> bool:
     return any(k in res for k in ("ERR", "FAILED", "MISSING"))
+
 
 def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str, commit_msg: str) -> str:
     if not GL_PROJECT or not GL_TOKEN:
@@ -35,7 +68,7 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
     enc_proj = urllib.parse.quote(GL_PROJECT, safe="")
     enc_file = urllib.parse.quote(remote_path, safe="")
     base_url = f"https://gitlab.com/api/v4/projects/{enc_proj}/repository/files/{enc_file}"
-    headers = {"PRIVATE-TOKEN": GL_TOKEN, "Content-Type": "application/json", "User-Agent": "MW-MirrorGuard/3.0"}
+    headers = {"PRIVATE-TOKEN": GL_TOKEN, "Content-Type": "application/json", "User-Agent": "MW-MirrorGuard/3.2"}
 
     last_res = "ERR_UNKNOWN"
     for attempt in range(1, 4):
@@ -104,18 +137,29 @@ def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str,
             time.sleep(attempt * 2)
     return last_res
 
+
 def main():
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    print(f"=== MW Mirror & Telegram Alert ({EVENT_BRANCH} @ {now_utc}) ===")
+    print(f"=== MW Mirror & Telegram Alert v3.2 ({EVENT_BRANCH} @ {now_utc}) ===")
 
     if EVENT_BRANCH == "admin-vault":
         gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
         print(f"  * GitLab Vault Mirror : {gl_res}")
-        if not gl_res.startswith("UNCHANGED") or os.environ.get("GITHUB_EVENT_NAME", "") == "workflow_dispatch":
+        changed = gl_res.startswith(("UPDATED", "CREATED"))
+        failed = is_mirror_failure(gl_res)
+        if changed or failed:
             sz = os.path.getsize("admin_vault.enc") if os.path.isfile("admin_vault.enc") else 0
-            msg = f"🔐 MW Admin Vault Sync ({GH_REPO})\n• الوقت: {now_utc}\n• حجم الخزنة المشفّرة: {sz} B\n• مرآة GitLab: {gl_res}"
-            print(f"  * Telegram Alert      : {send_telegram(msg)}")
-        if is_mirror_failure(gl_res):
+            cap = f"🔐 MW Admin Vault DR Backup ({GH_REPO})\n• الوقت: {now_utc}\n• الحجم المشفّر: {sz} B\n• مرآة GitLab: {gl_res}"
+            if os.path.isfile("admin_vault.enc"):
+                doc_res = send_telegram_document("admin_vault.enc", cap)
+                print(f"  * Telegram Encrypted Backup File: {doc_res}")
+                if not doc_res.startswith("SENT"):
+                    print(f"  * Telegram Text Fallback       : {send_telegram(cap)}")
+            else:
+                print(f"  * Telegram Alert               : {send_telegram(cap)}")
+        else:
+            print("  * Vault unchanged — silent DR check ✓")
+        if failed:
             sys.exit(1)
         return
 
@@ -145,7 +189,6 @@ def main():
                 grants_cnt = len(ext_obj["grants"])
 
     fcm_flag = "✅ فوري" if fcm_gz <= 3650 else "⚠️ فوق 3650B"
-    # MW_TG_CHANNEL_DIFF_V1
     changed_ch = [k for k, v in channel_results.items() if v.startswith(("UPDATED", "CREATED"))]
     ch_line = f"\n• القنوات المحدّثة: {', '.join(changed_ch)}" if changed_ch else "\n• الحالة: مزامنة/فحص دوري"
     gl_line = "" if gl_summary == "SKIPPED" else f"\n• مرآة GitLab: {gl_summary}"
@@ -158,6 +201,7 @@ def main():
     print(f"  * Telegram Alert      : {send_telegram(msg)}")
     if failed_ch:
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
