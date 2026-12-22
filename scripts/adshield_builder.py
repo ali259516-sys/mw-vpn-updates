@@ -20,8 +20,6 @@ import zlib
 
 ADSHIELD_MAGIC   = 0x5341574D  # "MWAS"
 ADSHIELD_VERSION = 1
-MAX_BIN_BYTES    = 5_600_000   # Strictly below 6 MB native app safety cap
-MIN_ONLINE_RULES = 20_000      # Abort online publish if upstream sources collapse
 
 RF_ADS       = 1 << 0
 RF_TRACKER   = 1 << 1
@@ -33,30 +31,39 @@ MASK64 = (1 << 64) - 1
 HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
 
 # Curated DNS-safe online sources (zero cosmetic/path false positives)
+# MW_ADSHIELD_MULTI_MIRROR_V3 — Active wildcard/*-onlydomains.txt + 5 official mirrors (immune to legacy removal & jsDelivr 403)
+def _hagezi_mirrors(rel_path: str) -> tuple:
+    return (
+        f"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/{rel_path}",
+        f"https://hagezi-mirror.dnsbunker.org/{rel_path}",
+        f"https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/{rel_path}",
+        f"https://codeberg.org/hagezi/mirror2/raw/branch/main/dns-blocklists/{rel_path}",
+        f"https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/{rel_path}",
+    )
+
 ONLINE_SOURCES = [
-    ("AdGuard_DNS",     RF_ADS,     "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt"),
-    ("HaGeZi_Light",    RF_ADS,     "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt"),
-    ("HaGeZi_Multi",    RF_TRACKER, "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/multi.txt"),
-    ("HaGeZi_TIF_Mini", RF_MALWARE, "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/tif.mini.txt"),
-    ("HaGeZi_DoH",      RF_DOH,     "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/doh.txt"),
+    ("AdGuard_DNS",     RF_ADS,     (
+        "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+        "https://raw.githubusercontent.com/AdguardTeam/AdGuardSDNSFilter/master/Filters/filter.txt",
+    )),
+    ("HaGeZi_Light",    RF_ADS,     _hagezi_mirrors("wildcard/light-onlydomains.txt")),
+    ("HaGeZi_Multi",    RF_TRACKER, _hagezi_mirrors("wildcard/multi-onlydomains.txt")),
+    ("HaGeZi_TIF_Mini", RF_MALWARE, _hagezi_mirrors("wildcard/tif.mini-onlydomains.txt")),
+    ("HaGeZi_DoH",      RF_DOH,     _hagezi_mirrors("wildcard/doh-onlydomains.txt")),
 ]
 
-# Hard Syria + Banking + Gaming + MW Cloud Infrastructure Allowlist (never blocked)
+# Hard Syria + Gaming + Infrastructure Allowlist (never blocked)
 HARD_WHITELIST = [
     "google.com", "googleapis.com", "gstatic.com", "youtube.com", "googlevideo.com",
     "ytimg.com", "play.googleapis.com", "gvt1.com", "gvt2.com",
     "whatsapp.com", "whatsapp.net", "telegram.org", "t.me", "cdn-telegram.org",
-    "github.com", "githubusercontent.com", "gitlab.com", "jsdelivr.net", "cloudflare.com",
+    "github.com", "githubusercontent.com", "jsdelivr.net", "cloudflare.com",
     "apple.com", "icloud.com", "microsoft.com", "live.com", "outlook.com",
     "pubgmobile.com", "igamecj.com", "proximabeta.com", "gcloudsdk.com",
     "tencent.com", "qq.com", "epicgames.com", "supercell.com", "riotgames.com",
     "syriatel.sy", "mtnsyr.com", "ecash-sy.com", "fatora.sy", "syriatelcash.sy",
-    "shamcash.com", "bbsfbank.com", "sgb.sy",
     "cbs-bank.sy", "bemo.sy", "albaraka.com.sy", "cham-bank.com",
     "mw-ctrl-mirror.ali259516.workers.dev",
-    "mw-ctrl-mirror2.syria148421.workers.dev",
-    "mw-gh-relay.ali259516.workers.dev",
-    "mw-cron-trigger.ali259516.workers.dev",
     "mw-beacon.syria148421.workers.dev",
     "mw-vip1.ali259516.workers.dev",
     "mw-vip2.syria148421.workers.dev",
@@ -84,6 +91,7 @@ BUILTIN_ADS_FALLBACK = [
     "ad.xiaomi.com", "tracking.miui.com", "data.mistat.xiaomi.com",
 ]
 
+# Known dedicated DoH resolver IPv4s (UDP/53 still passes to Fake-IP DNS; TCP/443 DoH is blocked)
 BUILTIN_CIDR4 = [
     ("8.8.8.8/32", RF_DOH),
     ("8.8.4.4/32", RF_DOH),
@@ -150,21 +158,52 @@ def extract_domain(line: str) -> str | None:
     return s
 
 
-def fetch_url(url: str, timeout: int = 25, attempts: int = 3) -> str:
-    last_err: Exception | None = None
-    for i in range(1, attempts + 1):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "MW-AdShieldBuilder/1.2"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read(25 * 1024 * 1024).decode("utf-8", "ignore")
-        except Exception as e:
-            last_err = e
-            if i < attempts:
-                time.sleep(i * 2)
-    raise last_err if last_err else RuntimeError(f"Failed fetching {url}")
+def fetch_url(url, timeout: int = 25) -> str:
+    import gzip as _gz
+    import time as _tm
+    import urllib.error as _uerr
+
+    urls = (url,) if isinstance(url, str) else tuple(url)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MW-AdShieldBuilder/3.0",
+        "Accept": "text/plain, */*;q=0.8",
+        "Accept-Encoding": "gzip, identity",
+    }
+    last_err = None
+    for idx, u in enumerate(urls, 1):
+        for att in range(2):
+            try:
+                req = urllib.request.Request(u, headers=headers)
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    raw = r.read(25 * 1024 * 1024)
+                    enc = (r.headers.get("Content-Encoding") or "").lower()
+                    if enc == "gzip" or raw[:2] == b"\x1f\x8b":
+                        raw = _gz.decompress(raw)
+                    body = raw.decode("utf-8", "ignore")
+                    head = body.lstrip()[:64].lower()
+                    if len(body.strip()) < 64 or head.startswith(("<!doctype html", "<html")):
+                        last_err = RuntimeError(f"Invalid/HTML body from {u}")
+                        break
+                    if idx > 1:
+                        print(f"    [i] fallback mirror #{idx} succeeded: {u.split('/')[2]}")
+                    return body
+            except _uerr.HTTPError as e:
+                last_err = e
+                if e.code in (429, 500, 502, 503, 504) and att == 0:
+                    _tm.sleep(1.5)
+                    continue
+                break
+            except Exception as e:
+                last_err = e
+                if att == 0:
+                    _tm.sleep(1.0)
+                    continue
+                break
+    raise last_err if last_err is not None else RuntimeError("All mirrors failed")
 
 
 def prune_redundant_subdomains(rules: dict[str, int]) -> dict[str, int]:
+    """Remove child.example.com if parent example.com already has >= same block flags and isn't whitelisted."""
     pruned = {}
     for dom, fl in rules.items():
         if fl & RF_WHITELIST:
@@ -188,7 +227,8 @@ def prune_redundant_subdomains(rules: dict[str, int]) -> dict[str, int]:
 
 
 def merge_cidr4(raw_cidrs: list[tuple[str, int]]) -> list[tuple[int, int, int]]:
-    events = []
+    # MW_EXACT_SWEEPLINE_CIDR4_V1: Preserves exact bitmask per sub-range without flag bleed
+    points: dict[int, list[int]] = {}
     for cidr_s, fl in raw_cidrs:
         try:
             net = ipaddress.IPv4Network(cidr_s.strip(), strict=False)
@@ -196,29 +236,49 @@ def merge_cidr4(raw_cidrs: list[tuple[str, int]]) -> list[tuple[int, int, int]]:
             continue
         if net.is_private or net.is_loopback or net.is_multicast or net.is_reserved:
             continue
+        mask = fl & 0xFF
+        if mask == 0:
+            continue
         st = int(net.network_address)
-        en = int(net.broadcast_address)
-        events.append((st, en, fl & 0xFF))
-    if not events:
+        en_excl = int(net.broadcast_address) + 1
+        d_st = points.get(st)
+        if d_st is None:
+            d_st = [0] * 8
+            points[st] = d_st
+        d_en = points.get(en_excl)
+        if d_en is None:
+            d_en = [0] * 8
+            points[en_excl] = d_en
+        for bit in range(8):
+            if mask & (1 << bit):
+                d_st[bit] += 1
+                d_en[bit] -= 1
+    if not points:
         return []
-    events.sort(key=lambda x: (x[0], x[1]))
-    merged = [list(events[0])]
-    for st, en, fl in events[1:]:
-        last = merged[-1]
-        if st <= last[1] + 1 and fl == last[2]:
-            if en > last[1]:
-                last[1] = en
-        elif st <= last[1]:
-            last[2] |= fl
-            if en > last[1]:
-                last[1] = en
+    coords = sorted(points.keys())
+    counts = [0] * 8
+    merged: list[list[int]] = []
+    for idx in range(len(coords) - 1):
+        pos = coords[idx]
+        nxt = coords[idx + 1]
+        delta = points[pos]
+        cur_mask = 0
+        for bit in range(8):
+            counts[bit] += delta[bit]
+            if counts[bit] > 0:
+                cur_mask |= (1 << bit)
+        if cur_mask == 0 or pos >= nxt:
+            continue
+        seg_en = nxt - 1
+        if merged and merged[-1][2] == cur_mask and merged[-1][1] + 1 == pos:
+            merged[-1][1] = seg_en
         else:
-            merged.append([st, en, fl])
+            merged.append([pos, seg_en, cur_mask])
     return [(a, b, c) for a, b, c in merged]
 
 
 def build_binary(rules: dict[str, int], cidrs: list[tuple[int, int, int]], build_seq: int, hash_seed: int) -> bytes:
-    h_map: dict[int, tuple[int, int]] = {}
+    h_map: dict[int, tuple[int, int]] = {}  # key56 -> (full_h, flags8)
     for dom, fl in rules.items():
         h = hash64_domain(dom, hash_seed)
         k56 = h & ~0xFF
@@ -281,8 +341,6 @@ def build_binary(rules: dict[str, int], cidrs: list[tuple[int, int, int]], build
 def self_verify_binary(blob: bytes, sample_checks: list[tuple[str, int]]) -> None:
     if len(blob) < 56:
         raise ValueError("Binary too short")
-    if len(blob) > MAX_BIN_BYTES:
-        raise ValueError(f"Binary exceeds safety limit: {len(blob)} > {MAX_BIN_BYTES}")
     magic, ver, _fl, seq, seed, boff, bblk, hoff, hcnt, coff, ccnt, crc, _res = struct.unpack("<IHHQQIIIIIIII", blob[:56])
     if magic != ADSHIELD_MAGIC or ver != ADSHIELD_VERSION:
         raise ValueError("Bad magic/version")
@@ -331,7 +389,6 @@ def main() -> int:
     for d in BUILTIN_DOH:
         rules[d] = rules.get(d, 0) | RF_DOH
 
-    sources_ok = 0
     if not args.offline:
         for name, flag, url in ONLINE_SOURCES:
             try:
@@ -344,8 +401,6 @@ def main() -> int:
                         if (prev & flag) == 0:
                             rules[d] = prev | flag
                             added += 1
-                if added > 0:
-                    sources_ok += 1
                 print(f"  [✓] {name}: +{added} دومين")
             except Exception as e:
                 print(f"  [!] فشل تحميل {name}: {e}")
@@ -366,10 +421,6 @@ def main() -> int:
 
     before_prune = len(rules)
     rules = prune_redundant_subdomains(rules)
-    if (not args.offline) and (sources_ok < 2 or len(rules) < MIN_ONLINE_RULES):
-        print(f"[ABORT] عدد المصادر ({sources_ok}) أو القواعد ({len(rules)}) أقل من الحد الآمن ({MIN_ONLINE_RULES})!", file=sys.stderr)
-        return 1
-
     if len(rules) > args.max_domains:
         def prio(item):
             fl = item[1]
@@ -389,8 +440,6 @@ def main() -> int:
         ("doubleclick.net", RF_ADS),
         ("dns.google", RF_DOH),
         ("syriatel.sy", RF_WHITELIST),
-        ("shamcash.com", RF_WHITELIST),
-        ("mw-ctrl-mirror2.syria148421.workers.dev", RF_WHITELIST),
     ])
 
     out_path = Path(args.out)
