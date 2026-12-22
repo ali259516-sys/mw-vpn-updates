@@ -3303,7 +3303,7 @@ import struct as _mw_struct
 _MW_CLOUD_REGION_TO_CC = {
     # AWS (Global Rare & Non-Saturated Regions)
     "il-central-1": "IL",
-    "me-south-1": "BH", "me-central-1": "AE",
+    "me-south-1": "BH", "me-central-1": "AE", "me-central-2": "SA",
     "eu-central-2": "CH", "eu-north-1": "SE", "eu-south-1": "IT", "eu-south-2": "ES", "eu-west-1": "IE",
     "sa-east-1": "BR", "af-south-1": "ZA", "ca-central-1": "CA", "ca-west-1": "CA", "mx-central-1": "MX",
     "ap-south-1": "IN", "ap-south-2": "IN", "ap-northeast-2": "KR",
@@ -3311,7 +3311,7 @@ _MW_CLOUD_REGION_TO_CC = {
     "ap-southeast-5": "MY", "ap-southeast-6": "NZ", "ap-southeast-7": "TH", "ap-east-2": "TW",
     # Oracle Cloud (OCI)
     "il-jerusalem-1": "IL",
-    "me-jeddah-1": "SA", "me-riyadh-1": "SA", "me-dubai-1": "AE", "me-abudhabi-1": "AE",
+    "me-jeddah-1": "SA", "me-riyadh-1": "SA", "me-neom-1": "SA", "me-dubai-1": "AE", "me-abudhabi-1": "AE",
     "eu-zurich-1": "CH", "eu-stockholm-1": "SE", "eu-milan-1": "IT",
     "eu-madrid-1": "ES", "eu-madrid-3": "ES", "eu-jovanovac-1": "RS",
     "sa-saopaulo-1": "BR", "sa-vinhedo-1": "BR", "sa-santiago-1": "CL",
@@ -3329,6 +3329,9 @@ _MW_CLOUD_REGION_TO_CC = {
     "asia-south1": "IN", "asia-south2": "IN", "asia-east1": "TW",
     "asia-northeast3": "KR", "asia-southeast2": "ID",
     "australia-southeast1": "AU", "australia-southeast2": "AU",
+    # Azure / Alibaba / Huawei / Multi-Cloud Arab Regions (MW_ARAB_OMNI_HUNTER_V10)
+    "uaenorth": "AE", "uaecentral": "AE", "qatarcentral": "QA", "saudiarabiacentral": "SA",
+    "me-east-1": "AE", "me-riyadh": "SA", "me-saudi-arabia": "SA",
 }
 
 _MW_CLOUD_HOST_REGION_RE = re.compile(
@@ -3468,10 +3471,77 @@ def _mw_flatten_cidr_intervals(raw_intervals: list):
     return starts, ends, ccs
 
 
+# MW_ARAB_OMNI_HUNTER_V10 — Non-blocked Arab target set & strict boundary domain/ccTLD detectors
+_MW_ARAB_OMNI_CCS = frozenset({
+    "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG",
+    "LB", "MA", "TN", "DZ", "MR", "DJ", "KM", "PS",
+})
+_MW_ARAB_CCTLD_RE = re.compile(r"\.(ae|sa|qa|kw|bh|om|jo|eg|lb|ma|tn|dz)$", re.I)
+_MW_ARAB_DOMAIN_HINT_RE = re.compile(
+    r"(?:(?:^|[^a-z])(?:uae|dubai|abudhabi|saudi|riyadh|jeddah|dammam|qatar|doha|kuwait|bahrain|manama|"
+    r"oman|muscat|jordan|amman|egypt|cairo|lebanon|beirut|morocco|tunisia|algeria|"
+    r"arab|gulf|mena|me-central|me-south|uaenorth|qatarcentral)(?:$|[^a-z])|"
+    r"\.(?:ae|sa|qa|kw|bh|om|jo|eg|lb|ma|tn|dz)(?:[:/?#]|$)|"
+    r"🇦🇪|🇸🇦|🇶🇦|🇰🇼|🇧🇭|🇴🇲|🇯🇴|🇪🇬|🇱🇧|🇲🇦|🇹🇳|🇩🇿|"
+    r"الإمارات|الامارات|دبي|السعودية|السعوديه|الرياض|جدة|الدمام|قطر|الدوحة|البحرين|المنامة|الكويت|عمان|مسقط|الأردن|الاردن|مصر|القاهرة|لبنان|بيروت|المغرب|تونس|الجزائر)",
+    re.I,
+)
+
+
+def _mw_parse_rir_arab_text(txt: str) -> list:
+    out = []
+    for ln in txt.splitlines():
+        if not ln or ln.startswith("#"):
+            continue
+        parts = ln.split("|")
+        if len(parts) < 7:
+            continue
+        cc = parts[1].strip().upper()
+        if parts[2] != "ipv4" or cc not in _MW_ARAB_OMNI_CCS or cc in BLOCKED_COUNTRIES:
+            continue
+        if parts[6].strip().lower() not in ("allocated", "assigned"):
+            continue
+        s_u = _mw_ipv4_to_u32(parts[3].strip(), allow_int=False)
+        if s_u < 0:
+            continue
+        try:
+            cnt = int(parts[4].strip())
+        except Exception:
+            continue
+        if cnt > 0:
+            e_u = min(0xFFFFFFFF, s_u + cnt - 1)
+            out.append((s_u, e_u, cc))
+    return out
+
+
+def _mw_parse_rfc8805_geofeed_text(txt: str) -> list:
+    out = []
+    for ln in txt.splitlines():
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split(",")
+        if len(parts) < 2:
+            continue
+        cidr_s = parts[0].strip()
+        if not cidr_s or ":" in cidr_s:
+            continue
+        cc = parts[1].strip().upper()
+        if len(cc) != 2 or not cc.isalpha() or cc in _MW_INVALID_GEO_CCS or cc in BLOCKED_COUNTRIES:
+            continue
+        if cc in _MW_SATURATED_CCS:
+            continue
+        rng = _mw_cidr_to_range(cidr_s)
+        if rng:
+            out.append((rng[0], rng[1], cc))
+    return out
+
+
 class _MwGlobalCidrRadar:
-    def __init__(self, cloud_raw: list, global_raw: list):
+    def __init__(self, cloud_raw: list, global_raw: list, arab_rir_raw: list = None):
         self.c_starts, self.c_ends, self.c_ccs = _mw_flatten_cidr_intervals(cloud_raw)
         self.g_starts, self.g_ends, self.g_ccs = _mw_flatten_cidr_intervals(global_raw)
+        self.a_starts, self.a_ends, self.a_ccs = _mw_flatten_cidr_intervals(arab_rir_raw or [])
         self._cache = {}
 
     @staticmethod
@@ -3485,7 +3555,7 @@ class _MwGlobalCidrRadar:
 
     def lookup_host(self, host: str):
         """Return (cc, tier) where tier is 'cloud', 'global', or '' (skips CDN/Anycast & non-global IPs)."""
-        h = (host or "").strip().lower().strip("[]")
+        h = (host or "").strip().lower().strip("[]").rstrip(".")
         if not h:
             return "", ""
         hit = self._cache.get(h)
@@ -3505,6 +3575,10 @@ class _MwGlobalCidrRadar:
                         cc = self._bsearch(self.g_starts, self.g_ends, self.g_ccs, u32)
                         if cc:
                             res = (cc, "global")
+                        else:
+                            cc = self._bsearch(self.a_starts, self.a_ends, self.a_ccs, u32)
+                            if cc:
+                                res = (cc, "global")
             except Exception:
                 res = ("", "")
         else:
@@ -3513,12 +3587,23 @@ class _MwGlobalCidrRadar:
                 cc = _MW_CLOUD_REGION_TO_CC.get(m.group(1).lower(), "")
                 if cc:
                     res = (cc, "cloud")
+            if not res[0]:
+                mt = _MW_ARAB_CCTLD_RE.search(h)
+                if mt:
+                    cc = mt.group(1).upper()
+                    if cc in _MW_ARAB_OMNI_CCS and cc not in BLOCKED_COUNTRIES:
+                        res = (cc, "global")
 
-        if len(self._cache) < 40000:
+        if len(self._cache) < 50000:
             self._cache[h] = res
         return res
 
     def lookup_candidate(self, cand: dict):
+        rip = str(cand.get("resolved_ip") or "").strip()
+        if rip:
+            rc, rt = self.lookup_host(rip)
+            if rc:
+                return rc, rt
         h = str(cand.get("host") or "").strip()
         if not h:
             u = str(cand.get("uri") or "").strip()
@@ -3606,14 +3691,17 @@ def _mw_load_global_cidr_radar(offline: bool = False) -> _MwGlobalCidrRadar:
         return out
 
     def _pull_global_csv():
+        # 2026 Distribution: prioritize physical server-country (RIR + Global BGP + RFC 8805/9632 Geofeeds)
         urls = (
-            "https://cdn.jsdelivr.net/npm/@ip-location-db/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv",
-            "https://raw.githubusercontent.com/sapics/ip-location-db/main/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv",
-            "https://raw.githubusercontent.com/sapics/ip-location-db/main/iptoasn-country/iptoasn-country-ipv4.csv",
+            ("https://github.com/sapics/ip-location-db/releases/latest/download/server-country-ipv4.csv", 6),
+            ("https://github.com/sapics/ip-location-db/releases/latest/download/user-country-ipv4.csv", 6),
+            ("https://cdn.jsdelivr.net/npm/@ip-location-db/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv", 9),
+            ("https://raw.githubusercontent.com/sapics/ip-location-db/main/geo-whois-asn-country/geo-whois-asn-country-ipv4.csv", 9),
+            ("https://raw.githubusercontent.com/sapics/ip-location-db/main/iptoasn-country/iptoasn-country-ipv4.csv", 9),
         )
-        for u in urls:
+        for u, to_s in urls:
             try:
-                txt = _mw_fetch_text_quick(u, 10)
+                txt = _mw_fetch_text_quick(u, to_s)
                 if len(txt) < 10000:
                     continue
                 out = []
@@ -3634,26 +3722,50 @@ def _mw_load_global_cidr_radar(offline: bool = False) -> _MwGlobalCidrRadar:
                 continue
         return []
 
+    def _pull_geofeeds():
+        out = []
+        for u in ("https://geofeed.gcore.lu/IP-Range.csv",):
+            try:
+                txt = _mw_fetch_text_quick(u, 6)
+                if txt:
+                    out.extend(_mw_parse_rfc8805_geofeed_text(txt))
+            except Exception:
+                continue
+        return out
+
+    def _pull_rir_url(u):
+        try:
+            txt = _mw_fetch_text_quick(u, 11)
+            if txt:
+                return _mw_parse_rir_arab_text(txt)
+        except Exception:
+            pass
+        return []
+
+    arab_rir_raw = []
     ex = None
     try:
-        from concurrent.futures import ThreadPoolExecutor as _TPE
-        ex = _TPE(max_workers=4)
-        deadline = time.time() + 14.0
-        f_aws = ex.submit(_pull_aws)
-        f_oci = ex.submit(_pull_oci)
-        f_gcp = ex.submit(_pull_gcp)
-        f_glb = ex.submit(_pull_global_csv)
-        for fut, target_arr in (
-            (f_aws, cloud_raw),
-            (f_oci, cloud_raw),
-            (f_gcp, cloud_raw),
-            (f_glb, global_raw),
-        ):
-            rem = max(0.5, deadline - time.time())
-            try:
-                target_arr.extend(fut.result(timeout=rem))
-            except Exception:
-                pass
+        from concurrent.futures import ThreadPoolExecutor as _TPE, as_completed as _r_as_comp
+        ex = _TPE(max_workers=7)
+        fut_to_target = {
+            ex.submit(_pull_aws): cloud_raw,
+            ex.submit(_pull_oci): cloud_raw,
+            ex.submit(_pull_gcp): cloud_raw,
+            ex.submit(_pull_geofeeds): cloud_raw,
+            ex.submit(_pull_global_csv): global_raw,
+            ex.submit(_pull_rir_url, "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-extended-latest"): arab_rir_raw,
+            ex.submit(_pull_rir_url, "https://ftp.afrinic.net/stats/afrinic/delegated-afrinic-extended-latest"): arab_rir_raw,
+        }
+        try:
+            for fut in _r_as_comp(fut_to_target, timeout=18.0):
+                try:
+                    res_arr = fut.result(timeout=0.05)
+                    if res_arr:
+                        fut_to_target[fut].extend(res_arr)
+                except Exception:
+                    pass
+        except Exception:
+            pass
     except Exception:
         pass
     finally:
@@ -3670,10 +3782,10 @@ def _mw_load_global_cidr_radar(offline: bool = False) -> _MwGlobalCidrRadar:
             if rng:
                 global_raw.append((rng[0], rng[1], cc))
 
-    radar = _MwGlobalCidrRadar(cloud_raw, global_raw)
+    radar = _MwGlobalCidrRadar(cloud_raw, global_raw, arab_rir_raw)
     print(
         f"[CIDR-RADAR] Index ready in {time.time() - t0:.2f}s "
-        f"(Cloud={len(radar.c_starts)} ranges | Global={len(radar.g_starts)} ranges)"
+        f"(Cloud+Geofeed={len(radar.c_starts)} | Global={len(radar.g_starts)} | ArabRIR={len(radar.a_starts)})"
     )
     return radar
 
@@ -4392,7 +4504,7 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
             return False
         existing_urls.add(cdn_url)
         short_name = f"Meta-{rk.split('/')[-1][:10]}"
-        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro|sa|qa|kw|bh|om|jo|eg|ge|am|az|united_arab|saudi|qatar|kuwait|bahrain|oman|egypt|jordan|turkey)\.", cdn_url, re.I) else "GLOBAL"
+        bucket = "NEAR" if re.search(r"/(?:ae|tr|cy|gr|bg|ro|sa|qa|kw|bh|om|jo|eg|lb|ge|am|az|united_arab|uae|dubai|saudi|riyadh|qatar|doha|kuwait|bahrain|manama|oman|muscat|egypt|cairo|jordan|amman|lebanon|beirut|arab|gulf|turkey)\.", cdn_url, re.I) else "GLOBAL"
         auto_map[cdn_url] = {
             "name": short_name,
             "bucket": bucket,
@@ -4439,12 +4551,16 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
             f"free v2ray nodes pushed:>={cutoff}",
             f"v2ray-configs countries pushed:>={cutoff}",
             f"proxypool v2ray sub pushed:>={cutoff}",
+            f"v2ray (uae OR dubai OR saudi OR qatar OR bahrain OR oman OR egypt) pushed:>={cutoff}",
+            f"clash proxies (uae OR saudi OR middle-east OR arab OR egypt OR gulf) pushed:>={cutoff}",
+            f"vless OR trojan (me-central OR me-south OR dubai OR riyadh OR doha) pushed:>={cutoff}",
         ]
         good_file_re = re.compile(
-            r"(?:(?:^|/)(?:all|sub\d*|best|merged|valid|verified|tested|proxy_configs(?:_tested)?|ss|ss2022|ss-2022|shadowsocks|grpc|reality|trojan|vmess|vless|configs?|"
-            r"ae|sa|qa|kw|bh|om|jo|eg|tr|cy|ge|am|az|gr|bg|ro|de|it|fr|nl|gb|us|ca|sg|jp|au|nz|"
-            r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ma|ke|ng)\.(?:txt|sub)$|"
-            r"(?:^|/)(?:countries|country|splitted-by-country|location)/[^/]+(?:/proxy_configs)?\.(?:txt|sub)$)",
+            r"(?:(?:^|/)(?:all|sub\d*|best|merged|valid|verified|tested|clash(?:_configs(?:_tested)?)?|proxy_configs(?:_tested)?|ss|ss2022|ss-2022|shadowsocks|grpc|reality|trojan|vmess|vless|configs?|"
+            r"ae|sa|qa|kw|bh|om|jo|eg|lb|ma|tn|dz|uae|dubai|saudi|riyadh|qatar|kuwait|bahrain|oman|jordan|egypt|lebanon|morocco|tunisia|algeria|"
+            r"tr|cy|ge|am|az|gr|bg|ro|de|it|fr|nl|gb|us|ca|sg|jp|au|nz|"
+            r"br|mx|cl|ar|co|pe|pa|in|kr|my|th|vn|ph|id|tw|kz|za|ke|ng)\.(?:txt|sub|yaml|yml)$|"
+            r"(?:^|/)(?:countries|country|splitted-by-country|location)/[^/]+(?:/proxy_configs)?\.(?:txt|sub|yaml|yml)$)",
             re.IGNORECASE,
         )
         for q in queries:
@@ -6407,9 +6523,99 @@ def main() -> int:
     _radar_rescued = 0
     _radar_sat_mismatch = 0
     _radar_ccs = set()
+    _cidr_radar = None
     if _all_feed_buckets:
         try:
             _cidr_radar = _mw_load_global_cidr_radar()
+            # MW_ARAB_OMNI_HUNTER_V10: Round-Robin Arab-focused DNS pre-resolve (unquote + unified host extraction + as_completed)
+            if os.environ.get("MW_CIDR_OFFLINE") != "1":
+                def _extract_cand_host(_cand):
+                    _h = str(_cand.get("host") or "").strip().lower().strip("[]").rstrip(".")
+                    if not _h:
+                        _u = str(_cand.get("uri") or "").strip()
+                        if _u and not _u.lower().startswith("vmess://"):
+                            try:
+                                _h = (urllib.parse.urlsplit(_u).hostname or "").strip().lower().strip("[]").rstrip(".")
+                            except Exception:
+                                _h = ""
+                    return _h
+
+                _arab_dns_hosts = []
+                _arab_dns_seen = set()
+                _dns_max_blen = max((len(_b) for _b in _all_feed_buckets), default=0)
+                for _pos in range(_dns_max_blen):
+                    if len(_arab_dns_hosts) >= 160:
+                        break
+                    for _b in _all_feed_buckets:
+                        if _pos >= len(_b):
+                            continue
+                        _it = _b[_pos]
+                        _dh = _extract_cand_host(_it)
+                        if not _dh or ":" in _dh or _mw_ipv4_to_u32(_dh, allow_int=False) >= 0 or _dh in _arab_dns_seen:
+                            continue
+                        if _MW_CLOUD_HOST_REGION_RE.search(_dh):
+                            continue
+                        _hc = (_it.get("hint_cc") or "").upper()
+                        _uri_tail = str(_it.get("uri") or "")[-220:]
+                        if "%" in _uri_tail:
+                            try:
+                                _uri_tail = urllib.parse.unquote(_uri_tail)
+                            except Exception:
+                                pass
+                        if (
+                            _hc in _MW_ARAB_OMNI_CCS
+                            or _MW_ARAB_DOMAIN_HINT_RE.search(_dh)
+                            or _MW_ARAB_DOMAIN_HINT_RE.search(_uri_tail)
+                        ):
+                            _arab_dns_seen.add(_dh)
+                            _arab_dns_hosts.append(_dh)
+                            if len(_arab_dns_hosts) >= 160:
+                                break
+                if _arab_dns_hosts:
+                    import socket as _mw_dns_sock
+                    _dns_map = {}
+                    def _resolve_one_v4(_h):
+                        try:
+                            infos = _mw_dns_sock.getaddrinfo(_h, None, _mw_dns_sock.AF_INET, _mw_dns_sock.SOCK_STREAM)
+                            if infos and infos[0][4]:
+                                return _h, infos[0][4][0]
+                        except Exception:
+                            pass
+                        return _h, ""
+                    _dex = None
+                    try:
+                        from concurrent.futures import ThreadPoolExecutor as _DTPE, as_completed as _d_as_comp
+                        _dex = _DTPE(max_workers=24)
+                        _dfuts = [_dex.submit(_resolve_one_v4, _h) for _h in _arab_dns_hosts]
+                        try:
+                            for _df in _d_as_comp(_dfuts, timeout=2.4):
+                                try:
+                                    _rh, _rip = _df.result(timeout=0.05)
+                                    if _rip and not _is_cdn_ip_v7(_rip):
+                                        if ipaddress.IPv4Address(_rip).is_global:
+                                            _dns_map[_rh] = _rip
+                                except Exception:
+                                    pass
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
+                    finally:
+                        if _dex is not None:
+                            try:
+                                _dex.shutdown(wait=False, cancel_futures=True)
+                            except TypeError:
+                                _dex.shutdown(wait=False)
+                    if _dns_map:
+                        _dns_tagged = 0
+                        for _b in _all_feed_buckets:
+                            for _it in _b:
+                                _dh = _extract_cand_host(_it)
+                                _rip = _dns_map.get(_dh)
+                                if _rip:
+                                    _it["resolved_ip"] = _rip
+                                    _dns_tagged += 1
+                        print(f"[ARAB-OMNI-DNS] Resolved {len(_dns_map)}/{len(_arab_dns_hosts)} Arab domains ({_dns_tagged} candidates)")
             for _b in _all_feed_buckets:
                 for _it in _b:
                     _rcc, _rtier = _cidr_radar.lookup_candidate(_it)
@@ -6491,15 +6697,16 @@ def main() -> int:
         _rot = (now_ts // 3600) % len(_base_keys)
         _r_keys = _base_keys[_rot:] + _base_keys[:_rot]
 
-        # Pass 1 (Global CIDR-Confirmed Express): real IP-verified rare nodes from ALL countries go FIRST
-        _cidr_cap = min(2400, MAX_RARE_CANDIDATES // 2)
+        # Pass 1 (Global CIDR-Confirmed Express + Arab Express Quota): real IP-verified rare nodes go FIRST
+        _cidr_cap = min(2800, int(MAX_RARE_CANDIDATES * 0.6))
         _per_cc_cidr_cap = 30
+        _arab_cc_cidr_cap = 65
         _cidr_idx = {k: 0 for k in _r_keys}
         _cidr_taken = {k: 0 for k in _r_keys}
         while len(rare_cidr_cands) < _cidr_cap:
             progressed = False
             for k in _r_keys:
-                if _cidr_taken[k] >= _per_cc_cidr_cap:
+                if _cidr_taken[k] >= (_arab_cc_cidr_cap if k in _MW_ARAB_OMNI_CCS else _per_cc_cidr_cap):
                     continue
                 arr = rare_by_cc_pool[k]
                 idx = _cidr_idx[k]
@@ -6522,8 +6729,9 @@ def main() -> int:
             if not progressed:
                 break
 
-        # Pass 2 (Global Fair Round-Robin): remaining rare candidates equally (caps mismatch/fake-flag floods at 8/cc)
+        # Pass 2 (Global Fair Round-Robin + Arab Tag Boost): remaining rare candidates equally
         _per_cc_tag_cap = 35
+        _arab_cc_tag_cap = 55
         _per_cc_mismatch_cap = 8
         _tag_idx = {k: 0 for k in _r_keys}
         _tag_taken = {k: 0 for k in _r_keys}
@@ -6531,7 +6739,7 @@ def main() -> int:
         while (len(rare_cidr_cands) + len(rare_tag_cands)) < MAX_RARE_CANDIDATES:
             progressed = False
             for k in _r_keys:
-                if _tag_taken[k] >= _per_cc_tag_cap:
+                if _tag_taken[k] >= (_arab_cc_tag_cap if k in _MW_ARAB_OMNI_CCS else _per_cc_tag_cap):
                     continue
                 arr = rare_by_cc_pool[k]
                 idx = _tag_idx[k]
@@ -6657,8 +6865,14 @@ def main() -> int:
 
     if java_res is not None:
         raw_by_cc = {}
+        _arab_exit_corrected = 0
         for idx, (cc, rtt_ms, ai_ok, cf_ok, kbps, exit_ip) in java_res.items():
             node = candidates[idx]
+            if _cidr_radar is not None and exit_ip:
+                _ecc, _etier = _cidr_radar.lookup_host(exit_ip)
+                if _etier == "cloud" and _ecc in _MW_ARAB_OMNI_CCS and _ecc not in BLOCKED_COUNTRIES and _ecc != cc:
+                    cc = _ecc
+                    _arab_exit_corrected += 1
             if cc in BLOCKED_COUNTRIES:
                 blocked_dropped += 1
                 continue
@@ -6702,6 +6916,8 @@ def main() -> int:
             node["uri"] = rewrite_clean_uri_tag(node["uri"], cc, rtt_ms, ai_ok, cf_ok)
             raw_by_cc.setdefault(cc, []).append(node)
 
+        if _arab_exit_corrected > 0:
+            print(f"[ARAB-OMNI-EXIT] Corrected {_arab_exit_corrected} Arab Cloud/Geofeed exits against Anycast mismatch")
         for cc, cc_nodes in raw_by_cc.items():
             is_rare_cc = cc not in _MW_SATURATED_CCS
             min_speed = 25 if (cc in NEAR_LOW_PING_COUNTRIES or is_rare_cc) else MIN_ACCEPTABLE_KBPS
