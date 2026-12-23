@@ -384,7 +384,7 @@ def _build_stream_settings(net: str, sec: str, q: dict, host: str):
 
     if sec == "tls":
         sni = (q.get("sni") or wh or host).strip().lower()
-        stream["tlsSettings"] = {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}
+        stream["tlsSettings"] = {"serverName": sni, "fingerprint": "chrome"}
     elif sec == "reality":
         pbk = (q.get("pbk") or "").strip()
         sni = (q.get("sni") or "").strip().lower()
