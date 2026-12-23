@@ -19,7 +19,7 @@ import urllib.request
 
 PING_BUDGET_SEC = 140
 SCAN_BUDGET_SEC = 660
-MAX_VERIFY_NODES = 520
+MAX_VERIFY_NODES = 1000
 STATE_FILE = "arab_sources_state.json"
 DISCOVERY_INTERVAL_SEC = 86400
 DISCOVERY_BUDGET_SEC = 12.0
@@ -435,6 +435,9 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
             q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
             net = (q.get("type") or "tcp").strip().lower()
             sec = (q.get("security") or "none").strip().lower()
+            # MW_ARAB_VLESS_TLS_ONLY
+            if sec not in ("tls", "reality"):
+                return None
             stream = _build_stream_settings(net, sec, q, host)
             if not stream:
                 return None
@@ -763,7 +766,7 @@ def main():
 
     arab_hinted = [x for x in raw_items if x[4]]
     general = [x for x in raw_items if not x[4]]
-    to_ping = arab_hinted[:1600] + general[:900]
+    to_ping = arab_hinted[:1600] + general[:1500]
 
     # Phase 2: Parallel TCP Ping
     reachable = []
