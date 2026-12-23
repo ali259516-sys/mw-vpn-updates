@@ -139,16 +139,24 @@ _PORT_LOCK = threading.Lock()
 _NEXT_PORT = 32000
 # MW_ARAB_DIAG_V1
 _DIAG_LOCK = threading.Lock()
-_DIAG = {"xray_fail": 0, "curl_fail": 0, "trace_ok": 0, "cc": {}, "first_err": ""}
+# MW_ARAB_DIAG_V2
+_DIAG = {"xray_fail": 0, "curl_fail": 0, "trace_ok": 0, "cc": {}, "fail_proto": {}, "first_err": ""}
 
-def _diag_inc(key: str, cc: str = "", err: str = ""):
+def _diag_inc(key: str, cc: str = "", err: str = "", proto: str = ""):
     with _DIAG_LOCK:
         if key in ("xray_fail", "curl_fail", "trace_ok"):
             _DIAG[key] += 1
         if cc:
             _DIAG["cc"][cc] = _DIAG["cc"].get(cc, 0) + 1
+        if proto:
+            _DIAG["fail_proto"][proto] = _DIAG["fail_proto"].get(proto, 0) + 1
         if err and not _DIAG["first_err"]:
-            _DIAG["first_err"] = err.strip().replace("\n", " | ")[:180]
+            clean_lines = [
+                ln.strip() for ln in err.splitlines()
+                if ln.strip() and not ln.strip().startswith(("Xray ", "A unified platform"))
+            ]
+            joined = " | ".join(clean_lines) if clean_lines else err.strip().replace("\n", " | ")
+            _DIAG["first_err"] = joined[-240:]
 
 
 def alloc_port() -> int:
@@ -556,15 +564,22 @@ def verify_arab_node(item, deadline: float):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(cfg, tf)
             cfg_path = tf.name
-        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if not wait_port(socks_port, proc, 2.5):
             err_msg = ""
             try:
-                if proc.poll() is not None and proc.stderr:
-                    err_msg = proc.stderr.read(400).decode("utf-8", errors="ignore")
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=0.5)
+                    except Exception:
+                        proc.kill()
+                        proc.wait(timeout=0.5)
+                if proc.stdout:
+                    err_msg = proc.stdout.read(2048).decode("utf-8", errors="ignore")
             except Exception:
                 pass
-            _diag_inc("xray_fail", err=err_msg or "xray_port_timeout")
+            _diag_inc("xray_fail", proto=ob["protocol"].upper(), err=err_msg or "xray_port_timeout")
             return None
 
         t0 = time.monotonic()
@@ -614,8 +629,8 @@ def verify_arab_node(item, deadline: float):
     finally:
         if proc:
             try:
-                if proc.stderr:
-                    proc.stderr.close()
+                if proc.stdout:
+                    proc.stdout.close()
             except Exception:
                 pass
             try:
@@ -793,8 +808,9 @@ def main():
         flush=True,
     )
     top_cc = ",".join(f"{k}:{v}" for k, v in sorted(_DIAG["cc"].items(), key=lambda kv: -kv[1])[:6]) or "none"
+    fp_s = ",".join(f"{k}:{v}" for k, v in sorted(_DIAG["fail_proto"].items(), key=lambda kv: -kv[1])) or "none"
     print(
-        f"[ARAB-DIAG] xray_fail={_DIAG['xray_fail']} | curl_fail={_DIAG['curl_fail']} | "
+        f"[ARAB-DIAG] xray_fail={_DIAG['xray_fail']} ({fp_s}) | curl_fail={_DIAG['curl_fail']} | "
         f"trace_ok={_DIAG['trace_ok']} | top_cc={top_cc} | err={_DIAG['first_err'] or 'none'}",
         flush=True,
     )
