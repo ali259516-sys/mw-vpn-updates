@@ -836,13 +836,45 @@ def tcp_ping_ipv4(host: str, port: int, ping_deadline: float, main_hosts: set, t
     except Exception:
         return (-1, None)
 
+# MW_RP_XRAY26_FLAT_V1 — Xray 26.12.22+ flat settings for VLESS/Shadowsocks/Trojan
 def bind_outbound_ipv4(outbound: dict, ipv4: str) -> dict:
     ob = json.loads(json.dumps(outbound))
-    st = ob.get("settings", {})
-    if "vnext" in st and st["vnext"]:
-        st["vnext"][0]["address"] = ipv4
-    elif "servers" in st and st["servers"]:
-        st["servers"][0]["address"] = ipv4
+    proto = str(ob.get("protocol") or "").lower()
+    st = ob.get("settings") or {}
+    if not isinstance(st, dict):
+        return ob
+    if proto == "vless" and st.get("vnext"):
+        v0 = st["vnext"][0]
+        users = v0.get("users") or []
+        if users and "port" in v0 and "id" in users[0]:
+            u0 = users[0]
+            flat = {
+                "address": ipv4,
+                "port": int(v0["port"]),
+                "id": str(u0["id"]),
+                "encryption": (u0.get("encryption") or "none"),
+            }
+            flow_s = str(u0.get("flow") or "").strip()
+            if flow_s and flow_s.lower() != "none":
+                flat["flow"] = flow_s
+            if "level" in u0:
+                flat["level"] = u0["level"]
+            ob["settings"] = flat
+        else:
+            v0["address"] = ipv4
+    elif proto in ("shadowsocks", "trojan") and st.get("servers"):
+        s0 = dict(st["servers"][0])
+        s0["address"] = ipv4
+        if "port" in s0:
+            s0["port"] = int(s0["port"])
+        ob["settings"] = s0
+    else:
+        if st.get("vnext"):
+            st["vnext"][0]["address"] = ipv4
+        elif st.get("servers"):
+            st["servers"][0]["address"] = ipv4
+        elif "address" in st:
+            st["address"] = ipv4
     return ob
 
 def is_chacha_outbound(outbound: dict) -> bool:
