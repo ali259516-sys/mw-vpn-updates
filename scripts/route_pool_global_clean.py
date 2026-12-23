@@ -919,7 +919,7 @@ def _rp_diag_hit(key: str, sample: str = ""):
         _RP_DIAG_COUNTS[key] = _RP_DIAG_COUNTS.get(key, 0) + 1
         if sample:
             arr = _RP_DIAG_SAMPLES.setdefault(key, [])
-            clean = " ".join(str(sample).split())[:180]
+            clean = " ".join(str(sample).split())[-260:]
             if clean and len(arr) < 3 and clean not in arr:
                 arr.append(clean)
 
@@ -954,7 +954,8 @@ def test_node_zero_cf(item, deadline_mono: float):
                 err_f.close()
                 err_f = None
                 with open(err_path, "rb") as _efr:
-                    err_msg = _efr.read(400).decode("utf-8", errors="replace").strip()
+                    err_lines = [l.strip() for l in _efr.read(2048).decode("utf-8", errors="replace").splitlines() if l.strip()]
+                    err_msg = " | ".join(err_lines[-3:])
             except Exception:
                 err_msg = ""
             proto = outbound.get("protocol", "?")
