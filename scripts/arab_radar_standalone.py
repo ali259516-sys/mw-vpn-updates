@@ -137,6 +137,18 @@ SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
 
 _PORT_LOCK = threading.Lock()
 _NEXT_PORT = 32000
+# MW_ARAB_DIAG_V1
+_DIAG_LOCK = threading.Lock()
+_DIAG = {"xray_fail": 0, "curl_fail": 0, "trace_ok": 0, "cc": {}, "first_err": ""}
+
+def _diag_inc(key: str, cc: str = "", err: str = ""):
+    with _DIAG_LOCK:
+        if key in ("xray_fail", "curl_fail", "trace_ok"):
+            _DIAG[key] += 1
+        if cc:
+            _DIAG["cc"][cc] = _DIAG["cc"].get(cc, 0) + 1
+        if err and not _DIAG["first_err"]:
+            _DIAG["first_err"] = err.strip().replace("\n", " | ")[:180]
 
 
 def alloc_port() -> int:
@@ -544,8 +556,15 @@ def verify_arab_node(item, deadline: float):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(cfg, tf)
             cfg_path = tf.name
-        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         if not wait_port(socks_port, proc, 2.5):
+            err_msg = ""
+            try:
+                if proc.poll() is not None and proc.stderr:
+                    err_msg = proc.stderr.read(400).decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            _diag_inc("xray_fail", err=err_msg or "xray_port_timeout")
             return None
 
         t0 = time.monotonic()
@@ -555,11 +574,14 @@ def verify_arab_node(item, deadline: float):
         )
         ttfb = max(30, int((time.monotonic() - t0) * 1000))
         if r1.returncode != 0:
+            _diag_inc("curl_fail", err=f"curl_rc={r1.returncode}:{(r1.stderr or '')[:80]}")
             return None
         m_loc = re.search(r"^loc=([A-Z]{2})\b", r1.stdout, re.M)
         if not m_loc:
+            _diag_inc("curl_fail", err="no_loc_in_trace")
             return None
         cc = m_loc.group(1).upper()
+        _diag_inc("trace_ok", cc=cc)
         if cc not in ARAB_CC:
             return None
         m_ip = re.search(r"^ip=([^\s]+)", r1.stdout, re.M)
@@ -591,6 +613,11 @@ def verify_arab_node(item, deadline: float):
         return None
     finally:
         if proc:
+            try:
+                if proc.stderr:
+                    proc.stderr.close()
+            except Exception:
+                pass
             try:
                 proc.terminate()
                 proc.wait(timeout=1.2)
@@ -763,6 +790,12 @@ def main():
         f"[ARAB-RADAR] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
         f"tg={tg_ok}/{len(active_tg)} (cd={skip_tg}, disc_tg={len(state.get('disc_tg') or [])}) | "
         f"hinted={len(arab_hinted)} | tcp_ok={len(reachable)} | verified_arab={len(dedup)}",
+        flush=True,
+    )
+    top_cc = ",".join(f"{k}:{v}" for k, v in sorted(_DIAG["cc"].items(), key=lambda kv: -kv[1])[:6]) or "none"
+    print(
+        f"[ARAB-DIAG] xray_fail={_DIAG['xray_fail']} | curl_fail={_DIAG['curl_fail']} | "
+        f"trace_ok={_DIAG['trace_ok']} | top_cc={top_cc} | err={_DIAG['first_err'] or 'none'}",
         flush=True,
     )
 
