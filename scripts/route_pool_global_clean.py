@@ -176,6 +176,173 @@ PREV_ROUTE_POOL_URLS = [
     "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc",
 ]
 
+# MW_RP_AUTOHEAL_V1 — Self-healing feeds (Circuit Breaker + 24h Capped Discovery + gRPC/SS2022 Quota)
+RP_STATE_URLS = [
+    "https://raw.githubusercontent.com/ali259516-sys/mw-vpn-updates/route-pool/rp_sources_state.json",
+    "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/rp_sources_state.json",
+]
+RP_DISCOVERY_INTERVAL_SEC = 86400
+RP_DISCOVERY_BUDGET_SEC = 12.0
+RP_MAX_DISCOVERED_FEEDS = 12
+
+def _load_rp_sources_state() -> dict:
+    for u in RP_STATE_URLS:
+        raw = fetch_text(u, timeout=4, cache_bust=True).strip()
+        if raw.startswith("{"):
+            try:
+                d = json.loads(raw)
+                if isinstance(d, dict):
+                    d.setdefault("stats", {})
+                    d.setdefault("discovered", [])
+                    d.setdefault("last_discovery", 0)
+                    return d
+            except Exception:
+                pass
+    return {"stats": {}, "discovered": [], "last_discovery": 0}
+
+def _save_rp_sources_state(state: dict, path: str = "rp_sources_state.json"):
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        pass
+
+def _select_active_feeds(base_feeds: list, state: dict, now_ep: int):
+    stats = state.get("stats") or {}
+    active = []
+    skipped = 0
+    seen = set()
+    all_feeds = list(base_feeds) + [
+        (it["url"], it.get("hint"))
+        for it in (state.get("discovered") or [])
+        if isinstance(it, dict) and isinstance(it.get("url"), str) and it["url"].startswith("https://")
+    ]
+    for u, hint in all_feeds:
+        if u in seen:
+            continue
+        seen.add(u)
+        cd = int((stats.get(u) or {}).get("cooldown_until", 0) or 0)
+        if cd > now_ep:
+            skipped += 1
+            continue
+        active.append((u, hint))
+    if len(active) < 12:
+        return list(base_feeds), 0
+    return active, skipped
+
+def _update_feed_health(state: dict, results_map: dict, base_urls: set, now_ep: int):
+    stats = state.setdefault("stats", {})
+    for u, ok in results_map.items():
+        rec = stats.get(u) if isinstance(stats.get(u), dict) else {}
+        if ok:
+            stats[u] = {"fails": 0, "cooldown_until": 0, "last_ok": now_ep}
+        else:
+            fails = int(rec.get("fails", 0) or 0) + 1
+            cd = 0
+            if fails >= 6:
+                cd = now_ep + 7 * 86400
+            elif fails >= 3:
+                cd = now_ep + 48 * 3600
+            stats[u] = {"fails": fails, "cooldown_until": cd, "last_ok": int(rec.get("last_ok", 0) or 0)}
+    kept_disc = []
+    for it in (state.get("discovered") or []):
+        if not isinstance(it, dict):
+            continue
+        u = it.get("url", "")
+        if not u or u in base_urls:
+            continue
+        if int((stats.get(u) or {}).get("fails", 0) or 0) >= 3:
+            stats.pop(u, None)
+            continue
+        kept_disc.append(it)
+    state["discovered"] = kept_disc[:RP_MAX_DISCOVERED_FEEDS]
+    valid_urls = base_urls | {it["url"] for it in state["discovered"]}
+    state["stats"] = {k: v for k, v in stats.items() if k in valid_urls}
+
+def _discover_fresh_feeds(state: dict, existing_urls: set, now_ep: int) -> int:
+    tok = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not tok:
+        return 0
+    if now_ep - int(state.get("last_discovery", 0) or 0) < RP_DISCOVERY_INTERVAL_SEC:
+        return 0
+    if len(state.get("discovered") or []) >= RP_MAX_DISCOVERED_FEEDS:
+        state["last_discovery"] = now_ep
+        return 0
+    deadline = time.monotonic() + RP_DISCOVERY_BUDGET_SEC
+    since_d = time.strftime("%Y-%m-%d", time.gmtime(max(0, now_ep - 60 * 86400)))
+    headers = {
+        "Authorization": f"Bearer {tok}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "MW-RouteAutoHeal/1.1",
+    }
+    queries = [
+        f"vless grpc reality txt in:name,description pushed:>{since_d}",
+        f"ss2022 shadowsocks v2ray configs in:name,description pushed:>{since_d}",
+        f"v2ray configs split country in:name,description pushed:>{since_d}",
+    ]
+    cand_paths = (
+        "Splitted-By-Protocol/vless.txt",
+        "Splitted-By-Protocol/ss.txt",
+        "Splitted-By-Protocol/trojan.txt",
+        "Sub/vless.txt",
+        "Sub/ss.txt",
+        "all_configs.txt",
+        "configs.txt",
+        "sub.txt",
+    )
+    added = 0
+    disc = state.setdefault("discovered", [])
+    try:
+        for q in queries:
+            if time.monotonic() >= deadline or len(disc) >= RP_MAX_DISCOVERED_FEEDS:
+                break
+            url = f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}&sort=updated&order=desc&per_page=5"
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with _SAFE_OPENER.open(req, timeout=4) as r:
+                    items = (json.loads(r.read(200_000).decode("utf-8", "ignore")).get("items") or [])
+            except Exception:
+                continue
+            for repo in items:
+                if time.monotonic() >= deadline or len(disc) >= RP_MAX_DISCOVERED_FEEDS:
+                    break
+                full = repo.get("full_name") or ""
+                br = repo.get("default_branch") or "main"
+                if not full or "/" not in full or full.lower().startswith("ali259516-sys/"):
+                    continue
+                for cp in cand_paths:
+                    if time.monotonic() >= deadline or len(disc) >= RP_MAX_DISCOVERED_FEEDS:
+                        break
+                    raw_u = f"https://raw.githubusercontent.com/{full}/{br}/{cp}"
+                    if raw_u in existing_urls:
+                        continue
+                    body = fetch_text(raw_u, timeout=3)
+                    if not body:
+                        continue
+                    if "://" not in body:
+                        dec = b64_flex_decode(body)
+                        body = dec.decode("utf-8", "ignore") if dec else ""
+                    if body and any(s in body for s in ("vless://", "ss://", "trojan://")):
+                        disc.append({"url": raw_u, "hint": None, "added": now_ep})
+                        existing_urls.add(raw_u)
+                        added += 1
+                        break
+    except Exception:
+        pass
+    state["last_discovery"] = now_ep
+    return added
+
+def _is_grpc_item(item) -> bool:
+    return "type=grpc" in str(item[2]).lower()
+
+def _is_ss2022_item(item) -> bool:
+    u = str(item[2])
+    if not u.lower().startswith("ss://") or "@" not in u:
+        return False
+    dec = b64_flex_decode(u[5:].split("@", 1)[0])
+    return bool(dec and dec.decode("utf-8", "ignore").lower().startswith("2022-blake3-"))
+
+
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
 IPV4_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 DOMAIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
@@ -1146,14 +1313,27 @@ def main():
                 seen_hp.add(hp_key)
                 prev_parsed.append(p)
 
-    # Phase 1: Parallel fresh feed download
+    # Phase 1: Self-Healing Parallel Feed Download (Circuit Breaker + 24h Capped Discovery)
+    now_ep_ah = int(time.time())
+    rp_state = _load_rp_sources_state()
+    base_feed_urls = {u for u, _ in FEEDS}
+    all_known_urls = base_feed_urls | {it.get("url", "") for it in (rp_state.get("discovered") or []) if isinstance(it, dict)}
+    disc_added = _discover_fresh_feeds(rp_state, all_known_urls, now_ep_ah)
+    active_feeds, skipped_cd = _select_active_feeds(FEEDS, rp_state, now_ep_ah)
+
     raw_feeds = []
+    feed_health_map = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
-        futs = [(ex.submit(fetch_text, u, 10), hint) for u, hint in FEEDS]
-        for fut, hint in futs:
+        futs = [(ex.submit(fetch_text, u, 10), u, hint) for u, hint in active_feeds]
+        for fut, u, hint in futs:
             txt = fut.result()
-            if txt:
+            ok = bool(txt and len(txt.strip()) >= 20)
+            feed_health_map[u] = ok
+            if ok:
                 raw_feeds.append((txt, hint))
+    _update_feed_health(rp_state, feed_health_map, base_feed_urls, now_ep_ah)
+    _save_rp_sources_state(rp_state)
+    print(f"[AUTO-HEAL] active={len(active_feeds)} | ok={len(raw_feeds)} | cooldown_skipped={skipped_cd} | discovered_new={disc_added} | disc_total={len(rp_state.get('discovered') or [])}", flush=True)
 
     per_feed_lists = []
     for txt, f_hint in raw_feeds:
@@ -1237,6 +1417,32 @@ def main():
     if len(to_verify) < 620 and leftovers:
         leftovers.sort(key=lambda x: (x[4] not in ICHANCY_CC, x[5]))
         to_verify.extend(leftovers[:620 - len(to_verify)])
+    # Protocol diversity reservation (up to 25 gRPC + 25 SS2022 from TCP-reachable leftovers, keeping cap=620)
+    if leftovers:
+        in_tv = {id(x) for x in to_verify}
+        rem_left = [x for x in leftovers if id(x) not in in_tv]
+        cur_grpc = sum(1 for x in to_verify if _is_grpc_item(x))
+        cur_ss22 = sum(1 for x in to_verify if _is_ss2022_item(x))
+        boost = []
+        if cur_grpc < 25:
+            g_cands = sorted((x for x in rem_left if _is_grpc_item(x)), key=lambda x: x[5])[:25 - cur_grpc]
+            boost.extend(g_cands)
+        if cur_ss22 < 25:
+            b_ids = {id(x) for x in boost}
+            s_cands = sorted((x for x in rem_left if id(x) not in b_ids and _is_ss2022_item(x)), key=lambda x: x[5])[:25 - cur_ss22]
+            boost.extend(s_cands)
+        if boost:
+            need = max(0, len(to_verify) + len(boost) - 620)
+            if need > 0:
+                keep_rev = []
+                dropped = 0
+                for x in reversed(to_verify):
+                    if dropped < need and not _is_grpc_item(x) and not _is_ss2022_item(x) and x[4] not in ICHANCY_CC:
+                        dropped += 1
+                        continue
+                    keep_rev.append(x)
+                to_verify = list(reversed(keep_rev))
+            to_verify.extend(boost[:max(0, 620 - len(to_verify))])
 
     verified_all = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
