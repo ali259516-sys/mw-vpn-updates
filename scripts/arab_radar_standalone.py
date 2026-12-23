@@ -1,0 +1,755 @@
+#!/usr/bin/env python3
+"""MW Arab Radar Standalone v2.0 — Expanded GitHub/TG/Web Sources + Full Auto-Heal + Telegram Alerts."""
+import base64
+import concurrent.futures
+import html
+import ipaddress
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PING_BUDGET_SEC = 140
+SCAN_BUDGET_SEC = 660
+MAX_VERIFY_NODES = 520
+STATE_FILE = "arab_sources_state.json"
+DISCOVERY_INTERVAL_SEC = 86400
+DISCOVERY_BUDGET_SEC = 12.0
+MAX_DISC_FEEDS = 15
+MAX_DISC_TG = 12
+
+ARAB_CC_FLAGS = {
+    "AE": "🇦🇪 الإمارات",
+    "SA": "🇸🇦 السعودية",
+    "EG": "🇪🇬 مصر",
+    "JO": "🇯🇴 الأردن",
+    "QA": "🇶🇦 قطر",
+    "KW": "🇰🇼 الكويت",
+    "BH": "🇧🇭 البحرين",
+    "OM": "🇴🇲 عُمان",
+    "MA": "🇲🇦 المغرب",
+    "TN": "🇹🇳 تونس",
+    "DZ": "🇩🇿 الجزائر",
+    "LB": "🇱🇧 لبنان",
+    "IQ": "🇮🇶 العراق",
+    "LY": "🇱🇾 ليبيا",
+    "YE": "🇾🇪 اليمن",
+    "SD": "🇸🇩 السودان",
+    "PS": "🇵🇸 فلسطين",
+    "SY": "🇸🇾 سوريا",
+}
+ARAB_CC = set(ARAB_CC_FLAGS.keys())
+
+ARAB_HINT_RE = re.compile(
+    r"(🇦🇪|🇸🇦|🇪🇬|🇯🇴|🇶🇦|🇰🇼|🇧🇭|🇴🇲|🇲🇦|🇹🇳|🇩🇿|🇱🇧|🇮🇶|"
+    r"\b(?:AE|SA|EG|JO|QA|KW|BH|OM|MA|TN|DZ|LB|IQ|UAE|DUBAI|ABUDHABI|RIYADH|JEDDAH|CAIRO|AMMAN|DOHA|KUWAIT|BAHRAIN|OMAN|MOROCCO|EGYPT|JORDAN|SAUDI|ARAB|MENA)\b)",
+    re.I,
+)
+
+# Expanded GitHub + Direct Web Aggregator Feeds
+BASE_FEEDS = [
+    # Country-specific Arab feeds (v2go)
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/AE.txt", "AE"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/SA.txt", "SA"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/EG.txt", "EG"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/JO.txt", "JO"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/QA.txt", "QA"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/KW.txt", "KW"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BH.txt", "BH"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/OM.txt", "OM"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/MA.txt", "MA"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/TN.txt", "TN"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DZ.txt", "DZ"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/LB.txt", "LB"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/IQ.txt", "IQ"),
+    # ConfigForge-V2Ray
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ae/all.txt", "AE"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/sa/all.txt", "SA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/eg/all.txt", "EG"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/jo/all.txt", "JO"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/qa/all.txt", "QA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/kw/all.txt", "KW"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/bh/all.txt", "BH"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/om/all.txt", "OM"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ma/all.txt", "MA"),
+    ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/tn/all.txt", "TN"),
+    # SoliSpirit
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/United_Arab_Emirates.txt", "AE"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Saudi_Arabia.txt", "SA"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Egypt.txt", "EG"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Jordan.txt", "JO"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Qatar.txt", "QA"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Kuwait.txt", "KW"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Bahrain.txt", "BH"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Oman.txt", "OM"),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Countries/Morocco.txt", "MA"),
+    # OpenRay
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/AE.txt", "AE"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/SA.txt", "SA"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/EG.txt", "EG"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/JO.txt", "JO"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/BH.txt", "BH"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/QA.txt", "QA"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/country/KW.txt", "KW"),
+    ("https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/all_valid_proxies.txt", None),
+    # High-volume GitHub Aggregators
+    ("https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt", None),
+    ("https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/trojan.txt", None),
+    ("https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/ss.txt", None),
+    ("https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vless.txt", None),
+    ("https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/trojan.txt", None),
+    ("https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/ss.txt", None),
+    ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vless.txt", None),
+    ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/trojan.txt", None),
+    ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/ss.txt", None),
+    # Direct Web Aggregators
+    ("https://radarhub.top/by-protocol/vless.txt", None),
+    ("https://radarhub.top/by-protocol/trojan.txt", None),
+    ("https://radarhub.top/by-protocol/shadowsocks.txt", None),
+]
+
+BASE_TG_CHANNELS = [
+    "v2ray_free_conf", "V2rayNGn", "PrivateVPNs", "DirectVPN",
+    "v2rayng_org", "Outline_Vpn", "vpn_tehran", "v2ray_saz",
+    "freev2raym", "v2ray_alpha", "ConfigsHUB", "v2rayng_vpnrog",
+    "v2rayng_fast", "v2ray_outlineir", "v2ray_configs_pool", "v2rayng_config_amin",
+    "V2rayCollectorDonate", "v2ray_vmess_vless", "free_v2rayyy", "v2ray_ng_free",
+    "v2rayng_v", "v2ray_sub", "v2ray_reality_new", "proxystore11",
+]
+
+URI_EXTRACT_RE = re.compile(r"(?:vless|trojan|ss)://[^\s<>\"'`]+", re.I)
+TG_MENTION_RE = re.compile(r"https?://t\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{4,30})\b")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
+SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
+
+_PORT_LOCK = threading.Lock()
+_NEXT_PORT = 32000
+
+
+def alloc_port() -> int:
+    global _NEXT_PORT
+    with _PORT_LOCK:
+        for _ in range(2000):
+            p = _NEXT_PORT
+            _NEXT_PORT = 32000 if _NEXT_PORT >= 42000 else _NEXT_PORT + 1
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                try:
+                    s.bind(("127.0.0.1", p))
+                    return p
+                except OSError:
+                    continue
+    return 39999
+
+
+def b64_flex_decode(s: str) -> bytes:
+    s = re.sub(r"\s+", "", (s or "").strip())
+    if not s:
+        return b""
+    s = s.replace("-", "+").replace("_", "/")
+    s += "=" * ((4 - len(s) % 4) % 4)
+    try:
+        return base64.b64decode(s, validate=False)
+    except Exception:
+        return b""
+
+
+def is_public_ip(ip_s: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_s)
+        return ip.is_global and not (ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_multicast)
+    except ValueError:
+        return False
+
+
+def fetch_url(url: str, timeout: int = 8) -> str:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14)", "Accept-Encoding": "identity"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(2_000_000).decode("utf-8", errors="ignore").lstrip("\ufeff")
+    except Exception:
+        return ""
+
+
+# === Full Auto-Heal State Engine (persisted via actions/cache, zero repo writes) ===
+def load_state(path: str = STATE_FILE) -> dict:
+    try:
+        if os.path.isfile(path):
+            d = json.loads(open(path, "r", encoding="utf-8").read())
+            if isinstance(d, dict):
+                d.setdefault("feed_stats", {})
+                d.setdefault("tg_stats", {})
+                d.setdefault("disc_feeds", [])
+                d.setdefault("disc_tg", [])
+                d.setdefault("prev_nodes", [])
+                d.setdefault("last_discovery", 0)
+                return d
+    except Exception:
+        pass
+    return {"feed_stats": {}, "tg_stats": {}, "disc_feeds": [], "disc_tg": [], "prev_nodes": [], "last_discovery": 0}
+
+
+def save_state(state: dict, path: str = STATE_FILE):
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        pass
+
+
+def select_active_feeds(base_feeds: list, state: dict, now_ep: int):
+    stats = state.get("feed_stats") or {}
+    active, skipped, seen = [], 0, set()
+    all_f = list(base_feeds) + [
+        (it["url"], it.get("hint"))
+        for it in (state.get("disc_feeds") or [])
+        if isinstance(it, dict) and isinstance(it.get("url"), str) and it["url"].startswith("https://")
+    ]
+    for u, hint in all_f:
+        if u in seen:
+            continue
+        seen.add(u)
+        if int((stats.get(u) or {}).get("cd", 0) or 0) > now_ep:
+            skipped += 1
+            continue
+        active.append((u, hint))
+    return (list(base_feeds), 0) if len(active) < 10 else (active, skipped)
+
+
+def select_active_tg(base_tg: list, state: dict, now_ep: int):
+    stats = state.get("tg_stats") or {}
+    active, skipped, seen = [], 0, set()
+    for ch in list(base_tg) + list(state.get("disc_tg") or []):
+        c = str(ch).strip()
+        if not c or c.lower() in seen:
+            continue
+        seen.add(c.lower())
+        if int((stats.get(c) or {}).get("cd", 0) or 0) > now_ep:
+            skipped += 1
+            continue
+        active.append(c)
+    return (list(base_tg), 0) if len(active) < 6 else (active, skipped)
+
+
+def update_health(state: dict, feed_res: dict, tg_res: dict, base_urls: set, base_tg: set, now_ep: int):
+    fstats = state.setdefault("feed_stats", {})
+    for u, ok in feed_res.items():
+        if ok:
+            fstats[u] = {"f": 0, "cd": 0}
+        else:
+            f = int((fstats.get(u) or {}).get("f", 0) or 0) + 1
+            cd = (now_ep + 7 * 86400) if f >= 6 else ((now_ep + 48 * 3600) if f >= 3 else 0)
+            fstats[u] = {"f": f, "cd": cd}
+
+    kept_df = []
+    for it in (state.get("disc_feeds") or []):
+        if isinstance(it, dict) and it.get("url") and it["url"] not in base_urls:
+            if int((fstats.get(it["url"]) or {}).get("f", 0) or 0) < 3:
+                kept_df.append(it)
+            else:
+                fstats.pop(it["url"], None)
+    state["disc_feeds"] = kept_df[:MAX_DISC_FEEDS]
+
+    tstats = state.setdefault("tg_stats", {})
+    for ch, ok in tg_res.items():
+        if ok:
+            tstats[ch] = {"f": 0, "cd": 0}
+        else:
+            f = int((tstats.get(ch) or {}).get("f", 0) or 0) + 1
+            cd = (now_ep + 7 * 86400) if f >= 6 else ((now_ep + 48 * 3600) if f >= 3 else 0)
+            tstats[ch] = {"f": f, "cd": cd}
+
+    kept_tg = []
+    for ch in (state.get("disc_tg") or []):
+        if ch and ch not in base_tg and int((tstats.get(ch) or {}).get("f", 0) or 0) < 3:
+            kept_tg.append(ch)
+        elif ch not in base_tg:
+            tstats.pop(ch, None)
+    state["disc_tg"] = kept_tg[:MAX_DISC_TG]
+
+
+def discover_github_arab_urls(state: dict, existing_urls: set, now_ep: int) -> int:
+    tok = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not tok or (now_ep - int(state.get("last_discovery", 0) or 0) < DISCOVERY_INTERVAL_SEC):
+        return 0
+    disc = state.setdefault("disc_feeds", [])
+    if len(disc) >= MAX_DISC_FEEDS:
+        state["last_discovery"] = now_ep
+        return 0
+    deadline = time.monotonic() + DISCOVERY_BUDGET_SEC
+    since_d = time.strftime("%Y-%m-%d", time.gmtime(max(0, now_ep - 60 * 86400)))
+    headers = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json", "User-Agent": "MW-ArabRadar/2.0"}
+    queries = [
+        f"v2ray configs arab OR mena OR uae OR saudi pushed:>{since_d}",
+        f"vless reality country split pushed:>{since_d}",
+    ]
+    paths = ("Splitted-By-Country/AE.txt", "Splitted-By-Country/SA.txt", "Splitted-By-Country/EG.txt", "all_configs.txt", "sub.txt")
+    added = 0
+    for q in queries:
+        if time.monotonic() >= deadline or len(disc) >= MAX_DISC_FEEDS:
+            break
+        u = f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}&sort=updated&order=desc&per_page=5"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=headers), timeout=4) as r:
+                items = json.loads(r.read(200_000).decode("utf-8", "ignore")).get("items") or []
+        except Exception:
+            continue
+        for repo in items:
+            if time.monotonic() >= deadline or len(disc) >= MAX_DISC_FEEDS:
+                break
+            full = repo.get("full_name") or ""
+            br = repo.get("default_branch") or "main"
+            if not full or full.lower().startswith("ali259516-sys/"):
+                continue
+            for cp in paths:
+                if time.monotonic() >= deadline or len(disc) >= MAX_DISC_FEEDS:
+                    break
+                ru = f"https://raw.githubusercontent.com/{full}/{br}/{cp}"
+                if ru in existing_urls:
+                    continue
+                body = fetch_url(ru, timeout=3)
+                if not body:
+                    continue
+                if "://" not in body:
+                    dec = b64_flex_decode(body[:1024])
+                    body = dec.decode("utf-8", "ignore") if dec else ""
+                if body and any(s in body for s in ("vless://", "trojan://", "ss://")):
+                    existing_urls.add(ru)
+                    disc.append({"url": ru, "hint": None, "added": now_ep})
+                    added += 1
+                    break
+    state["last_discovery"] = now_ep
+    return added
+
+
+def parse_uri_flat(raw_line: str, feed_hint=None):
+    """Parse vless/trojan/ss URI directly into Xray 26.12.22+ flat outbound settings."""
+    try:
+        raw_line = raw_line.strip().lstrip("\ufeff").rstrip(".,;)]}")
+        if not raw_line or len(raw_line) > 1024:
+            return None
+        parts = raw_line.split("#", 1)
+        clean_uri = parts[0].strip().rstrip(".,;)]}")
+        frag = urllib.parse.unquote(parts[1]) if len(parts) > 1 else ""
+        if not clean_uri or any(c in clean_uri for c in ("\r", "\n", "\0", " ")):
+            return None
+
+        arab_hint = bool(feed_hint in ARAB_CC or ARAB_HINT_RE.search(frag) or ARAB_HINT_RE.search(clean_uri))
+        low = clean_uri.lower()
+
+        if low.startswith("vless://"):
+            p = urllib.parse.urlsplit(clean_uri)
+            host = (p.hostname or "").strip().lower()
+            port = p.port or 443
+            uid = urllib.parse.unquote(p.username or "").strip()
+            if not host or not (1 <= port <= 65535) or not UUID_RE.fullmatch(uid):
+                return None
+            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            net = (q.get("type") or "tcp").strip().lower()
+            sec = (q.get("security") or "none").strip().lower()
+            if net not in ("tcp", "ws", "grpc") or sec not in ("tls", "reality", "none"):
+                return None
+            st = {"address": host, "port": int(port), "id": uid, "encryption": "none"}
+            flow = (q.get("flow") or "").strip()
+            if flow and flow.lower() != "none" and net == "tcp":
+                st["flow"] = flow
+            stream = {"network": net, "security": sec}
+            if net == "ws":
+                ws = {"path": (q.get("path") or "/").strip() or "/"}
+                wh = (q.get("host") or "").strip()
+                if wh:
+                    ws["headers"] = {"Host": wh}
+                stream["wsSettings"] = ws
+            elif net == "grpc":
+                stream["grpcSettings"] = {"serviceName": (q.get("servicename") or q.get("path") or "GunService").strip("/")}
+            if sec == "tls":
+                sni = (q.get("sni") or q.get("host") or host).strip().lower()
+                stream["tlsSettings"] = {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}
+            elif sec == "reality":
+                pbk = (q.get("pbk") or "").strip()
+                sni = (q.get("sni") or "").strip().lower()
+                sid = (q.get("sid") or "").strip().lower()
+                if not pbk or not sni or not SID_RE.fullmatch(sid):
+                    return None
+                stream["realitySettings"] = {"serverName": sni, "publicKey": pbk, "shortId": sid, "fingerprint": "chrome"}
+            ob = {"protocol": "vless", "settings": st, "streamSettings": stream}
+            return (host, int(port), clean_uri, ob, arab_hint)
+
+        if low.startswith("trojan://"):
+            p = urllib.parse.urlsplit(clean_uri)
+            host = (p.hostname or "").strip().lower()
+            port = p.port or 443
+            pwd = urllib.parse.unquote(p.username or "").strip()
+            if not host or not (1 <= port <= 65535) or not pwd:
+                return None
+            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            net = (q.get("type") or "tcp").strip().lower()
+            if net not in ("tcp", "ws", "grpc"):
+                return None
+            sni = (q.get("sni") or q.get("host") or host).strip().lower()
+            stream = {"network": net, "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}}
+            if net == "ws":
+                ws = {"path": (q.get("path") or "/").strip() or "/"}
+                wh = (q.get("host") or "").strip()
+                if wh:
+                    ws["headers"] = {"Host": wh}
+                stream["wsSettings"] = ws
+            elif net == "grpc":
+                stream["grpcSettings"] = {"serviceName": (q.get("servicename") or q.get("path") or "GunService").strip("/")}
+            ob = {"protocol": "trojan", "settings": {"address": host, "port": int(port), "password": pwd}, "streamSettings": stream}
+            return (host, int(port), clean_uri, ob, arab_hint)
+
+        if low.startswith("ss://"):
+            body = clean_uri[5:].split("?", 1)[0]
+            if "@" in body:
+                userinfo, hostport = body.rsplit("@", 1)
+                dec = b64_flex_decode(userinfo).decode("utf-8", errors="ignore") if ":" not in userinfo else urllib.parse.unquote(userinfo)
+            else:
+                dec_all = b64_flex_decode(body).decode("utf-8", errors="ignore")
+                if "@" not in dec_all:
+                    return None
+                dec, hostport = dec_all.rsplit("@", 1)
+            if ":" not in dec or ":" not in hostport:
+                return None
+            method, pwd = dec.split(":", 1)
+            method = method.strip().lower()
+            hp = urllib.parse.urlsplit(f"//{hostport}")
+            host = (hp.hostname or "").strip().lower()
+            port = hp.port or 0
+            if not host or not (1 <= port <= 65535) or not method or not pwd:
+                return None
+            ob = {"protocol": "shadowsocks", "settings": {"address": host, "port": int(port), "method": method, "password": pwd}}
+            return (host, int(port), clean_uri, ob, arab_hint)
+    except Exception:
+        return None
+    return None
+
+
+def tcp_ping(host: str, port: int, deadline: float):
+    if time.monotonic() >= deadline:
+        return (-1, None)
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        if not infos:
+            return (-1, None)
+        ipv4 = infos[0][4][0]
+        if not is_public_ip(ipv4):
+            return (-1, None)
+        t0 = time.monotonic()
+        with socket.create_connection((ipv4, port), timeout=1.6):
+            return (max(1, int((time.monotonic() - t0) * 1000)), ipv4)
+    except Exception:
+        return (-1, None)
+
+
+def wait_port(port: int, proc, timeout: float = 2.5) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if proc.poll() is not None:
+            return False
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.15):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def verify_arab_node(item, deadline: float):
+    if time.monotonic() >= deadline:
+        return None
+    host, port, uri, outbound, arab_hint, tcp_ms, ipv4 = item
+    socks_port = alloc_port()
+    ob = json.loads(json.dumps(outbound))
+    ob["settings"]["address"] = ipv4
+    cfg = {
+        "log": {"loglevel": "none"},
+        "inbounds": [{"listen": "127.0.0.1", "port": socks_port, "protocol": "socks", "settings": {"udp": False}}],
+        "outbounds": [ob],
+    }
+    proc = None
+    cfg_path = None
+    base_curl = ["curl", "-sS", "--http1.1", "--max-filesize", "131072", "--socks5-hostname", f"127.0.0.1:{socks_port}"]
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump(cfg, tf)
+            cfg_path = tf.name
+        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not wait_port(socks_port, proc, 2.5):
+            return None
+
+        t0 = time.monotonic()
+        r1 = subprocess.run(
+            base_curl + ["-m", "7", "https://www.cloudflare.com/cdn-cgi/trace"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=9,
+        )
+        ttfb = max(30, int((time.monotonic() - t0) * 1000))
+        if r1.returncode != 0:
+            return None
+        m_loc = re.search(r"^loc=([A-Z]{2})\b", r1.stdout, re.M)
+        if not m_loc:
+            return None
+        cc = m_loc.group(1).upper()
+        if cc not in ARAB_CC:
+            return None
+        m_ip = re.search(r"^ip=([^\s]+)", r1.stdout, re.M)
+        exit_ip = m_ip.group(1).strip().lower() if m_ip else ipv4
+        m_warp = re.search(r"^warp=([^\s]+)", r1.stdout, re.M)
+        is_warp = bool(m_warp and m_warp.group(1).strip().lower() != "off")
+
+        speed_kbps = 0
+        r_spd = subprocess.run(
+            base_curl + ["-m", "6", "-o", os.devnull, "-w", "%{http_code}:%{speed_download}", "https://speed.cloudflare.com/__down?bytes=32768"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=8,
+        )
+        if r_spd.returncode == 0 and ":" in (r_spd.stdout or ""):
+            sc_s, sp_s = r_spd.stdout.strip().split(":", 1)
+            if sc_s == "200":
+                speed_kbps = int(float(sp_s) / 1024.0)
+
+        return {
+            "cc": cc,
+            "proto": ob["protocol"].upper(),
+            "exit_ip": exit_ip,
+            "ttfb": ttfb,
+            "tcp_ms": tcp_ms,
+            "speed_kbps": speed_kbps,
+            "is_warp": is_warp,
+            "uri": uri,
+        }
+    except Exception:
+        return None
+    finally:
+        if proc:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1.2)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        if cfg_path and os.path.exists(cfg_path):
+            try:
+                os.remove(cfg_path)
+            except Exception:
+                pass
+
+
+def tg_send_message(token: str, chat_id: str, text: str):
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.status == 200
+
+
+def tg_send_document(token: str, chat_id: str, filename: str, content: bytes, caption: str):
+    boundary = f"----MWArabRadar{int(time.time())}"
+    parts = [
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode(),
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption}\r\n".encode(),
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{filename}\"\r\nContent-Type: text/plain\r\n\r\n".encode()
+        + content
+        + b"\r\n",
+        f"--{boundary}--\r\n".encode(),
+    ]
+    body = b"".join(parts)
+    url = f"https://api.telegram.org/bot{token}/sendDocument"
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return r.status == 200
+
+
+def main():
+    socket.setdefaulttimeout(4.0)
+    t_start = time.monotonic()
+    now_ep = int(time.time())
+    ping_dl = t_start + PING_BUDGET_SEC
+    scan_dl = t_start + SCAN_BUDGET_SEC
+
+    state = load_state()
+    base_urls = {u for u, _ in BASE_FEEDS}
+    base_tg = set(BASE_TG_CHANNELS)
+    known_urls = base_urls | {it.get("url", "") for it in (state.get("disc_feeds") or []) if isinstance(it, dict)}
+    disc_new = discover_github_arab_urls(state, known_urls, now_ep)
+
+    active_feeds, skip_f = select_active_feeds(BASE_FEEDS, state, now_ep)
+    active_tg, skip_tg = select_active_tg(BASE_TG_CHANNELS, state, now_ep)
+
+    raw_items = []
+    seen_hp = set()
+
+    # Phase 0: Carry-over previous verified Arab nodes (highest priority)
+    for prev_u in (state.get("prev_nodes") or [])[:80]:
+        p = parse_uri_flat(str(prev_u), "AE")
+        if p:
+            k = (p[0], p[1])
+            if k not in seen_hp:
+                seen_hp.add(k)
+                raw_items.append(p)
+
+    # Phase 1: Parallel fetch GitHub/Web feeds + Telegram public channels
+    feed_res, tg_res = {}, {}
+    new_tg_cands = set()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+        gh_futs = [(ex.submit(fetch_url, u, 8), u, hint) for u, hint in active_feeds]
+        tg_futs = [(ex.submit(fetch_url, f"https://t.me/s/{ch}", 8), ch) for ch in active_tg]
+
+        gh_ok = 0
+        for fut, u, hint in gh_futs:
+            txt = fut.result()
+            ok = bool(txt and len(txt.strip()) >= 20)
+            feed_res[u] = ok
+            if not ok:
+                continue
+            gh_ok += 1
+            if "://" not in txt:
+                dec = b64_flex_decode(txt)
+                txt = dec.decode("utf-8", errors="ignore") if dec else ""
+            for ln in txt.splitlines():
+                p = parse_uri_flat(ln, hint)
+                if p:
+                    k = (p[0], p[1])
+                    if k not in seen_hp:
+                        seen_hp.add(k)
+                        raw_items.append(p)
+
+        tg_ok = 0
+        for fut, ch in tg_futs:
+            page = fut.result()
+            ok = bool(page and "tgme_widget_message" in page)
+            tg_res[ch] = ok
+            if not ok:
+                continue
+            tg_ok += 1
+            unesc = html.unescape(page)
+            for m in URI_EXTRACT_RE.finditer(unesc):
+                p = parse_uri_flat(m.group(0), None)
+                if p:
+                    k = (p[0], p[1])
+                    if k not in seen_hp:
+                        seen_hp.add(k)
+                        raw_items.append(p)
+            if len(state.get("disc_tg") or []) < MAX_DISC_TG:
+                for tm in TG_MENTION_RE.finditer(unesc):
+                    cand = tm.group(1)
+                    if cand.lower() not in {x.lower() for x in base_tg} and any(k in cand.lower() for k in ("v2ray", "vpn", "proxy", "config", "xray")):
+                        new_tg_cands.add(cand)
+
+    # Register newly discovered Telegram channels (capped)
+    disc_tg_list = state.setdefault("disc_tg", [])
+    existing_tg_low = {c.lower() for c in base_tg} | {c.lower() for c in disc_tg_list}
+    for cand in sorted(new_tg_cands):
+        if len(disc_tg_list) >= MAX_DISC_TG:
+            break
+        if cand.lower() not in existing_tg_low:
+            disc_tg_list.append(cand)
+            existing_tg_low.add(cand.lower())
+
+    update_health(state, feed_res, tg_res, base_urls, base_tg, now_ep)
+
+    arab_hinted = [x for x in raw_items if x[4]]
+    general = [x for x in raw_items if not x[4]]
+    to_ping = arab_hinted[:1600] + general[:900]
+
+    # Phase 2: Parallel TCP Ping
+    reachable = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
+        futs = {ex.submit(tcp_ping, x[0], x[1], ping_dl): x for x in to_ping}
+        for fut in concurrent.futures.as_completed(futs):
+            ms, ipv4 = fut.result()
+            if ipv4 and 0 < ms <= 1500:
+                x = futs[fut]
+                reachable.append((x[0], x[1], x[2], x[3], x[4], ms, ipv4))
+
+    reachable.sort(key=lambda x: (not x[4], x[5]))
+    to_verify = reachable[:MAX_VERIFY_NODES]
+
+    # Phase 3: Parallel Real-Exit Arab Verification via Xray 26.12.22
+    verified = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+        futs = [ex.submit(verify_arab_node, it, scan_dl) for it in to_verify]
+        for fut in concurrent.futures.as_completed(futs):
+            res = fut.result()
+            if res:
+                verified.append(res)
+
+    verified.sort(key=lambda x: (x["is_warp"], x["ttfb"], -x["speed_kbps"]))
+    dedup = []
+    seen_exit = set()
+    for v in verified:
+        ek = (v["cc"], v["exit_ip"], v["proto"])
+        if ek not in seen_exit:
+            seen_exit.add(ek)
+            dedup.append(v)
+
+    if dedup:
+        state["prev_nodes"] = [v["uri"] for v in dedup[:60]]
+    save_state(state)
+
+    elapsed = time.monotonic() - t_start
+    print(
+        f"[ARAB-RADAR] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
+        f"tg={tg_ok}/{len(active_tg)} (cd={skip_tg}, disc_tg={len(state.get('disc_tg') or [])}) | "
+        f"hinted={len(arab_hinted)} | tcp_ok={len(reachable)} | verified_arab={len(dedup)}",
+        flush=True,
+    )
+
+    if not dedup:
+        print("[ARAB-RADAR] No real Arab exit servers found in this cycle — skipping Telegram alert.", flush=True)
+        return
+
+    by_cc = {}
+    for v in dedup:
+        by_cc.setdefault(v["cc"], []).append(v)
+
+    ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
+
+    lines = [
+        f"🛰️ راصد السيرفرات العربية المستقل v2.0 (Real Exit IP)",
+        f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
+        f"✅ تم رصد {len(dedup)} سيرفر عربي حقيقي عبر {len(by_cc)} دولة:",
+        cc_summary,
+        "──────────────────",
+    ]
+    export_uris = []
+    for v in dedup:
+        tag = urllib.parse.quote(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
+        export_uris.append(f"{v['uri']}#{tag}")
+
+    for v, u in zip(dedup[:8], export_uris[:8]):
+        lines.append(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
+        lines.append(u)
+
+    msg = "\n".join(lines)[:3900]
+    tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
+    tg_cid = (os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or "").strip()
+
+    if not tg_tok or not tg_cid:
+        print("[WARN] Telegram secrets not set — printing results to log only.", flush=True)
+        print(msg, flush=True)
+        return
+
+    tg_send_message(tg_tok, tg_cid, msg)
+    if len(export_uris) > 8:
+        tg_send_document(
+            tg_tok,
+            tg_cid,
+            f"arab_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
+            ("\n".join(export_uris) + "\n").encode("utf-8"),
+            f"📄 القائمة الكاملة ({len(export_uris)} سيرفر عربي حقيقي)",
+        )
+    print(f"[✓] Sent {len(dedup)} verified Arab servers to Telegram!", flush=True)
+
+
+if __name__ == "__main__":
+    main()
