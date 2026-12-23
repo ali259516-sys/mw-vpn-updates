@@ -110,8 +110,13 @@ BASE_FEEDS = [
     ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vless.txt", None),
     ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/trojan.txt", None),
     ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/ss.txt", None),
+    # VMess Aggregators (MW_ARAB_VMESS_XHTTP_V21)
+    ("https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vmess.txt", None),
+    ("https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vmess.txt", None),
+    ("https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vmess.txt", None),
     # Direct Web Aggregators
     ("https://radarhub.top/by-protocol/vless.txt", None),
+    ("https://radarhub.top/by-protocol/vmess.txt", None),
     ("https://radarhub.top/by-protocol/trojan.txt", None),
     ("https://radarhub.top/by-protocol/shadowsocks.txt", None),
 ]
@@ -125,7 +130,7 @@ BASE_TG_CHANNELS = [
     "v2rayng_v", "v2ray_sub", "v2ray_reality_new", "proxystore11",
 ]
 
-URI_EXTRACT_RE = re.compile(r"(?:vless|trojan|ss)://[^\s<>\"'`]+", re.I)
+URI_EXTRACT_RE = re.compile(r"(?:vless|vmess|trojan|ss)://[^\s<>\"'`]+", re.I)
 TG_MENTION_RE = re.compile(r"https?://t\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{4,30})\b")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
 SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
@@ -320,7 +325,7 @@ def discover_github_arab_urls(state: dict, existing_urls: set, now_ep: int) -> i
                 if "://" not in body:
                     dec = b64_flex_decode(body[:1024])
                     body = dec.decode("utf-8", "ignore") if dec else ""
-                if body and any(s in body for s in ("vless://", "trojan://", "ss://")):
+                if body and any(s in body for s in ("vless://", "vmess://", "trojan://", "ss://")):
                     existing_urls.add(ru)
                     disc.append({"url": ru, "hint": None, "added": now_ep})
                     added += 1
@@ -329,11 +334,67 @@ def discover_github_arab_urls(state: dict, existing_urls: set, now_ep: int) -> i
     return added
 
 
+def _build_stream_settings(net: str, sec: str, q: dict, host: str):
+    net = "xhttp" if net == "splithttp" else net
+    if net not in ("tcp", "ws", "grpc", "httpupgrade", "xhttp") or sec not in ("tls", "reality", "none"):
+        return None
+    stream = {"network": net, "security": sec}
+    path = (q.get("path") or "/").strip() or "/"
+    wh = (q.get("host") or "").strip()
+    if net == "ws":
+        ws = {"path": path}
+        if wh:
+            ws["headers"] = {"Host": wh}
+        stream["wsSettings"] = ws
+    elif net == "grpc":
+        stream["grpcSettings"] = {"serviceName": (q.get("servicename") or q.get("path") or "GunService").strip("/")}
+    elif net == "httpupgrade":
+        hu = {"path": path}
+        if wh:
+            hu["host"] = wh
+        stream["httpupgradeSettings"] = hu
+    elif net == "xhttp":
+        xh = {"path": path}
+        if wh:
+            xh["host"] = wh
+        mode = (q.get("mode") or "").strip()
+        if mode:
+            xh["mode"] = mode
+        stream["xhttpSettings"] = xh
+
+    if sec == "tls":
+        sni = (q.get("sni") or wh or host).strip().lower()
+        stream["tlsSettings"] = {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}
+    elif sec == "reality":
+        pbk = (q.get("pbk") or "").strip()
+        sni = (q.get("sni") or "").strip().lower()
+        sid = (q.get("sid") or "").strip().lower()
+        if not pbk or not sni or not SID_RE.fullmatch(sid):
+            return None
+        stream["realitySettings"] = {"serverName": sni, "publicKey": pbk, "shortId": sid, "fingerprint": "chrome"}
+    return stream
+
+
+def _format_export_uri(uri: str, label: str) -> str:
+    if uri.lower().startswith("vmess://"):
+        try:
+            dec = b64_flex_decode(uri[8:].strip())
+            if dec:
+                j = json.loads(dec.decode("utf-8", errors="ignore"))
+                if isinstance(j, dict):
+                    j["ps"] = label
+                    return "vmess://" + base64.b64encode(json.dumps(j, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).decode("ascii")
+        except Exception:
+            pass
+        return uri
+    return f"{uri}#{urllib.parse.quote(label)}"
+
+
 def parse_uri_flat(raw_line: str, feed_hint=None):
-    """Parse vless/trojan/ss URI directly into Xray 26.12.22+ flat outbound settings."""
+    """Parse vless/vmess/trojan/ss URI into Xray 26.12.22+ flat outbound settings (with httpupgrade/xhttp)."""
     try:
         raw_line = raw_line.strip().lstrip("\ufeff").rstrip(".,;)]}")
-        if not raw_line or len(raw_line) > 1024:
+        if not raw_line or len(raw_line) > 2048:
             return None
         parts = raw_line.split("#", 1)
         clean_uri = parts[0].strip().rstrip(".,;)]}")
@@ -354,33 +415,46 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
             q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
             net = (q.get("type") or "tcp").strip().lower()
             sec = (q.get("security") or "none").strip().lower()
-            if net not in ("tcp", "ws", "grpc") or sec not in ("tls", "reality", "none"):
+            stream = _build_stream_settings(net, sec, q, host)
+            if not stream:
                 return None
             st = {"address": host, "port": int(port), "id": uid, "encryption": "none"}
             flow = (q.get("flow") or "").strip()
-            if flow and flow.lower() != "none" and net == "tcp":
+            if flow and flow.lower() != "none" and stream["network"] == "tcp":
                 st["flow"] = flow
-            stream = {"network": net, "security": sec}
-            if net == "ws":
-                ws = {"path": (q.get("path") or "/").strip() or "/"}
-                wh = (q.get("host") or "").strip()
-                if wh:
-                    ws["headers"] = {"Host": wh}
-                stream["wsSettings"] = ws
-            elif net == "grpc":
-                stream["grpcSettings"] = {"serviceName": (q.get("servicename") or q.get("path") or "GunService").strip("/")}
-            if sec == "tls":
-                sni = (q.get("sni") or q.get("host") or host).strip().lower()
-                stream["tlsSettings"] = {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}
-            elif sec == "reality":
-                pbk = (q.get("pbk") or "").strip()
-                sni = (q.get("sni") or "").strip().lower()
-                sid = (q.get("sid") or "").strip().lower()
-                if not pbk or not sni or not SID_RE.fullmatch(sid):
-                    return None
-                stream["realitySettings"] = {"serverName": sni, "publicKey": pbk, "shortId": sid, "fingerprint": "chrome"}
             ob = {"protocol": "vless", "settings": st, "streamSettings": stream}
             return (host, int(port), clean_uri, ob, arab_hint)
+
+        if low.startswith("vmess://"):
+            raw_b64 = clean_uri[8:].strip()
+            dec = b64_flex_decode(raw_b64)
+            if not dec:
+                return None
+            j = json.loads(dec.decode("utf-8", errors="ignore"))
+            if not isinstance(j, dict):
+                return None
+            host = str(j.get("add") or "").strip().lower()
+            port = int(str(j.get("port") or "0").strip())
+            uid = str(j.get("id") or "").strip()
+            if not host or not (1 <= port <= 65535) or not UUID_RE.fullmatch(uid):
+                return None
+            ps = str(j.get("ps") or "")
+            if not arab_hint and ARAB_HINT_RE.search(ps):
+                arab_hint = True
+            net = str(j.get("net") or "tcp").strip().lower()
+            sec = "tls" if str(j.get("tls") or "").strip().lower() == "tls" else "none"
+            q = {
+                "path": str(j.get("path") or "/"),
+                "host": str(j.get("host") or ""),
+                "sni": str(j.get("sni") or j.get("host") or host),
+                "servicename": str(j.get("path") or "GunService"),
+            }
+            stream = _build_stream_settings(net, sec, q, host)
+            if not stream:
+                return None
+            st = {"address": host, "port": port, "id": uid, "security": str(j.get("scy") or "auto").strip() or "auto"}
+            ob = {"protocol": "vmess", "settings": st, "streamSettings": stream}
+            return (host, port, clean_uri, ob, arab_hint)
 
         if low.startswith("trojan://"):
             p = urllib.parse.urlsplit(clean_uri)
@@ -391,18 +465,9 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
                 return None
             q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
             net = (q.get("type") or "tcp").strip().lower()
-            if net not in ("tcp", "ws", "grpc"):
+            stream = _build_stream_settings(net, "tls", q, host)
+            if not stream:
                 return None
-            sni = (q.get("sni") or q.get("host") or host).strip().lower()
-            stream = {"network": net, "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": True, "fingerprint": "chrome"}}
-            if net == "ws":
-                ws = {"path": (q.get("path") or "/").strip() or "/"}
-                wh = (q.get("host") or "").strip()
-                if wh:
-                    ws["headers"] = {"Host": wh}
-                stream["wsSettings"] = ws
-            elif net == "grpc":
-                stream["grpcSettings"] = {"serviceName": (q.get("servicename") or q.get("path") or "GunService").strip("/")}
             ob = {"protocol": "trojan", "settings": {"address": host, "port": int(port), "password": pwd}, "streamSettings": stream}
             return (host, int(port), clean_uri, ob, arab_hint)
 
@@ -430,8 +495,6 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
     except Exception:
         return None
     return None
-
-
 def tcp_ping(host: str, port: int, deadline: float):
     if time.monotonic() >= deadline:
         return (-1, None)
@@ -715,7 +778,7 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد السيرفرات العربية المستقل v2.0 (Real Exit IP)",
+        f"🛰️ راصد السيرفرات العربية المستقل v2.1 (Real Exit IP)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
         f"✅ تم رصد {len(dedup)} سيرفر عربي حقيقي عبر {len(by_cc)} دولة:",
         cc_summary,
@@ -723,8 +786,8 @@ def main():
     ]
     export_uris = []
     for v in dedup:
-        tag = urllib.parse.quote(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
-        export_uris.append(f"{v['uri']}#{tag}")
+        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s"
+        export_uris.append(_format_export_uri(v["uri"], lbl))
 
     for v, u in zip(dedup[:8], export_uris[:8]):
         lines.append(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
