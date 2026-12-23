@@ -904,8 +904,28 @@ def classify_exit_ips_reputation(verified_list: list) -> dict:
             break
     return rep_map
 
+# MW_RP_DIAG_V1 — Thread-safe gate telemetry & error sampler (zero behavioral change)
+_RP_DIAG_LOCK = threading.Lock()
+_RP_DIAG_COUNTS = {}
+_RP_DIAG_SAMPLES = {}
+
+def _rp_diag_reset():
+    with _RP_DIAG_LOCK:
+        _RP_DIAG_COUNTS.clear()
+        _RP_DIAG_SAMPLES.clear()
+
+def _rp_diag_hit(key: str, sample: str = ""):
+    with _RP_DIAG_LOCK:
+        _RP_DIAG_COUNTS[key] = _RP_DIAG_COUNTS.get(key, 0) + 1
+        if sample:
+            arr = _RP_DIAG_SAMPLES.setdefault(key, [])
+            clean = " ".join(str(sample).split())[:180]
+            if clean and len(arr) < 3 and clean not in arr:
+                arr.append(clean)
+
 def test_node_zero_cf(item, deadline_mono: float):
     if time.monotonic() >= deadline_mono:
+        _rp_diag_hit("deadline")
         return None
     host, port, uri, outbound, hint_cc, tcp_ms, ipv4 = item
     socks_port = alloc_local_port()
@@ -916,14 +936,29 @@ def test_node_zero_cf(item, deadline_mono: float):
     }
     proc = None
     cfg_path = None
+    err_path = None
+    err_f = None
     ua = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     base_curl = ["curl", "-sS", "--http1.1", "--max-filesize", "262144", "--socks5-hostname", f"127.0.0.1:{socks_port}"]
     try:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(cfg, tf)
             cfg_path = tf.name
-        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        err_path = cfg_path + ".err"
+        err_f = open(err_path, "wb")
+        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=err_f, stderr=subprocess.STDOUT)
         if not wait_port_open(socks_port, proc, 2.8):
+            rc_x = proc.poll()
+            try:
+                err_f.flush()
+                err_f.close()
+                err_f = None
+                with open(err_path, "rb") as _efr:
+                    err_msg = _efr.read(400).decode("utf-8", errors="replace").strip()
+            except Exception:
+                err_msg = ""
+            proto = outbound.get("protocol", "?")
+            _rp_diag_hit("xray_fail", f"rc={rc_x} proto={proto} err={err_msg or 'port_timeout'}")
             return None
 
         # 1) Cloudflare trace: real exit country + exit IP + WARP detection + raw TTFB
@@ -934,12 +969,15 @@ def test_node_zero_cf(item, deadline_mono: float):
         )
         raw_ttfb = max(40, int((time.monotonic() - t0) * 1000))
         if r1.returncode != 0:
+            _rp_diag_hit("trace_rc", f"rc={r1.returncode} {(r1.stderr or '')[:120]}")
             return None
         m = re.search(r"^loc=([A-Z]{2})\b", r1.stdout, re.MULTILINE)
         if not m:
+            _rp_diag_hit("trace_noloc", (r1.stdout or "")[:120])
             return None
         cc = m.group(1).upper()
         if cc in BLOCKED_CC:
+            _rp_diag_hit("blocked_cc", cc)
             return None
         ip_m = re.search(r"^ip=([^\s]+)", r1.stdout, re.MULTILINE)
         exit_ip = ip_m.group(1).strip().lower() if ip_m else ""
@@ -952,13 +990,16 @@ def test_node_zero_cf(item, deadline_mono: float):
             capture_output=True, encoding="utf-8", errors="replace", timeout=9
         )
         if r2.returncode != 0:
+            _rp_diag_hit("waf1_rc", f"rc={r2.returncode} {(r2.stderr or '')[:100]}")
             return None
         head2, body2 = split_http_head_body(r2.stdout)
         code2 = parse_http_status(head2)
         low_h2, low_b2 = head2.lower(), body2.lower()
         if code2 != 200 or "cf-mitigated:" in low_h2:
+            _rp_diag_hit("waf1_code", f"code={code2} mit={'cf-mitigated:' in low_h2} h={head2[:90]}")
             return None
         if any(b in low_b2 for b in ("just a moment", "attention required", "__cf_chl_", "why have i been blocked", "challenges.cloudflare.com")):
+            _rp_diag_hit("waf1_chl", body2[:100])
             return None
 
         # 3) Zero-Warning Cloudflare WAF Gate #2: api.cloudflare.com/client/v4/ips (strict JSON validation)
@@ -967,16 +1008,20 @@ def test_node_zero_cf(item, deadline_mono: float):
             capture_output=True, encoding="utf-8", errors="replace", timeout=8
         )
         if r3.returncode != 0:
+            _rp_diag_hit("waf2_rc", f"rc={r3.returncode} {(r3.stderr or '')[:100]}")
             return None
         head3, body3 = split_http_head_body(r3.stdout)
         code3 = parse_http_status(head3)
         if code3 != 200 or "cf-mitigated:" in head3.lower():
+            _rp_diag_hit("waf2_code", f"code={code3} mit={'cf-mitigated:' in head3.lower()}")
             return None
         try:
             j3 = json.loads(body3)
             if not isinstance(j3, dict) or j3.get("success") is not True:
+                _rp_diag_hit("waf2_json", body3[:100])
                 return None
-        except Exception:
+        except Exception as e3:
+            _rp_diag_hit("waf2_json", f"{type(e3).__name__}: {body3[:80]}")
             return None
 
         # 3.5) Real 64KB Throughput Probe (rejects throttled/unusable servers)
@@ -986,14 +1031,17 @@ def test_node_zero_cf(item, deadline_mono: float):
         )
         speed_kbps = 0
         if r_spd.returncode != 0:
+            _rp_diag_hit("speed_rc", f"rc={r_spd.returncode} {(r_spd.stderr or '')[:100]}")
             return None
         try:
             sc_s, sz_s, sp_s = (r_spd.stdout or "").strip().split(":")
             speed_kbps = int(float(sp_s) / 1024.0)
             min_req = 20 if cc in PRIORITY_CC else 35
             if int(sc_s) != 200 or int(sz_s) < 32768 or speed_kbps < min_req:
+                _rp_diag_hit("speed_low", f"code={sc_s} bytes={sz_s} kbps={speed_kbps}<{min_req}")
                 return None
-        except Exception:
+        except Exception as es:
+            _rp_diag_hit("speed_parse", f"{type(es).__name__}: {(r_spd.stdout or '')[:80]}")
             return None
 
         # 4) Bonus: Gemini GeoIP check for ai_clean (Non-EU only, non-blocking)
@@ -1010,13 +1058,15 @@ def test_node_zero_cf(item, deadline_mono: float):
             except Exception:
                 pass
 
+        _rp_diag_hit("ok")
         return {
             "cc": cc, "host": host, "exit_ip": exit_ip, "uri": uri,
             "cf_clean": True, "ai_clean": ai_clean,
             "is_warp": is_warp, "is_chacha": is_chacha_outbound(outbound),
             "raw_ttfb": raw_ttfb, "tcp_ms": tcp_ms, "speed_kbps": speed_kbps
         }
-    except Exception:
+    except Exception as ex_all:
+        _rp_diag_hit("exc", f"{type(ex_all).__name__}: {ex_all}")
         return None
     finally:
         if proc:
@@ -1029,12 +1079,23 @@ def test_node_zero_cf(item, deadline_mono: float):
                     proc.wait(timeout=1.0)
                 except Exception:
                     pass
-        if cfg_path and os.path.exists(cfg_path):
-            try: os.remove(cfg_path)
+        if err_f is not None:
+            try: err_f.close()
             except Exception: pass
+        for fp_rm in (cfg_path, err_path):
+            if fp_rm and os.path.exists(fp_rm):
+                try: os.remove(fp_rm)
+                except Exception: pass
 
 def main():
     socket.setdefaulttimeout(4.0)
+    _rp_diag_reset()
+    try:
+        xv = subprocess.run(["xray", "version"], capture_output=True, encoding="utf-8", errors="replace", timeout=5)
+        xline = ((xv.stdout or xv.stderr or "").splitlines() or ["?"])[0].strip()
+        print(f"[DIAG-XRAY] rc={xv.returncode} | {xline}", flush=True)
+    except Exception as xex:
+        print(f"[DIAG-XRAY] failed: {type(xex).__name__}: {xex}", flush=True)
     start_mono = time.monotonic()
     ping_deadline = start_mono + PING_BUDGET_SEC
     scan_deadline = start_mono + SCAN_BUDGET_SEC
@@ -1151,6 +1212,20 @@ def main():
             res = fut.result()
             if res:
                 verified_all.append(res)
+
+    _tcp_ok_cnt = sum(len(v) for v in reach_buckets.values())
+    print(
+        f"[DIAG-PRE] elapsed={time.monotonic() - start_mono:.1f}s | main_hosts={len(main_hosts)} | "
+        f"prev_parsed={len(prev_parsed)} | feeds_ok={len(raw_feeds)}/{len(FEEDS)} | "
+        f"to_ping={len(all_to_ping)} | tcp_ok={_tcp_ok_cnt} | to_verify={len(to_verify)} | verified={len(verified_all)}",
+        flush=True,
+    )
+    if _RP_DIAG_COUNTS:
+        _g_str = " | ".join(f"{k}={v}" for k, v in sorted(_RP_DIAG_COUNTS.items(), key=lambda kv: -kv[1]))
+        print(f"[DIAG-GATES] {_g_str}", flush=True)
+        for _gk, _gsamples in sorted(_RP_DIAG_SAMPLES.items()):
+            for _gs in _gsamples:
+                print(f"[DIAG-SAMPLE:{_gk}] {_gs}", flush=True)
 
     # Anti-Turnstile ISP/ASN Reputation Enrichment (IPv4 + IPv6)
     rep_map = classify_exit_ips_reputation(verified_all)
