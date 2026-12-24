@@ -747,7 +747,10 @@ def verify_arab_node(item, deadline: float):
 
 def tg_send_message(token: str, chat_id: str, text: str, parse_mode=None):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode("utf-8")
+    body_dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if parse_mode:
+        body_dict["parse_mode"] = parse_mode
+    payload = json.dumps(body_dict).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.status == 200
@@ -893,6 +896,15 @@ def main():
             seen_exit.add(ek)
             dedup.append(v)
 
+    # MW_NODE_STREAK_V1: Track how many consecutive cycles each server survives
+    prev_streaks = state.get("node_streaks") if isinstance(state.get("node_streaks"), dict) else {}
+    new_streaks = {}
+    for v in dedup:
+        nkey = v["uri"].split("#", 1)[0]
+        st_cnt = int(prev_streaks.get(nkey, 0)) + 1
+        new_streaks[nkey] = st_cnt
+        v["streak"] = st_cnt
+    state["node_streaks"] = new_streaks
     if dedup:
         state["prev_nodes"] = [v["uri"] for v in dedup[:60]]
     save_state(state)
@@ -957,7 +969,9 @@ def main():
     html_lines = [html.escape(x) for x in lines]
     cur_len = sum(len(x) + 1 for x in html_lines)
     for v, u in zip(dedup[:8], export_uris[:8]):
-        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
+        _st = int(v.get("streak", 1))
+        _badge = "🆕 جديد" if _st <= 1 else (f"🔁 مستمر (جولة {_st})" if _st == 2 else f"🔥 مستمر (جولة {_st})")
+        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s | {_badge}")
         code_u = f"<code>{html.escape(u)}</code>"
         if cur_len + len(hdr) + len(code_u) + 2 > 3950:
             break
