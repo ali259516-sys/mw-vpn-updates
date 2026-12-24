@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MW Arab Radar Standalone v2.0 — Expanded GitHub/TG/Web Sources + Full Auto-Heal + Telegram Alerts."""
+"""MW MENA & Near-East Radar v2.5 — Arab + Fast Near-East (TR/CY/GR/RO/BG) + Hy2 + Multi-Year Auto-Heal."""
 import base64
 import concurrent.futures
 import html
@@ -45,12 +45,17 @@ ARAB_CC_FLAGS = {
     "SD": "🇸🇩 السودان",
     "PS": "🇵🇸 فلسطين",
     "SY": "🇸🇾 سوريا",
+    "TR": "🇹🇷 تركيا",
+    "CY": "🇨🇾 قبرص",
+    "GR": "🇬🇷 اليونان",
+    "RO": "🇷🇴 رومانيا",
+    "BG": "🇧🇬 بلغاريا",
 }
 ARAB_CC = set(ARAB_CC_FLAGS.keys())
 
 ARAB_HINT_RE = re.compile(
-    r"(🇦🇪|🇸🇦|🇪🇬|🇯🇴|🇶🇦|🇰🇼|🇧🇭|🇴🇲|🇲🇦|🇹🇳|🇩🇿|🇱🇧|🇮🇶|"
-    r"\b(?:AE|SA|EG|JO|QA|KW|BH|OM|MA|TN|DZ|LB|IQ|UAE|DUBAI|ABUDHABI|RIYADH|JEDDAH|CAIRO|AMMAN|DOHA|KUWAIT|BAHRAIN|OMAN|MOROCCO|EGYPT|JORDAN|SAUDI|ARAB|MENA)\b)",
+    r"(🇦🇪|🇸🇦|🇪🇬|🇯🇴|🇶🇦|🇰🇼|🇧🇭|🇴🇲|🇲🇦|🇹🇳|🇩🇿|🇱🇧|🇮🇶|🇹🇷|🇨🇾|🇬🇷|🇷🇴|🇧🇬|"
+    r"\b(?:AE|SA|EG|JO|QA|KW|BH|OM|MA|TN|DZ|LB|IQ|TR|CY|GR|RO|BG|UAE|DUBAI|ABUDHABI|RIYADH|JEDDAH|CAIRO|AMMAN|DOHA|KUWAIT|BAHRAIN|OMAN|MOROCCO|EGYPT|JORDAN|SAUDI|ARAB|MENA|TURKEY|ISTANBUL|ANKARA|CYPRUS|GREECE|ATHENS|ROMANIA|BUCHAREST|BULGARIA|SOFIA)\b)",
     re.I,
 )
 
@@ -70,6 +75,11 @@ BASE_FEEDS = [
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/DZ.txt", "DZ"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/LB.txt", "LB"),
     ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/IQ.txt", "IQ"),
+    # Fast Near-East feeds (TR/GR/RO/BG)
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/TR.txt", "TR"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/GR.txt", "GR"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/RO.txt", "RO"),
+    ("https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/BG.txt", "BG"),
     # ConfigForge-V2Ray
     ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/ae/all.txt", "AE"),
     ("https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/sa/all.txt", "SA"),
@@ -910,9 +920,9 @@ def main():
         if tg_tok and tg_cid:
             ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
             hb = (
-                f"🛰️ راصد السيرفرات العربية v2.4 (نبض دوري)\n"
+                f"🛰️ راصد الشرق الأوسط والجوار v2.5 (نبض دوري)\n"
                 f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s\n"
-                f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي حقيقي بهذه الجولة.\n"
+                f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي أو من دول الجوار بهذه الجولة.\n"
                 f"🌍 أبرز الدول المرصودة: {top_cc}"
             )
             try:
@@ -932,9 +942,9 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد السيرفرات العربية المستقل v2.4 (Real Exit IP + Hy2)",
+        f"🛰️ راصد الشرق الأوسط والجوار v2.5 (MENA + Near-East | Hy2)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
-        f"✅ تم رصد {len(dedup)} سيرفر عربي حقيقي عبر {len(by_cc)} دولة:",
+        f"✅ تم رصد {len(dedup)} سيرفر سريع عبر {len(by_cc)} دولة (عربي + جوار):",
         cc_summary,
         "──────────────────",
     ]
@@ -961,7 +971,7 @@ def main():
         tg_send_document(
             tg_tok,
             tg_cid,
-            f"arab_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
+            f"mena_neareast_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
             ("\n".join(export_uris) + "\n").encode("utf-8"),
             f"📄 القائمة الكاملة ({len(export_uris)} سيرفر عربي حقيقي)",
         )
