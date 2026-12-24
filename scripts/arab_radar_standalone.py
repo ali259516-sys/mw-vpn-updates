@@ -119,6 +119,11 @@ BASE_FEEDS = [
     ("https://radarhub.top/by-protocol/vmess.txt", None),
     ("https://radarhub.top/by-protocol/trojan.txt", None),
     ("https://radarhub.top/by-protocol/shadowsocks.txt", None),
+    # Hysteria2 Aggregators (MW_ARAB_HY2_V24)
+    ("https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/hy2.txt", None),
+    ("https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/hysteria2.txt", None),
+    ("https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Protocols/hysteria2.txt", None),
+    ("https://radarhub.top/by-protocol/hysteria2.txt", None),
 ]
 
 BASE_TG_CHANNELS = [
@@ -130,7 +135,7 @@ BASE_TG_CHANNELS = [
     "v2rayng_v", "v2ray_sub", "v2ray_reality_new", "proxystore11",
 ]
 
-URI_EXTRACT_RE = re.compile(r"(?:vless|vmess|trojan|ss)://[^\s<>\"'`]+", re.I)
+URI_EXTRACT_RE = re.compile(r"(?:vless|vmess|trojan|ss|hy2|hysteria2)://[^\s<>\"'`]+", re.I)
 TG_MENTION_RE = re.compile(r"https?://t\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{4,30})\b")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
 SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
@@ -345,7 +350,7 @@ def discover_github_arab_urls(state: dict, existing_urls: set, now_ep: int) -> i
                 if "://" not in body:
                     dec = b64_flex_decode(body[:1024])
                     body = dec.decode("utf-8", "ignore") if dec else ""
-                if body and any(s in body for s in ("vless://", "vmess://", "trojan://", "ss://")):
+                if body and any(s in body for s in ("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria2://")):
                     existing_urls.add(ru)
                     disc.append({"url": ru, "hint": None, "added": now_ep})
                     added += 1
@@ -514,6 +519,32 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
             if not host or not (1 <= port <= 65535) or not method or not pwd:
                 return None
             ob = {"protocol": "shadowsocks", "settings": {"address": host, "port": int(port), "method": method, "password": pwd}}
+            return (host, int(port), clean_uri, ob, arab_hint)
+
+        if low.startswith(("hy2://", "hysteria2://")):
+            p = urllib.parse.urlsplit(clean_uri)
+            host = (p.hostname or "").strip().lower()
+            port = p.port or 443
+            auth = urllib.parse.unquote(p.username or "").strip()
+            if p.password:
+                auth = f"{auth}:{urllib.parse.unquote(p.password)}"
+            if not host or not (1 <= port <= 65535) or not auth:
+                return None
+            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            obfs = (q.get("obfs") or "").strip().lower()
+            obfs_pwd = (q.get("obfs-password") or "").strip()
+            if obfs and obfs != "none" and not (obfs == "salamander" and obfs_pwd):
+                return None
+            sni = (q.get("sni") or host).strip().lower()
+            stream = {
+                "network": "hysteria",
+                "hysteriaSettings": {"version": 2, "auth": auth},
+                "security": "tls",
+                "tlsSettings": {"serverName": sni, "alpn": ["h3"]},
+            }
+            if obfs == "salamander" and obfs_pwd:
+                stream["finalmask"] = {"udp": [{"type": "salamander", "settings": {"password": obfs_pwd}}]}
+            ob = {"protocol": "hysteria", "settings": {"version": 2, "address": host, "port": int(port)}, "streamSettings": stream}
             return (host, int(port), clean_uri, ob, arab_hint)
     except Exception:
         return None
@@ -879,7 +910,7 @@ def main():
         if tg_tok and tg_cid:
             ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
             hb = (
-                f"🛰️ راصد السيرفرات العربية v2.3 (نبض دوري)\n"
+                f"🛰️ راصد السيرفرات العربية v2.4 (نبض دوري)\n"
                 f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s\n"
                 f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي حقيقي بهذه الجولة.\n"
                 f"🌍 أبرز الدول المرصودة: {top_cc}"
@@ -901,7 +932,7 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد السيرفرات العربية المستقل v2.3 (Real Exit IP)",
+        f"🛰️ راصد السيرفرات العربية المستقل v2.4 (Real Exit IP + Hy2)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
         f"✅ تم رصد {len(dedup)} سيرفر عربي حقيقي عبر {len(by_cc)} دولة:",
         cc_summary,
