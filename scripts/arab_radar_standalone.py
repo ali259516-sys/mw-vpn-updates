@@ -745,7 +745,7 @@ def verify_arab_node(item, deadline: float):
                 pass
 
 
-def tg_send_message(token: str, chat_id: str, text: str):
+def tg_send_message(token: str, chat_id: str, text: str, parse_mode=None):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     payload = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
@@ -953,11 +953,19 @@ def main():
         lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s"
         export_uris.append(_format_export_uri(v["uri"], lbl))
 
+    # MW_TG_TAP_COPY_HTML_V1: Wrap each server URI in <code> for one-tap copy in Telegram
+    html_lines = [html.escape(x) for x in lines]
+    cur_len = sum(len(x) + 1 for x in html_lines)
     for v, u in zip(dedup[:8], export_uris[:8]):
-        lines.append(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
-        lines.append(u)
+        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s")
+        code_u = f"<code>{html.escape(u)}</code>"
+        if cur_len + len(hdr) + len(code_u) + 2 > 3950:
+            break
+        html_lines.append(hdr)
+        html_lines.append(code_u)
+        cur_len += len(hdr) + len(code_u) + 2
 
-    msg = "\n".join(lines)[:3900]
+    msg = "\n".join(html_lines)
     tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
     tg_cid = (os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or "").strip()
 
@@ -966,7 +974,7 @@ def main():
         print(msg, flush=True)
         return
 
-    tg_send_message(tg_tok, tg_cid, msg)
+    tg_send_message(tg_tok, tg_cid, msg, parse_mode="HTML")
     if len(export_uris) > 8:
         tg_send_document(
             tg_tok,
