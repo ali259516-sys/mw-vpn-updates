@@ -17,9 +17,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PING_BUDGET_SEC = 140
-SCAN_BUDGET_SEC = 660
-MAX_VERIFY_NODES = 1000
+PING_BUDGET_SEC = 180
+SCAN_BUDGET_SEC = 780
+MAX_VERIFY_NODES = 2500
 STATE_FILE = "arab_sources_state.json"
 DISCOVERY_INTERVAL_SEC = 86400
 DISCOVERY_BUDGET_SEC = 12.0
@@ -548,6 +548,59 @@ def wait_port(port: int, proc, timeout: float = 2.5) -> bool:
     return False
 
 
+# MW_ARAB_GEO_PRERANK_V23
+_DEMOTE_CC = {"US", "DE", "NL", "FR", "GB", "CA", "JP", "SG", "AU"}
+
+def geo_pre_rank(reachable: list) -> list:
+    """Batch-lookup entry IPs via ip-api.com (15s cap) to prioritize Arab entry IPs & demote US/EU."""
+    reachable.sort(key=lambda x: (not x[4], x[5]))
+    uniq_ips = []
+    seen = set()
+    for it in reachable:
+        ip = it[6]
+        if ip not in seen:
+            seen.add(ip)
+            uniq_ips.append(ip)
+        if len(uniq_ips) >= 1400:
+            break
+    ip_cc = {}
+    geo_dl = time.monotonic() + 15.0
+    for i in range(0, len(uniq_ips), 100):
+        if time.monotonic() >= geo_dl:
+            break
+        batch = uniq_ips[i:i + 100]
+        try:
+            req = urllib.request.Request(
+                "http://ip-api.com/batch?fields=query,countryCode",
+                data=json.dumps(batch).encode("utf-8"),
+                headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/2.3"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3.5) as r:
+                arr = json.loads(r.read(200_000).decode("utf-8", errors="ignore"))
+                if isinstance(arr, list):
+                    for row in arr:
+                        if isinstance(row, dict) and row.get("query") and row.get("countryCode"):
+                            ip_cc[row["query"]] = str(row["countryCode"]).upper()
+        except Exception:
+            break
+    def _rank(x):
+        cc = ip_cc.get(x[6], "")
+        if cc in ARAB_CC:
+            tier = 0
+        elif x[4]:
+            tier = 1
+        elif cc and cc not in _DEMOTE_CC:
+            tier = 2
+        elif not cc:
+            tier = 2
+        else:
+            tier = 3
+        return (tier, x[5])
+    reachable.sort(key=_rank)
+    return reachable
+
+
 def verify_arab_node(item, deadline: float):
     if time.monotonic() >= deadline:
         return None
@@ -766,7 +819,7 @@ def main():
 
     arab_hinted = [x for x in raw_items if x[4]]
     general = [x for x in raw_items if not x[4]]
-    to_ping = arab_hinted[:1600] + general[:1500]
+    to_ping = arab_hinted[:2500] + general[:3000]
 
     # Phase 2: Parallel TCP Ping
     reachable = []
@@ -778,12 +831,12 @@ def main():
                 x = futs[fut]
                 reachable.append((x[0], x[1], x[2], x[3], x[4], ms, ipv4))
 
-    reachable.sort(key=lambda x: (not x[4], x[5]))
+    reachable = geo_pre_rank(reachable)
     to_verify = reachable[:MAX_VERIFY_NODES]
 
     # Phase 3: Parallel Real-Exit Arab Verification via Xray 26.12.22
     verified = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
         futs = [ex.submit(verify_arab_node, it, scan_dl) for it in to_verify]
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
@@ -819,7 +872,25 @@ def main():
     )
 
     if not dedup:
-        print("[ARAB-RADAR] No real Arab exit servers found in this cycle — skipping Telegram alert.", flush=True)
+        # MW_ARAB_TG_HEARTBEAT_V23
+        print("[ARAB-RADAR] No real Arab exit servers found in this cycle — sending Telegram heartbeat.", flush=True)
+        tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
+        tg_cid = (os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or "").strip()
+        if tg_tok and tg_cid:
+            ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+            hb = (
+                f"🛰️ راصد السيرفرات العربية v2.3 (نبض دوري)\n"
+                f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s\n"
+                f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي حقيقي بهذه الجولة.\n"
+                f"🌍 أبرز الدول المرصودة: {top_cc}"
+            )
+            try:
+                tg_send_message(tg_tok, tg_cid, hb)
+                print("[✓] Sent Telegram heartbeat (0 Arab servers)!", flush=True)
+            except Exception as e:
+                print(f"[WARN] Telegram heartbeat failed: {e}", flush=True)
+        else:
+            print("[WARN] Telegram secrets missing — cannot send heartbeat.", flush=True)
         return
 
     by_cc = {}
@@ -830,7 +901,7 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد السيرفرات العربية المستقل v2.1 (Real Exit IP)",
+        f"🛰️ راصد السيرفرات العربية المستقل v2.3 (Real Exit IP)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
         f"✅ تم رصد {len(dedup)} سيرفر عربي حقيقي عبر {len(by_cc)} دولة:",
         cc_summary,
