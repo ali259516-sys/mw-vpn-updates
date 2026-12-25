@@ -1,0 +1,37 @@
+name: Global Dynamic Feeds Radar
+
+on:
+  schedule:
+    - cron: '13 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: mw-dyn-feeds-radar-standalone
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dyn-feeds-radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Restore Dynamic Feeds Auto-Heal State
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: dyn_feeds_state.json
+          key: dyn-feeds-radar-state-${{ github.run_id }}
+          restore-keys: |
+            dyn-feeds-radar-state-
+
+      - name: Run Global Dynamic Feeds Radar & Notify Telegram
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python3 -u scripts/dyn_feeds_radar.py
