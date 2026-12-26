@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-MW Global Dynamic Feeds Radar v2.12 (All-World, Multi-Source, Standalone & Self-Healing)
+MW Global Dynamic Feeds Radar v2.13 (All-World, Multi-Source, Standalone & Self-Healing)
 - Zero external dependencies (100% Python 3 stdlib -> runs for years without pip breakage)
 - Zero repo writes (permissions: contents: read, state persisted via actions/cache)
-- 100% Worldwide Coverage: ALL 250 ISO 3166-1 alpha-2 countries & territories without excluding ANY country
+- 100% Worldwide Coverage: ALL 250 ISO 3166-1 alpha-2 countries & territories (with CF Cloudflare & 2-letter guards)
 - Multi-Vector Global Discovery:
     1) GitHub Search API + Seed Multi-Country Repos (main/default_branch auto-heal) + Recursive Tree + README/Gist miner
     2) Telegram Public Channels Web Scraper (t.me/s/<ch>, text + order-agnostic link previews, ASCII-safe URL extraction)
     3) Multi-Platform Trusted Seeds (GitHub/jsDelivr, Gist, GitLab, Codeberg, RadarHub, Web)
-- Strict MW VPN Parity: HTTPS-only redirects + Cached IPv4 DNS + Direct IPv4 Probe + Semaphore-Gated Pool + Deadline Read
-- Category-Scoped Jaccard/Containment Anti-Clone Dedup + Fair 24h Rotation + Atomic-Block Tap-to-Copy Telegram HTML report
+- Strict MW VPN Parity: HTTPS-only redirects + Cached IPv4 DNS + Direct IPv4 Probe + 22-node Bayesian Probe + Deadline Read
+- Slice-Safe Category-Scoped Jaccard Dedup + Per-Repo Anti-Monopoly + 3-Part UTF-16 Section-Aware Telegram Report
 """
 
 import base64
@@ -45,9 +45,9 @@ MAX_CANDIDATES_PER_RUN = 195
 MAX_FEED_BYTES = 4_500_000          # Mobile-friendly cap (~4.5 MB max per feed)
 MAX_PARSE_URIS_PER_FEED = 15000     # Guard CPU/RAM against degenerate giant files
 FETCH_TIMEOUT_SEC = 8.0
-PROBE_SAMPLE_PER_FEED = 14
+PROBE_SAMPLE_PER_FEED = 22          # Higher statistical confidence per feed
 PROBE_TIMEOUT_SEC = 3.0
-PROBE_FEED_DEADLINE_SEC = 16.0
+PROBE_FEED_DEADLINE_SEC = 20.0
 MAX_CONCURRENT_PROBING_FEEDS = 4    # Prevents FIFO queue starvation in shared probe pool
 MAX_TRACKED_STATE_URLS = 750
 MAX_TRACKED_TG_CHANNELS = 100
@@ -59,6 +59,9 @@ CONTAINMENT_DUP_THRESHOLD = 0.72
 
 # Non-country GeoIP pseudo-codes ONLY (no real country is ever excluded)
 PSEUDO_NON_COUNTRIES = {"XX", "ZZ", "T1", "A1", "A2", "EU", "AP", "UN", "O1"}
+
+# 2-letter abbreviations that mean proxy/CDN tech rather than country codes in filenames (full country name still matches!)
+NON_COUNTRY_2LETTER_FILENAMES = {"CF"}
 
 # Complete ISO 3166-1 alpha-2 world country & territory set (all 249 official + XK Kosovo = 250)
 ALL_ISO_COUNTRIES = frozenset((
@@ -168,7 +171,7 @@ SEED_FEEDS = [
     ("https://cdn.jsdelivr.net/gh/V2RayRoot/V2RayConfig@main/Config/vless.txt", "gh"),
     ("https://cdn.jsdelivr.net/gh/V2RayRoot/V2RayConfig@main/Config/vmess.txt", "gh"),
     ("https://cdn.jsdelivr.net/gh/V2RayRoot/V2RayConfig@main/Config/shadowsocks.txt", "gh"),
-    ("https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/All_Configs_Sub.txt", "gh"),
+    ("https://cdn.jsdelivr.net/gh/Danialsamadi/v2go@main/AllConfigsSub.txt", "gh"),
     ("https://cdn.jsdelivr.net/gh/ShatakVPN/ConfigForge-V2Ray@main/configs/all.txt", "gh"),
     ("https://cdn.jsdelivr.net/gh/ebrasha/free-v2ray-public-list@main/all_extracted_configs.txt", "gh"),
     ("https://cdn.jsdelivr.net/gh/ebrasha/free-v2ray-public-list@main/vless_configs.txt", "gh"),
@@ -221,11 +224,12 @@ UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA
 HEX_SID_RE = re.compile(r"^[0-9a-fA-F]{0,16}$")
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 HREF_HTTPS_RE = re.compile(r'href=["\'](https://[^"\']+)["\']', re.I)
-# ASCII-only RFC3986 URL matcher prevents Arabic/Persian/emoji spillover in Telegram/README posts
 HTTPS_FEED_RE = re.compile(r"https://[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+", re.I)
 TG_MSG_TEXT_RE = re.compile(r'<div[^>]+class="[^"]*tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S | re.I)
 TG_PREVIEW_TAG_RE = re.compile(r'<a\b[^>]*class="[^"]*tgme_widget_message_link_preview[^"]*"[^>]*>', re.I)
 TG_CHANNEL_RE = re.compile(r"https?://t\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{4,31})\b")
+SLICE_STEM_RE = re.compile(r"^(?:sub|subs|part|chunk|split|list|config|configs|node|nodes|mix|proxy|proxies|v2ray|all)[_-]?\d+$", re.I)
+HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 SS_SUPPORTED_CIPHERS = {
     "aes-128-gcm",
@@ -314,6 +318,21 @@ def cc_to_flag(cc: str) -> str:
         if u in ALL_ISO_COUNTRIES:
             return chr(0x1F1E6 + ord(u[0]) - 65) + chr(0x1F1E6 + ord(u[1]) - 65)
     return "🌐"
+
+
+def format_size(num_bytes: int) -> str:
+    b = max(0, int(num_bytes or 0))
+    if b < 1024:
+        return f"{b}B"
+    if b < 1024 * 1024:
+        return f"{int(round(b / 1024.0))}KB"
+    return f"{b / (1024.0 * 1024.0):.1f}MB"
+
+
+def tg_visible_len(html_text: str) -> int:
+    """Computes Telegram's actual post-parse UTF-16 character length (ignoring HTML markup)."""
+    plain = html.unescape(HTML_TAG_RE.sub("", html_text or ""))
+    return len(plain.encode("utf-16-le")) // 2
 
 
 def elapsed_sec() -> float:
@@ -463,7 +482,7 @@ def normalize_feed_url(url: str) -> str:
 
 
 def extract_repo_source_key(url: str) -> str:
-    """Identifies the parent repo/host key to keep quick-copy packs maximally diverse."""
+    """Identifies the parent repo/host/gist-author key to enforce cross-source diversity."""
     low = (url or "").lower()
     m = re.match(r"^https://(?:cdn|fastly)\.jsdelivr\.net/gh/([^/]+/[^/@]+)", low)
     if m:
@@ -471,6 +490,15 @@ def extract_repo_source_key(url: str) -> str:
     m2 = re.match(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)", low)
     if m2:
         return m2.group(1)
+    m_g = re.match(r"^https://gist\.githubusercontent\.com/([^/]+)", low)
+    if m_g:
+        return "gist:" + m_g.group(1)
+    m3 = re.match(r"^https://gitlab\.com/([^/]+/[^/]+)", low)
+    if m3:
+        return "gl:" + m3.group(1)
+    m4 = re.match(r"^https://codeberg\.org/([^/]+/[^/]+)", low)
+    if m4:
+        return "cb:" + m4.group(1)
     return (urllib.parse.urlsplit(low).hostname or low)
 
 
@@ -557,10 +585,19 @@ def strip_repo_prefix(url: str) -> str:
     return p.lstrip("/")
 
 
+def is_numbered_slice_url(url: str) -> bool:
+    """Detects numbered chunk/slice files (e.g. Sub1.txt, part2.txt) so full aggregators rank above slices."""
+    rel = strip_repo_prefix(url)
+    fname = rel.rsplit("/", 1)[-1] if rel else ""
+    stem = re.sub(r"\.(?:txt|sub|conf|list|html)$", "", fname, flags=re.I)
+    return bool(SLICE_STEM_RE.match(stem))
+
+
 def infer_country_from_url(url: str):
     """
     Accurately detects ANY of the 250 world ISO countries ONLY from the file stem
-    or immediate parent directory (never false-matching words like 'by_country' or repo owner names).
+    or immediate parent directory (never false-matching CF=Cloudflare, lowercase sub/tr.txt,
+    'by_country', or repo owner names).
     """
     rel = strip_repo_prefix(url)
     low_rel = rel.lower().replace("-", "_")
@@ -584,10 +621,20 @@ def infer_country_from_url(url: str):
         if low_stem == name or re.search(r"(?:^|_)" + re.escape(name) + r"(?:$|_)", low_stem):
             return cc
 
+    def valid_2letter_cc(code: str) -> bool:
+        if code not in ALL_ISO_COUNTRIES or code in PSEUDO_NON_COUNTRIES:
+            return False
+        if code in NON_COUNTRY_2LETTER_FILENAMES:
+            return False
+        if code in ("SS", "WS") and not strict_country_dir:
+            return False
+        return True
+
+    # Bare 2-letter stems must be in a country directory OR explicitly uppercase (prevents sub/tr.txt, tg.txt, my.txt)
     if len(stem) == 2 and stem.isalpha():
-        up = stem.upper()
-        if up in ALL_ISO_COUNTRIES and up not in PSEUDO_NON_COUNTRIES:
-            if up not in ("SS", "WS") or strict_country_dir:
+        if in_country_dir or stem.isupper():
+            up = stem.upper()
+            if valid_2letter_cc(up):
                 return up
 
     if in_country_dir and "_" in low_stem:
@@ -595,21 +642,18 @@ def infer_country_from_url(url: str):
         if len(toks) == 2:
             if len(toks[0]) == 2 and toks[1] in GENERIC_FILENAMES:
                 up = toks[0].upper()
-                if up in ALL_ISO_COUNTRIES and up not in PSEUDO_NON_COUNTRIES:
-                    if up not in ("SS", "WS") or strict_country_dir:
-                        return up
+                if valid_2letter_cc(up):
+                    return up
             elif len(toks[1]) == 2 and toks[0] in GENERIC_FILENAMES:
                 up = toks[1].upper()
-                if up in ALL_ISO_COUNTRIES and up not in PSEUDO_NON_COUNTRIES:
-                    if up not in ("SS", "WS") or strict_country_dir:
-                        return up
+                if valid_2letter_cc(up):
+                    return up
 
     if low_stem in GENERIC_FILENAMES and parent:
-        if len(parent) == 2 and parent.isalpha():
+        if len(parent) == 2 and parent.isalpha() and in_country_dir:
             up = parent.upper()
-            if up in ALL_ISO_COUNTRIES and up not in PSEUDO_NON_COUNTRIES and in_country_dir:
-                if up not in ("SS", "WS") or strict_country_dir:
-                    return up
+            if valid_2letter_cc(up):
+                return up
         for name, cc in _COUNTRY_NAMES_SORTED:
             if low_parent == name:
                 return cc
@@ -620,11 +664,12 @@ def infer_country_from_url(url: str):
 def infer_feed_category(url: str, proto_counts: dict, country_hint: str) -> str:
     low = url.lower()
     total = max(1, sum(proto_counts.values()))
-    reality_ratio = proto_counts.get("reality", 0) / total
-    vless_ratio = (proto_counts.get("vless", 0) + proto_counts.get("reality", 0)) / total
+    reality_cnt = proto_counts.get("reality", 0)
+    reality_ratio = reality_cnt / total
+    vless_ratio = (proto_counts.get("vless", 0) + reality_cnt) / total
     if country_hint and country_hint in ALL_ISO_COUNTRIES:
         return "country"
-    if reality_ratio >= 0.40 or "reality" in low or (vless_ratio >= 0.85 and "vless" in low):
+    if reality_ratio >= 0.35 or (vless_ratio >= 0.85 and ("vless" in low or "reality" in low or reality_cnt >= 5)):
         return "reality_vless"
     return "global"
 
@@ -664,7 +709,6 @@ def http_get_bytes(url: str, timeout: float = FETCH_TIMEOUT_SEC, headers: dict =
             code = getattr(resp, "status", 200)
             if code != 200:
                 return None, 0, code
-            # Enforce strict HTTPS end-to-end (matching MW VPN CoreTunnelService redirect policy)
             final_url = (resp.geturl() or url).lower()
             if not final_url.startswith("https://"):
                 return None, int((time.monotonic() - t0) * 1000), 403
@@ -700,7 +744,7 @@ def gh_api_json(url: str, gh_token: str, timeout: float = 10.0):
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "MW-Dynamic-Feeds-Radar/2.12",
+        "User-Agent": "MW-Dynamic-Feeds-Radar/2.13",
     }
     if gh_token:
         headers["Authorization"] = f"Bearer {gh_token}"
@@ -831,7 +875,7 @@ def discover_github_feeds(state: dict, gh_token: str) -> tuple:
                 continue
 
             prio = 0
-            if any(k in base for k in ("all_configs", "all_sub", "sub_merge", "all_valid", "all.txt", "proxies.txt", "list_raw", "mix")):
+            if any(k in base for k in ("all_configs", "allconfigssub", "all_sub", "sub_merge", "all_valid", "all.txt", "proxies.txt", "list_raw", "mix")):
                 prio = 10
             elif any(k in base for k in ("reality", "vless", "trojan", "vmess", "shadowsocks", "ss.txt")):
                 prio = 8
@@ -1061,6 +1105,7 @@ def extract_flag_cc(text: str):
 
 
 def parse_uri_query(query: str) -> dict:
+    """Preserves literal '+' inside Base64 query parameters (e.g. Reality pbk)."""
     out = {}
     for pair in (query or "").split("&"):
         if not pair or "=" not in pair:
@@ -1403,7 +1448,7 @@ def probe_single_node(node: dict) -> int:
                 pass
 
 
-# ===================== FEED AUDITOR & SCORER =====================
+# ===================== FEED AUDITOR & BAYESIAN SCORER =====================
 def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.ThreadPoolExecutor) -> dict:
     if budget_remaining() < 35.0:
         return {"url": url, "effective_url": url, "ok": False, "skipped": True}
@@ -1426,6 +1471,7 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
     if not has_ipv4_record(effective_url):
         return {"url": url, "effective_url": effective_url, "ok": False, "reason": "no_ipv4"}
 
+    size_bytes = len(data)
     raw_uris = extract_subscription_lines(data)
     raw_total = len(raw_uris)
     if raw_total < 3:
@@ -1498,9 +1544,10 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
         _PROBE_GATE.release()
 
     alive_count = len(rtts)
-    alive_ratio = alive_count / max(1, len(sample))
+    sample_size = max(1, len(sample))
+    alive_ratio = alive_count / sample_size
     if alive_count < 2 or alive_ratio < 0.14:
-        return {"url": url, "effective_url": effective_url, "ok": False, "reason": f"low_alive({alive_count}/{len(sample)})"}
+        return {"url": url, "effective_url": effective_url, "ok": False, "reason": f"low_alive({alive_count}/{sample_size})"}
 
     rtts.sort()
     median_rtt = rtts[len(rtts) // 2]
@@ -1508,20 +1555,27 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
     fp_src = "|".join(sorted(seen_backends)[:60])
     fp_hash = hashlib.sha1(fp_src.encode()).hexdigest()[:12]
 
-    # --- Composite Worldwide Score (0 - 100) ---
-    s_alive = 35.0 * min(1.0, alive_ratio / 0.85)
-    s_compat = 20.0 * min(1.0, compat_ratio / 0.75)
+    # --- Composite Bayesian Worldwide Score (0 - 100) ---
+    # Beta prior (2, 3) => (alive+2)/(sample+5): 5/5=0.70, 20/22=0.815, 22/22=0.889
+    smoothed_alive = (alive_count + 2.0) / (sample_size + 5.0)
+    s_alive = 35.0 * min(1.0, smoothed_alive / 0.88)
+    s_compat = 20.0 * min(1.0, compat_ratio / 0.78)
 
-    if unique_compat < 15:
-        s_vol = 15.0 * (unique_compat / 15.0)
-    elif unique_compat <= 1200:
+    # Fair volume curve: tiny feeds (<25 nodes) scale gradually instead of getting full volume marks
+    if unique_compat < 25:
+        s_vol = 15.0 * (unique_compat / 25.0)
+    elif unique_compat <= 1400:
         s_vol = 15.0
     else:
-        s_vol = max(6.0, 15.0 - 3.0 * math.log10(unique_compat / 1200.0))
+        s_vol = max(7.0, 15.0 - 2.5 * math.log10(unique_compat / 1400.0))
 
     reality_share = proto_counts.get("reality", 0) / max(1, unique_compat)
-    geo_pts = min(8.5, len(countries) * 0.65) if not country_hint else 7.0
-    proto_pts = min(6.5, len(proto_counts) * 1.4 + reality_share * 4.5)
+    if country_hint:
+        geo_pts = 5.5
+        proto_pts = min(9.5, len(proto_counts) * 1.5 + reality_share * 5.0)
+    else:
+        geo_pts = min(8.0, len(countries) * 0.55)
+        proto_pts = min(7.0, len(proto_counts) * 1.5 + reality_share * 4.5)
     s_div = min(15.0, geo_pts + proto_pts)
 
     rtt_pts = 5.0 * max(0.0, min(1.0, (900.0 - median_rtt) / 750.0))
@@ -1539,7 +1593,10 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
         new_stale = stale_runs + 1
         s_fresh = max(1.0, 5.0 - new_stale * 0.5)
 
-    total_score = round(min(100.0, s_alive + s_compat + s_vol + s_div + s_speed + s_fresh), 1)
+    # Prefer full aggregators over numbered sub-slices (e.g. AllConfigsSub.txt over Sub1.txt)
+    slice_pen = 3.5 if (not country_hint and is_numbered_slice_url(effective_url)) else 0.0
+    total_score = round(max(1.0, min(100.0, s_alive + s_compat + s_vol + s_div + s_speed + s_fresh - slice_pen)), 1)
+
     cat = infer_feed_category(effective_url, proto_counts, country_hint)
     origin = (prev_meta or {}).get("origin") or detect_url_origin(effective_url, "web")
 
@@ -1550,10 +1607,12 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
         "ok": True,
         "score": total_score,
         "alive_ratio": alive_ratio,
+        "smoothed_alive": smoothed_alive,
         "alive_count": alive_count,
-        "sample_size": len(sample),
+        "sample_size": sample_size,
         "median_rtt": median_rtt,
         "fetch_ms": fetch_ms,
+        "size_bytes": size_bytes,
         "raw_total": raw_total,
         "unique_compat": unique_compat,
         "compat_ratio": compat_ratio,
@@ -1567,14 +1626,18 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
     }
 
 
-# ===================== CATEGORY-SCOPED ANTI-CLONE JACCARD DEDUP =====================
+# ===================== SLICE-SAFE CATEGORY-SCOPED ANTI-CLONE JACCARD DEDUP =====================
 def deduplicate_feeds_jaccard(passed_feeds: list) -> tuple:
-    """
-    Eliminates duplicate/clone feeds WITHIN the same category (global vs global,
-    reality_vless vs reality_vless, country vs country) so clean Reality/VLESS or
-    country feeds are never suppressed by a broader global aggregator.
-    """
-    ordered = sorted(passed_feeds, key=lambda x: (-x["score"], -x["alive_ratio"], x["median_rtt"]))
+    # Evaluate full feeds before numbered slices so a small slice never drops its parent full aggregator
+    ordered = sorted(
+        passed_feeds,
+        key=lambda x: (
+            bool(x["category"] != "country" and is_numbered_slice_url(x["effective_url"])),
+            -x["score"],
+            -x["alive_ratio"],
+            x["median_rtt"],
+        ),
+    )
     selected = []
     seen_eff_urls = set()
     dropped = 0
@@ -1606,29 +1669,37 @@ def deduplicate_feeds_jaccard(passed_feeds: list) -> tuple:
     return selected, dropped
 
 
-# ===================== SAFE ATOMIC-BLOCK TELEGRAM SENDER =====================
-def send_telegram_blocks(blocks: list):
+# ===================== SECTION-AWARE UTF-16 TELEGRAM SENDER =====================
+def pack_message_groups(message_groups: list, max_visible_len: int = 3900) -> list:
+    """Packs each logical section group cleanly using Telegram's post-parse UTF-16 length."""
+    chunks = []
+    for blocks in message_groups:
+        cur = ""
+        for blk in blocks:
+            if not blk:
+                continue
+            sep = "\n" if cur else ""
+            cand = cur + sep + blk
+            if tg_visible_len(cand) <= max_visible_len:
+                cur = cand
+            else:
+                if cur:
+                    chunks.append(cur)
+                cur = blk
+        if cur:
+            chunks.append(cur)
+    return chunks
+
+
+def send_telegram_messages(message_groups: list):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    chunks = pack_message_groups(message_groups, max_visible_len=3900)
+
     if not token or not chat_id:
         print("[WARN] Telegram credentials not set; printing report to stdout only.")
-        print("\n".join(blocks))
+        print("\n\n==========\n\n".join(chunks))
         return
-
-    chunks = []
-    cur = ""
-    for blk in blocks:
-        if not blk:
-            continue
-        sep = "\n" if cur else ""
-        if len(cur) + len(sep) + len(blk) <= 3900:
-            cur = cur + sep + blk
-        else:
-            if cur:
-                chunks.append(cur)
-            cur = blk[:3900]
-    if cur:
-        chunks.append(cur)
 
     api_url = f"https://api.telegram.org/bot{token}/sendMessage"
     for idx, chunk in enumerate(chunks, 1):
@@ -1664,7 +1735,7 @@ def send_telegram_blocks(blocks: list):
                     time.sleep(wait)
                     continue
                 if e.code == 400:
-                    plain = html.unescape(re.sub(r"<[^>]+>", "", chunk))
+                    plain = html.unescape(HTML_TAG_RE.sub("", chunk))[:4000]
                     fb_payload = json.dumps({
                         "chat_id": chat_id,
                         "text": plain,
@@ -1683,13 +1754,18 @@ def send_telegram_blocks(blocks: list):
                     print(f"[WARN] Telegram send chunk {idx} failed: {e}")
                 time.sleep(1.5 * (attempt + 1))
         if sent and idx < len(chunks):
-            time.sleep(0.5)
+            time.sleep(0.6)
+
+
+def send_telegram_blocks(blocks: list):
+    send_telegram_messages([blocks])
 
 
 def format_proto_tags(proto_counts: dict) -> str:
+    """Shows ALL 5 supported protocols (never hiding SS when all 5 are present)."""
     order = [("reality", "RLT"), ("vless", "VL"), ("trojan", "TR"), ("vmess", "VM"), ("ss", "SS")]
     tags = [f"{lbl}:{proto_counts[k]}" for k, lbl in order if proto_counts.get(k, 0) > 0]
-    return " ".join(tags[:4])
+    return " ".join(tags)
 
 
 def format_feed_block(rank: int, item: dict, state_meta: dict) -> str:
@@ -1701,6 +1777,7 @@ def format_feed_block(rank: int, item: dict, state_meta: dict) -> str:
     compat_pct = int(round(item["compat_ratio"] * 100))
     rtt = item["median_rtt"]
     uniq = item["unique_compat"]
+    size_str = format_size(item.get("size_bytes", 0))
     cc_hint = item.get("country_hint")
     cc_str = ""
     if cc_hint:
@@ -1711,13 +1788,50 @@ def format_feed_block(rank: int, item: dict, state_meta: dict) -> str:
     safe_url = html.escape(item["effective_url"])
     return (
         f"<b>{rank}) [{score}/100]</b> {orig_ico} {badge} • {cc_str}حي <b>{alive_pct}%</b> ({rtt}ms) • "
-        f"توافق {compat_pct}% • <b>{uniq}</b> سيرفر\n"
+        f"توافق {compat_pct}% • <b>{uniq}</b> سيرفر ({size_str})\n"
         f"   <code>{safe_url}</code>\n"
         f"   <i>{html.escape(ptags)}</i>"
     )
 
 
-def build_telegram_blocks(selected: list, all_passed: list, state: dict, stats: dict) -> list:
+def _pick_diverse(items: list, limit: int, max_per_repo: int, unique_cc: bool = False) -> list:
+    picked = []
+    repo_cnt = {}
+    seen_cc = set()
+    used_urls = set()
+    for it in items:
+        eu = it["effective_url"]
+        rk = extract_repo_source_key(eu)
+        cc = it.get("country_hint") or ""
+        if eu in used_urls:
+            continue
+        if unique_cc and cc in seen_cc:
+            continue
+        if repo_cnt.get(rk, 0) >= max_per_repo:
+            continue
+        picked.append(it)
+        used_urls.add(eu)
+        repo_cnt[rk] = repo_cnt.get(rk, 0) + 1
+        if unique_cc and cc:
+            seen_cc.add(cc)
+        if len(picked) >= limit:
+            return picked
+    if unique_cc and len(picked) < limit:
+        for it in items:
+            eu = it["effective_url"]
+            cc = it.get("country_hint") or ""
+            if eu in used_urls or (cc and cc in seen_cc):
+                continue
+            picked.append(it)
+            used_urls.add(eu)
+            if cc:
+                seen_cc.add(cc)
+            if len(picked) >= limit:
+                break
+    return picked
+
+
+def build_telegram_messages(selected: list, all_passed: list, state: dict, stats: dict) -> list:
     now_sy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3)))
     ts_str = now_sy.strftime("%Y-%m-%d %H:%M (+03)")
 
@@ -1725,25 +1839,37 @@ def build_telegram_blocks(selected: list, all_passed: list, state: dict, stats: 
     for it in all_passed:
         world_countries.update(it.get("countries") or [])
 
-    globals_list = [x for x in selected if x["category"] == "global"][:6]
-    reality_list = [x for x in selected if x["category"] == "reality_vless"][:5]
+    # 1) Global pool: prefer multi-protocol aggregators, max 1 feed per repository
+    global_cands = [x for x in selected if x["category"] == "global"]
+    global_cands.sort(
+        key=lambda x: (
+            -(x["score"] + (2.0 if len(x["proto_counts"]) >= 3 else (-2.5 if len(x["proto_counts"]) == 1 else 0.0))),
+            -x["alive_ratio"],
+            x["median_rtt"],
+        )
+    )
+    globals_list = _pick_diverse(global_cands, limit=6, max_per_repo=1)
 
-    raw_countries = [x for x in selected if x["category"] == "country"]
-    raw_countries.sort(key=lambda x: (-x["score"], -x["alive_ratio"], x["median_rtt"]))
-    country_list = []
-    seen_cc_rep = set()
-    for it in raw_countries:
-        cc = it.get("country_hint") or ""
-        if cc in seen_cc_rep:
-            continue
-        seen_cc_rep.add(cc)
-        country_list.append(it)
-        if len(country_list) >= 16:
-            break
+    # 2) Reality & VLESS pool: boost true Reality density & count, max 1 feed per repository
+    reality_cands = [x for x in selected if x["category"] == "reality_vless"]
+    def _reality_rank_score(x: dict) -> float:
+        rc = x["proto_counts"].get("reality", 0)
+        rr = rc / max(1, x["unique_compat"])
+        return x["score"] + min(9.0, rr * 6.0 + math.log10(max(1, rc)) * 2.2)
+    reality_cands.sort(key=lambda x: (-_reality_rank_score(x), -x["alive_ratio"], x["median_rtt"]))
+    reality_list = _pick_diverse(reality_cands, limit=5, max_per_repo=1)
 
-    blocks = [
+    # 3) Country pool: unique country per link + max 3 feeds per repository for diversity
+    country_cands = [x for x in selected if x["category"] == "country"]
+    country_cands.sort(key=lambda x: (-x["score"], -x["unique_compat"], x["median_rtt"]))
+    country_list = _pick_diverse(country_cands, limit=16, max_per_repo=3, unique_cc=True)
+
+    feeds_state = state.get("feeds", {})
+
+    # --- Message 1: Header + Global + Reality & VLESS ---
+    msg1 = [
         "\n".join([
-            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.12 — MW Dynamic Feeds</b>",
+            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.13 — MW Dynamic Feeds</b>",
             f"🕒 <code>{ts_str}</code> • جولة #{state.get('run_count', 1)}",
             (
                 f"📊 فُحص: <b>{stats['scanned']}</b> • نجح: <b>{stats['passed']}</b> • "
@@ -1761,58 +1887,81 @@ def build_telegram_blocks(selected: list, all_passed: list, state: dict, stats: 
         ])
     ]
 
-    feeds_state = state.get("feeds", {})
-
     if globals_list:
-        blocks.append("\n🌍 <b>أقوى المصادر العالمية الشاملة (جاهزة لـ feeds):</b>")
+        msg1.append("\n🌍 <b>أقوى المصادر العالمية الشاملة (مصدر فريد لكل مستودع):</b>")
         for i, item in enumerate(globals_list, 1):
-            blocks.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
 
     if reality_list:
-        blocks.append("\n🛡️ <b>مصادر Reality &amp; VLESS الصافية:</b>")
+        msg1.append("\n🛡️ <b>مصادر Reality &amp; VLESS الصافية (مصدر فريد لكل مستودع):</b>")
         for i, item in enumerate(reality_list, 1):
-            blocks.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
 
+    # --- Message 2: Dedicated Complete Country List (never split mid-list) ---
+    msg2 = []
     if country_list:
-        blocks.append("\n🗺️ <b>أفضل المصادر المخصّصة حسب الدولة (دولة فريدة لكل رابط):</b>")
+        msg2.append(f"🗺️ <b>أفضل المصادر المخصّصة حسب الدولة ({len(country_list)} دولة فريدة • توزيع متوازن):</b>")
         for i, item in enumerate(country_list, 1):
-            blocks.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg2.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
 
-    # Quick-copy pack: diverse across repositories (avoid repeating same repo between global & reality_vless)
+    # --- Message 3: Dedicated Balanced 1-Tap Quick-Copy Top 10 (4 Global + 2 Reality + 4 Country) + Footer ---
     top_pack = []
     seen_u = set()
     seen_repos_pack = set()
-    for grp, dedup_repo in ((globals_list[:4], True), (reality_list, True), (country_list[:4], False)):
-        added_from_grp = 0
-        limit_grp = 2 if grp is reality_list else 4
-        for it in grp:
+    seen_cc_pack = set()
+    seen_country_repos_pack = set()
+
+    def _fill_pack(pool_items: list, quota: int, repo_guard: set, track_cc: bool) -> int:
+        added = 0
+        for it in pool_items:
             eu = it["effective_url"]
             rk = extract_repo_source_key(eu)
+            cc = it.get("country_hint") or ""
             if eu in seen_u:
                 continue
-            if dedup_repo and rk in seen_repos_pack:
+            if repo_guard is not None and rk in repo_guard:
+                continue
+            if track_cc and cc and cc in seen_cc_pack:
                 continue
             seen_u.add(eu)
-            if dedup_repo:
-                seen_repos_pack.add(rk)
+            seen_repos_pack.add(rk)
+            if repo_guard is not None:
+                repo_guard.add(rk)
+            if track_cc and cc:
+                seen_cc_pack.add(cc)
+                seen_country_repos_pack.add(rk)
             top_pack.append(eu)
-            added_from_grp += 1
-            if added_from_grp >= limit_grp:
+            added += 1
+            if added >= quota:
                 break
+        return added
 
+    _fill_pack(global_cands, 4, seen_repos_pack, track_cc=False)
+    _fill_pack(reality_cands, 2, seen_repos_pack, track_cc=False)
+    # Country quota (4): prefer repos unused globally first, then distinct repos within countries
+    c_added = _fill_pack(country_cands, 4, seen_repos_pack, track_cc=True)
+    if c_added < 4:
+        c_added += _fill_pack(country_list, 4 - c_added, seen_country_repos_pack, track_cc=True)
+    if c_added < 4:
+        _fill_pack(country_list, 4 - c_added, None, track_cc=True)
+
+    # Final top-up only if total < 10
+    if len(top_pack) < 10:
+        _fill_pack(globals_list + reality_list + country_list, 10 - len(top_pack), None, track_cc=True)
+
+    msg3 = []
     if top_pack:
-        blocks.append(
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
-            f"📋 <b>حزمة النسخ السريع (Top {len(top_pack)} — لمسة واحدة للنسخ):</b>\n"
+        msg3.append(
+            f"📋 <b>حزمة النسخ السريع (Top {len(top_pack)} — مصادر متنوعة • لمسة واحدة للنسخ):</b>\n"
             "<pre>" + html.escape("\n".join(top_pack)) + "</pre>"
         )
-
-    blocks.append(
-        f"\n🛡️ <i>ذاكرة الإصلاح الذاتي: {len(feeds_state)} رابط • "
+    msg3.append(
+        f"🛡️ <i>ذاكرة الإصلاح الذاتي: {len(feeds_state)} رابط • "
         f"{len(state.get('tg_channels', {}))} قناة تليجرام • "
-        f"250 دولة مفعّلة بدون استثناء • معزول 100%</i>"
+        f"عينة فحص {PROBE_SAMPLE_PER_FEED} سيرفر • 250 دولة • معزول 100%</i>"
     )
-    return blocks
+
+    return [g for g in (msg1, msg2, msg3) if g]
 
 
 # ===================== MAIN ORCHESTRATOR =====================
@@ -1896,11 +2045,11 @@ def main() -> int:
     eligible.sort(key=lambda x: -x[0])
     to_scan = [u for _, u in eligible[:MAX_CANDIDATES_PER_RUN]]
 
-    # 4) Parallel Audit + Semaphore-Gated Bounded Live IPv4 TCP/TLS Probe Pool
+    # 4) Parallel Audit + Semaphore-Gated Bounded Live IPv4 TCP/TLS Probe Pool (4x22=88 zero-queue workers)
     passed = []
     scanned = 0
     feed_pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
-    probe_pool = concurrent.futures.ThreadPoolExecutor(max_workers=48)
+    probe_pool = concurrent.futures.ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PROBING_FEEDS * PROBE_SAMPLE_PER_FEED)
     try:
         fut_map = {
             feed_pool.submit(audit_single_feed, u, dict(feeds_state.get(u, {})), probe_pool): u
@@ -1947,12 +2096,12 @@ def main() -> int:
         feed_pool.shutdown(wait=False, cancel_futures=True)
         probe_pool.shutdown(wait=False, cancel_futures=True)
 
-    # 5) Category-Scoped Jaccard + Containment Anti-Clone Filtering
+    # 5) Slice-Safe Category-Scoped Jaccard + Containment Anti-Clone Filtering
     selected, clones_dropped = deduplicate_feeds_jaccard(passed)
 
     if selected:
         state["consec_empty_runs"] = 0
-        blocks = build_telegram_blocks(
+        msg_groups = build_telegram_messages(
             selected,
             passed,
             state,
@@ -1965,7 +2114,7 @@ def main() -> int:
                 "tg_found": tg_found,
             },
         )
-        send_telegram_blocks(blocks)
+        send_telegram_messages(msg_groups)
     else:
         state["consec_empty_runs"] = int(state.get("consec_empty_runs", 0)) + 1
         for meta in feeds_state.values():
@@ -2001,7 +2150,6 @@ if __name__ == "__main__":
         rc = 0
     sys.stdout.flush()
     sys.stderr.flush()
-    # Prevent non-daemon executor threads stuck on slow DNS/sockets from hanging exit & blocking cache save
     if threading.active_count() > 1:
         os._exit(rc)
     sys.exit(rc)
