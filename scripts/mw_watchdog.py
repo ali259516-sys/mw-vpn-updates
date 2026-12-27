@@ -527,52 +527,93 @@ def main():
     except Exception:
         pass
 
-    # Verify & Auto-Purge all 4 signed channels on jsDelivr
+    # Verify & Auto-Purge all 4 signed channels on jsDelivr (multi-edge + throttle-aware v3)
+    _js_hosts = ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net")
     lagging_cdn = {}
+    soft_purge = set()
     for _ch_cdn in ("update.json", "push.json", "ads.json", "network.json"):
         _main_seq = int(ch_seqs.get(_ch_cdn) or 0)
         if _main_seq <= 0:
             continue
         _cdn_ok = False
         _cdn_last_e = None
-        for _js_host in ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"):
+        _best_seq = -1
+        _best_host = ""
+        _any_stale = False
+        for _js_host in _js_hosts:
             try:
                 _cdn_obj = json.loads(http_get(f"https://{_js_host}/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={bust}", retries=2))
                 _cdn_seq = int(_cdn_obj.get("seq") or 0)
-                if _cdn_seq < _main_seq:
-                    lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
                 _cdn_ok = True
-                break
+                if _cdn_seq > _best_seq:
+                    _best_seq = _cdn_seq
+                    _best_host = _js_host
+                if _cdn_seq >= _main_seq:
+                    break
+                _any_stale = True
             except Exception as e:
                 _cdn_last_e = e
         if not _cdn_ok:
             alerts.append(f"❌ تعذّر الوصول لـ jsDelivr ({_ch_cdn}): {_cdn_last_e}")
+        elif _best_seq >= _main_seq:
+            if _any_stale:
+                soft_purge.add(_ch_cdn)
+                print(f"[WATCHDOG] jsDelivr {_ch_cdn} synced via {_best_host} (seq={_best_seq}); stale edge detected -> gentle purge", flush=True)
+        else:
+            lagging_cdn[_ch_cdn] = (_best_seq, _main_seq)
+
+    for _pfn in sorted(soft_purge):
+        try:
+            http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
+        except Exception:
+            pass
+
     if lagging_cdn:
-        for _pfn in ("update.json", "ads.json", "push.json", "network.json"):
+        _throttled = set()
+        for _pfn in sorted(lagging_cdn.keys()):
             try:
-                http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
-            except Exception:
-                pass
-        for _wait_s in (5, 10, 15):
+                _pr_raw = http_get(f"https://purge.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_pfn}")
+                _pr_obj = json.loads(_pr_raw)
+                if any(isinstance(v, dict) and v.get("throttled") is True for v in (_pr_obj.get("paths") or {}).values()):
+                    _throttled.add(_pfn)
+            except Exception as _pe:
+                if "429" in str(_pe):
+                    _throttled.add(_pfn)
+        _waits = (5,) if set(lagging_cdn.keys()).issubset(_throttled) else (5, 10, 15)
+        for _wait_s in _waits:
             time.sleep(_wait_s)
             for _ch_cdn in list(lagging_cdn.keys()):
                 _main_seq = lagging_cdn[_ch_cdn][1]
-                for _js_host in ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"):
+                _best_seq = lagging_cdn[_ch_cdn][0]
+                _synced = False
+                for _js_host in _js_hosts:
                     try:
-                        _cdn_obj = json.loads(http_get(f"https://{_js_host}/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={int(time.time())}", retries=1))
+                        _cdn_obj = json.loads(http_get(f"https://{_js_host}/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={int(time.time())}", retries=2))
                         _cdn_seq = int(_cdn_obj.get("seq") or 0)
+                        if _cdn_seq > _best_seq:
+                            _best_seq = _cdn_seq
                         if _cdn_seq >= _main_seq:
-                            print(f"[WATCHDOG] Auto-Purge synced jsDelivr {_ch_cdn} via {_js_host} (seq={_cdn_seq})")
+                            print(f"[WATCHDOG] Auto-Purge synced jsDelivr {_ch_cdn} via {_js_host} (seq={_cdn_seq})", flush=True)
                             del lagging_cdn[_ch_cdn]
-                        else:
-                            lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
-                        break
+                            _synced = True
+                            break
                     except Exception:
                         continue
+                if not _synced:
+                    lagging_cdn[_ch_cdn] = (_best_seq, _main_seq)
             if not lagging_cdn:
                 break
         for _ch_cdn, (_cdn_seq, _main_seq) in sorted(lagging_cdn.items()):
-            alerts.append(f"⚠️ كاش jsDelivr متأخر في {_ch_cdn} حتى بعد Auto-Purge (cdn={_cdn_seq} < main={_main_seq}).")
+            if _cdn_seq <= 0:
+                _within_ttl = False
+            elif _main_seq > 1_000_000_000 and _cdn_seq > 1_000_000_000:
+                _within_ttl = (_main_seq - _cdn_seq) <= 43200
+            else:
+                _within_ttl = (_main_seq - _cdn_seq) <= 2
+            if _ch_cdn in _throttled and _within_ttl:
+                print(f"[WATCHDOG] INFO: jsDelivr purge throttled for {_ch_cdn} (cdn={_cdn_seq} < main={_main_seq}); M1/M2 cover traffic.", flush=True)
+            else:
+                alerts.append(f"⚠️ كاش jsDelivr متأخر في {_ch_cdn} حتى بعد Auto-Purge (cdn={_cdn_seq} < main={_main_seq}).")
 
     main_hosts = set()
     try:
