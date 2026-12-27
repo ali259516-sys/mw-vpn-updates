@@ -40,8 +40,8 @@ BLOCKED_CCS = {
 }
 
 
-def http_get_bytes(url, timeout=20, extra_headers=None, retries=2, max_bytes=6 * 1024 * 1024):
-    hdrs = {"User-Agent": "MW-Watchdog/5.5", "Accept-Encoding": "identity"}
+def http_get_bytes(url, timeout=20, extra_headers=None, retries=3, max_bytes=6 * 1024 * 1024):
+    hdrs = {"User-Agent": "MW-Watchdog/5.6", "Accept-Encoding": "identity"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_err = None
@@ -51,15 +51,21 @@ def http_get_bytes(url, timeout=20, extra_headers=None, retries=2, max_bytes=6 *
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 hl = {k.lower(): v for k, v in r.headers.items()}
                 return r.status, hl, r.read(max_bytes)
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (429, 500, 502, 503, 504) and i < retries:
+                time.sleep(2.0 * (i + 1))
+                continue
+            raise
         except Exception as e:
             last_err = e
             if i < retries:
-                time.sleep(1.5)
+                time.sleep(2.0 * (i + 1))
     raise last_err
 
 
-def http_get(url, timeout=15, extra_headers=None, retries=2):
-    hdrs = {"User-Agent": "MW-Watchdog/5.5"}
+def http_get(url, timeout=15, extra_headers=None, retries=3):
+    hdrs = {"User-Agent": "MW-Watchdog/5.6"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_err = None
@@ -70,21 +76,21 @@ def http_get(url, timeout=15, extra_headers=None, retries=2):
                 return r.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
             last_err = e
-            if e.code in (429, 502, 503, 504) and attempt + 1 < retries:
-                time.sleep(1.5)
+            if e.code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
                 continue
             raise
         except Exception as e:
             last_err = e
             if attempt + 1 < retries:
-                time.sleep(1.5)
+                time.sleep(1.5 * (attempt + 1))
                 continue
             raise
     raise last_err
 
 
-def http_status(url, method="HEAD", timeout=12, retries=2, extra_headers=None):
-    hdrs = {"User-Agent": "MW-Watchdog/5.5"}
+def http_status(url, method="HEAD", timeout=12, retries=3, extra_headers=None):
+    hdrs = {"User-Agent": "MW-Watchdog/5.6"}
     if extra_headers:
         hdrs.update(extra_headers)
     last_code = 0
@@ -95,14 +101,14 @@ def http_status(url, method="HEAD", timeout=12, retries=2, extra_headers=None):
                 return r.status
         except urllib.error.HTTPError as e:
             last_code = e.code
-            if e.code in (429, 502, 503, 504) and attempt + 1 < retries:
-                time.sleep(1.5)
+            if e.code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
                 continue
             return e.code
         except Exception:
             last_code = 0
             if attempt + 1 < retries:
-                time.sleep(1.5)
+                time.sleep(1.5 * (attempt + 1))
                 continue
     return last_code
 
@@ -119,7 +125,7 @@ def gh_api_headers():
     h = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "MW-Watchdog/5.5",
+        "User-Agent": "MW-Watchdog/5.6",
     }
     if tok:
         h["Authorization"] = f"Bearer {tok}"
@@ -218,31 +224,49 @@ def check_adshield_health(alerts, mirror_bases, bust, heal_set):
     if adshield_bad:
         heal_set.add("adshield_sync.yml")
 
-    probes = [(f"مرآة CF M{i}", f"{mb}adshield.bin.gz") for i, mb in enumerate(mirror_bases, 1)]
-    probes.append(("jsDelivr", f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz"))
-    for label, probe_url in probes:
-        try:
-            st, hl, head = http_get_bytes(
-                probe_url,
-                timeout=15,
-                extra_headers={"Range": "bytes=0-63"},
-                max_bytes=64,
-            )
-            cr = hl.get("content-range", "")
-            tot_s = cr.rsplit("/", 1)[-1].strip() if "/" in cr else hl.get("content-length", "")
-            tot_b = int(tot_s) if tot_s.isdigit() else 0
-            if st not in (200, 206) or head[:2] != b"\x1f\x8b":
-                alerts.append(f"❌ {label} أعادت محتوى غير صالح لـ adshield.bin.gz (HTTP {st}).")
-                if label.startswith("مرآة CF"):
-                    heal_set.add("sync_ctrl_mirror.yml")
-            elif tot_b > 0 and tot_b < 50_000:
-                alerts.append(f"⚠️ حجم adshield.bin.gz في {label} صغير جداً ({tot_b} B).")
-            elif gh_gz_len > 0 and tot_b > 0 and abs(tot_b - gh_gz_len) > 512 * 1024:
-                alerts.append(f"⚠️ تفاوت غير طبيعي بحجم adshield.bin.gz في {label} ({tot_b} B vs GH {gh_gz_len} B).")
-                if label.startswith("مرآة CF"):
-                    heal_set.add("sync_ctrl_mirror.yml")
-        except Exception as e:
-            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {e}")
+    probes = [(f"مرآة CF M{i}", [f"{mb}adshield.bin.gz"]) for i, mb in enumerate(mirror_bases, 1)]
+    probes.append((
+        "jsDelivr",
+        [
+            f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz",
+            f"https://fastly.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz",
+            f"https://gcore.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz",
+        ],
+    ))
+    for label, url_list in probes:
+        last_err = None
+        ok_probe = False
+        for idx_u, probe_url in enumerate(url_list):
+            try:
+                st, hl, head = http_get_bytes(
+                    probe_url,
+                    timeout=15,
+                    extra_headers={"Range": "bytes=0-63"},
+                    retries=1 if len(url_list) > 1 else 3,
+                    max_bytes=64,
+                )
+                cr = hl.get("content-range", "")
+                tot_s = cr.rsplit("/", 1)[-1].strip() if "/" in cr else hl.get("content-length", "")
+                tot_b = int(tot_s) if tot_s.isdigit() else 0
+                if st not in (200, 206) or head[:2] != b"\x1f\x8b":
+                    last_err = f"محتوى غير صالح (HTTP {st})"
+                    continue
+                ok_probe = True
+                if idx_u > 0:
+                    print(f"[WATCHDOG] {label} adshield.bin.gz OK via fallback edge #{idx_u + 1}", flush=True)
+                if tot_b > 0 and tot_b < 50_000:
+                    alerts.append(f"⚠️ حجم adshield.bin.gz في {label} صغير جداً ({tot_b} B).")
+                elif gh_gz_len > 0 and tot_b > 0 and abs(tot_b - gh_gz_len) > 512 * 1024:
+                    alerts.append(f"⚠️ تفاوت غير طبيعي بحجم adshield.bin.gz في {label} ({tot_b} B vs GH {gh_gz_len} B).")
+                    if label.startswith("مرآة CF"):
+                        heal_set.add("sync_ctrl_mirror.yml")
+                break
+            except Exception as e:
+                last_err = str(e)
+        if not ok_probe:
+            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {last_err}")
+            if label.startswith("مرآة CF"):
+                heal_set.add("sync_ctrl_mirror.yml")
 
 
 def decode_if_v1(raw):
@@ -509,13 +533,20 @@ def main():
         _main_seq = int(ch_seqs.get(_ch_cdn) or 0)
         if _main_seq <= 0:
             continue
-        try:
-            _cdn_obj = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={bust}"))
-            _cdn_seq = int(_cdn_obj.get("seq") or 0)
-            if _cdn_seq < _main_seq:
-                lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
-        except Exception as e:
-            alerts.append(f"❌ تعذّر الوصول لـ jsDelivr ({_ch_cdn}): {e}")
+        _cdn_ok = False
+        _cdn_last_e = None
+        for _js_host in ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"):
+            try:
+                _cdn_obj = json.loads(http_get(f"https://{_js_host}/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={bust}", retries=2))
+                _cdn_seq = int(_cdn_obj.get("seq") or 0)
+                if _cdn_seq < _main_seq:
+                    lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
+                _cdn_ok = True
+                break
+            except Exception as e:
+                _cdn_last_e = e
+        if not _cdn_ok:
+            alerts.append(f"❌ تعذّر الوصول لـ jsDelivr ({_ch_cdn}): {_cdn_last_e}")
     if lagging_cdn:
         for _pfn in ("update.json", "ads.json", "push.json", "network.json"):
             try:
@@ -526,16 +557,18 @@ def main():
             time.sleep(_wait_s)
             for _ch_cdn in list(lagging_cdn.keys()):
                 _main_seq = lagging_cdn[_ch_cdn][1]
-                try:
-                    _cdn_obj = json.loads(http_get(f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={int(time.time())}"))
-                    _cdn_seq = int(_cdn_obj.get("seq") or 0)
-                    if _cdn_seq >= _main_seq:
-                        print(f"[WATCHDOG] Auto-Purge synced jsDelivr {_ch_cdn} (seq={_cdn_seq})")
-                        del lagging_cdn[_ch_cdn]
-                    else:
-                        lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
-                except Exception:
-                    pass
+                for _js_host in ("cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"):
+                    try:
+                        _cdn_obj = json.loads(http_get(f"https://{_js_host}/gh/{OWNER}/{REPO}@main/{_ch_cdn}?t={int(time.time())}", retries=1))
+                        _cdn_seq = int(_cdn_obj.get("seq") or 0)
+                        if _cdn_seq >= _main_seq:
+                            print(f"[WATCHDOG] Auto-Purge synced jsDelivr {_ch_cdn} via {_js_host} (seq={_cdn_seq})")
+                            del lagging_cdn[_ch_cdn]
+                        else:
+                            lagging_cdn[_ch_cdn] = (_cdn_seq, _main_seq)
+                        break
+                    except Exception:
+                        continue
             if not lagging_cdn:
                 break
         for _ch_cdn, (_cdn_seq, _main_seq) in sorted(lagging_cdn.items()):
@@ -664,12 +697,12 @@ def main():
         heal_notes.append(f"• {wf}: {res}")
 
     if alerts:
-        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.5):\n\n" + "\n".join(alerts)
+        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.6):\n\n" + "\n".join(alerts)
         if heal_notes:
             body += "\n\n🛠️ إصلاح ذاتي تلقائي (Auto-Heal):\n" + "\n".join(heal_notes)
         send_tg(body)
         sys.exit(1)
-    print(f"[✓] Watchdog v5.5: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.2), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
+    print(f"[✓] Watchdog v5.6: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.2), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
 
 
 if __name__ == "__main__":

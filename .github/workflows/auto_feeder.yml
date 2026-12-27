@@ -95,22 +95,72 @@ jobs:
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" feeds:feeds
           echo "published=true" >> "$GITHUB_OUTPUT"
 
-      - name: Purge jsDelivr CDN Cache & Sync Cloudflare KV Mirror
+      - name: Purge jsDelivr CDN Cache & Sync Cloudflare KV Mirrors (M1 + M2)
         if: steps.publish_feeds.outputs.published == 'true'
         env:
           CTRL_MIRROR_SYNC_URL: ${{ secrets.CTRL_MIRROR_SYNC_URL }}
+          CTRL_MIRROR2_SYNC_URL: ${{ secrets.CTRL_MIRROR2_SYNC_URL }}
           MIRROR_SYNC_TOKEN: ${{ secrets.MIRROR_SYNC_TOKEN }}
         run: |
           for f in vip_clean.enc vip_clean.txt stats.txt feeds_meta.json; do
             curl -fsS --max-time 15 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@feeds/${f}" || true
           done
-          if [ -n "$CTRL_MIRROR_SYNC_URL" ] && [ -n "$MIRROR_SYNC_TOKEN" ] && [ -s /tmp/mw_feeds_branch/vip_clean.enc ]; then
-            case "$CTRL_MIRROR_SYNC_URL" in
-              *\?*) SEP="&" ;;
-              *) SEP="?" ;;
-            esac
-            curl -fsS --max-time 20 --retry 3 --retry-delay 2 -X POST "${CTRL_MIRROR_SYNC_URL}${SEP}file=vip_clean.enc" \
-              -H "Content-Type: text/plain; charset=utf-8" \
-              -H "X-Mirror-Token: $MIRROR_SYNC_TOKEN" \
-              --data-binary @/tmp/mw_feeds_branch/vip_clean.enc || echo "::warning::KV sync for vip_clean.enc failed"
-          fi
+          python3 - << 'PY_SYNC_FEEDS_KV'
+          import os, time, urllib.error, urllib.parse, urllib.request
+
+          def norm_mirror(u: str) -> str:
+              b = u.strip().split("?", 1)[0]
+              if b.endswith("/update.json"):
+                  b = b[:-len("update.json")]
+              return b if b.endswith("/") else (b + "/")
+
+          tok = os.environ.get("MIRROR_SYNC_TOKEN", "").strip()
+          vip_path = "/tmp/mw_feeds_branch/vip_clean.enc"
+          if not tok or not os.path.isfile(vip_path) or os.path.getsize(vip_path) == 0:
+              raise SystemExit(0)
+
+          mirrors = []
+          for k in ("CTRL_MIRROR_SYNC_URL", "CTRL_MIRROR2_SYNC_URL"):
+              for part in os.environ.get(k, "").split(","):
+                  u = part.strip()
+                  if u.startswith("https://"):
+                      nb = norm_mirror(u)
+                      if nb not in mirrors:
+                          mirrors.append(nb)
+          d2 = norm_mirror("https://mw-ctrl-mirror2.syria148421.workers.dev/")
+          if d2 not in mirrors:
+              mirrors.append(d2)
+
+          with open(vip_path, "rb") as _vf:
+              data = _vf.read()
+
+          for idx, mu in enumerate(mirrors, 1):
+              target = f"{mu}?file=vip_clean.enc"
+              ok = False
+              last = "err"
+              for att in range(1, 4):
+                  req = urllib.request.Request(
+                      target, data=data,
+                      headers={"Content-Type": "text/plain; charset=utf-8", "X-Mirror-Token": tok, "User-Agent": "MW-AutoFeederSync/2.1"},
+                      method="POST",
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=20) as r:
+                          last = f"HTTP {r.status}"
+                          ok = True
+                          break
+                  except urllib.error.HTTPError as e:
+                      last = f"HTTP {e.code}"
+                      if e.code in (429, 500, 502, 503, 504) and att < 3:
+                          time.sleep(att * 2)
+                          continue
+                      break
+                  except Exception as ex:
+                      last = str(ex)
+                      if att < 3:
+                          time.sleep(att * 2)
+                          continue
+              print(f"  [M{idx}] vip_clean.enc    -> {last}")
+              if not ok:
+                  print(f"::warning::KV sync vip_clean.enc failed on M{idx} ({mu}): {last}")
+          PY_SYNC_FEEDS_KV

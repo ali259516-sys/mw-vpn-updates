@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 1
       - name: Ensure cryptography available
         run: python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
-      - name: Run Self-Healing Fleet Watchdog v5.5
+      - name: Run Self-Healing Fleet Watchdog v5.6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}

@@ -1225,12 +1225,14 @@ public final class RealExitVerifier {
                                 byte[] echoed = Arrays.copyOfRange(decFixed, 9, 9 + keyLen);
                                 if (!MessageDigest.isEqual(echoed, txSalt)) return -1;
                                 int initLen = ((decFixed[9 + keyLen] & 0xFF) << 8) | (decFixed[10 + keyLen] & 0xFF);
-                                if (initLen <= 0 || initLen > 0xFFFF) return -1;
-                                byte[] eInit = new byte[initLen + 16];
-                                rawIn.readFully(eInit);
-                                pBuf = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, eInit, 0, eInit.length);
-                                incNonceLE(rxNonce);
-                                pPos = 0; pLen = pBuf.length;
+                                if (initLen < 0 || initLen > 0xFFFF) return -1;
+                                if (initLen > 0) {
+                                    byte[] eInit = new byte[initLen + 16];
+                                    rawIn.readFully(eInit);
+                                    pBuf = aead(rxCipher, Cipher.DECRYPT_MODE, rxKeySpec, rxNonce, eInit, 0, eInit.length);
+                                    incNonceLE(rxNonce);
+                                    pPos = 0; pLen = pBuf.length;
+                                }
                                 continue;
                             }
                             byte[] eLen = new byte[18];
@@ -1643,7 +1645,7 @@ public final class RealExitVerifier {
             wU16(ex, 0x0010); wU16(ex, 5); wU16(ex, 3); ex.write(2); ex.write('h'); ex.write('2');
         }
         wU16(ex, 0x000a); wU16(ex, 6); wU16(ex, 4); wU16(ex, 0x001d); wU16(ex, 0x0017);
-        int[] sa = {0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601};
+        int[] sa = {0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0807};
         wU16(ex, 0x000d); wU16(ex, 2 + sa.length * 2); wU16(ex, sa.length * 2); for (int v : sa) wU16(ex, v);
         wU16(ex, 0x002b); wU16(ex, 3); ex.write(2); wU16(ex, 0x0304);
         wU16(ex, 0x0033); wU16(ex, 38); wU16(ex, 36); wU16(ex, 0x001d); wU16(ex, 32); ex.write(ephPub);
@@ -1803,8 +1805,9 @@ public final class RealExitVerifier {
         private final boolean isCC; private final byte[] txIv, rxIv;
         private final SecretKeySpec txK, rxK; private final Cipher txC, rxC;
         private final Object txLk = new Object(), rxLk = new Object();
-        private long txSeq = 0L, rxSeq = 0L; private volatile boolean closed = false;
+        private long txSeq = 0L, rxSeq = 0L; private volatile boolean closed = false, rxDirectCopy = false;
         private final InputStream in; private final OutputStream out;
+        void enableRxDirectCopy() { this.rxDirectCopy = true; }
 
         Tls13Socket(Socket base, DataInputStream rawIn, OutputStream rawOut, boolean isCC,
                     byte[] cK, byte[] cIv, byte[] sK, byte[] sIv) throws Exception {
@@ -1845,7 +1848,15 @@ public final class RealExitVerifier {
                 @Override public int read(byte[] b, int off, int l) throws IOException {
                     if (l <= 0) return 0;
                     synchronized (rxLk) {
-                        while (pos >= len) { if (closed || !nextRec()) return -1; }
+                        if (pos < len) {
+                            int cp = Math.min(len - pos, l); System.arraycopy(buf, pos, b, off, cp); pos += cp; return cp;
+                        }
+                        if (rxDirectCopy) return closed ? -1 : rawIn.read(b, off, l);
+                        while (pos >= len) {
+                            if (closed) return -1;
+                            if (rxDirectCopy) return rawIn.read(b, off, l);
+                            if (!nextRec()) return -1;
+                        }
                         int cp = Math.min(len - pos, l); System.arraycopy(buf, pos, b, off, cp); pos += cp; return cp;
                     }
                 }
@@ -1900,7 +1911,7 @@ public final class RealExitVerifier {
                         for (int p = off, end = off + len; p < end; ) {
                             int ch = Math.min(8192, end - p);
                             boolean sw = (txPads >= 2) || (ch >= 6 && (b[p] & 0xFF) == 23 && (b[p + 1] & 0xFF) == 3);
-                            int cmd = sw ? 2 : 0, pl = sw ? 0 : (16 + RNG.nextInt(64));
+                            int cmd = sw ? 1 : 0, pl = sw ? 0 : (16 + RNG.nextInt(64));
                             ByteArrayOutputStream fr = new ByteArrayOutputStream(hdr.length + 32 + ch + pl);
                             if (first) { fr.write(hdr); fr.write(uuid); first = false; }
                             fr.write(cmd); fr.write(ch >>> 8); fr.write(ch); fr.write(pl >>> 8); fr.write(pl);
@@ -1916,7 +1927,7 @@ public final class RealExitVerifier {
             };
 
             this.in = new InputStream() {
-                private boolean stripped = false, rxDirect = false, rxEndBlock = false, uuidChk = false;
+                private boolean stripped = false, rxDirect = false, rxEndBlock = false, rxSpliceTls = false, uuidChk = false;
                 private int remC = 0, remP = 0;
                 private void skipN(int n) throws IOException {
                     byte[] tmp = new byte[Math.min(512, Math.max(1, n))];
@@ -1939,7 +1950,7 @@ public final class RealExitVerifier {
                     if (rxDirect && remC <= 0 && remP <= 0) return rawIn.read(b, off, len);
                     while (remC <= 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException e) { return -1; } remP = 0; }
-                        if (rxEndBlock) { rxDirect = true; return rawIn.read(b, off, len); }
+                        if (rxEndBlock) { rxDirect = true; if (rxSpliceTls && base instanceof Tls13Socket) ((Tls13Socket) base).enableRxDirectCopy(); return rawIn.read(b, off, len); }
                         if (!uuidChk) {
                             uuidChk = true; rawIn.mark(24);
                             byte[] pr = new byte[16]; int g = 0;
@@ -1951,14 +1962,14 @@ public final class RealExitVerifier {
                         int cmd = h5[0] & 0xFF;
                         remC = ((h5[1] & 0xFF) << 8) | (h5[2] & 0xFF);
                         remP = ((h5[3] & 0xFF) << 8) | (h5[4] & 0xFF);
-                        if (cmd == 1 || cmd == 2) rxEndBlock = true;
+                        if (cmd == 1 || cmd == 2) { rxEndBlock = true; if (cmd == 2) rxSpliceTls = true; }
                     }
                     int r = rawIn.read(b, off, Math.min(len, remC));
                     if (r <= 0) return -1;
                     remC -= r;
                     if (remC == 0) {
                         if (remP > 0) { try { skipN(remP); } catch (EOFException ignored) {} remP = 0; }
-                        if (rxEndBlock) rxDirect = true;
+                        if (rxEndBlock) { rxDirect = true; if (rxSpliceTls && base instanceof Tls13Socket) ((Tls13Socket) base).enableRxDirectCopy(); }
                     }
                     return r;
                 }
@@ -2500,7 +2511,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return out;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "cdn.jsdelivr.net";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy != null) {
@@ -2554,7 +2565,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "www.cloudflare.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2586,7 +2597,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "generativelanguage.googleapis.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2646,7 +2657,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "gemini.google.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2715,7 +2726,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "www.google.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -2781,7 +2792,7 @@ public final class RealExitVerifier {
             String ip = resolvePublicIpv4(f[2]);
             if (ip == null) return false;
             int[] dummyRtt = {0};
-            boolean isNear = f.length >= 10 && "NEAR".equals(f[9]);
+            boolean isNear = f.length >= 10 && ("NEAR".equals(f[9]) || "RARE".equals(f[9]));
             String host = "m.youtube.com";
             proxy = openProxyChannel(f[1], ip, Integer.parseInt(f[3]), f[4], f[5], f[6], f[7], f[8], host, 443, dummyRtt, isNear);
             if (proxy == null) return false;
@@ -3803,6 +3814,18 @@ def classify_hint_bucket(line: str, feed_bucket: str) -> str:
     return "EU" if feed_bucket == "EU" else "GLOBAL"
 
 
+def _parse_qs_raw(q: str) -> dict:
+    out = {}
+    for pair in (q or "").split("&"):
+        if "=" not in pair:
+            continue
+        k, v = pair.split("=", 1)
+        kl = urllib.parse.unquote(k).strip().lower()
+        if kl and kl not in out:
+            out[kl] = urllib.parse.unquote(v).strip()
+    return out
+
+
 def parse_compatible_node(line: str):
     line = sanitize_token(line)
     if not line or line.startswith("#") or "://" not in line:
@@ -3889,7 +3912,7 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
+            qs = _parse_qs_raw(q)
             sec = qs.get("security", "tls").lower().strip()
             if sec not in ("", "tls"):
                 return None
@@ -3941,7 +3964,7 @@ def parse_compatible_node(line: str):
             port = int(port_s.strip())
             if not is_public_host(host) or not (1 <= port <= 65535):
                 return None
-            qs = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(q).items()}
+            qs = _parse_qs_raw(q)
             sec = qs.get("security", "").lower().strip()
             typ = qs.get("type", "tcp").lower().strip() or "tcp"
             if typ == "raw":
@@ -3957,7 +3980,7 @@ def parse_compatible_node(line: str):
                         return None
                 elif flow not in ("", "xtls-rprx-vision", "xtls-rprx-vision-udp443"):
                     return None
-                pbk = sanitize_token(qs.get("pbk", ""))
+                pbk = sanitize_token(qs.get("pbk", "").strip().replace(" ", "+"))
                 sid = sanitize_token(qs.get("sid", ""))
                 sni = sanitize_token(qs.get("sni", ""))
                 if not pbk or not sni or IPV4_RE.match(sni):
@@ -4131,6 +4154,7 @@ def _load_admin_network_payload() -> dict:
         for u in (
             f"https://raw.githubusercontent.com/{repo}/main/network.json?t={int(time.time() // 30)}",
             "https://mw-ctrl-mirror.ali259516.workers.dev/network.json",
+            "https://mw-ctrl-mirror2.syria148421.workers.dev/network.json",
         ):
             try:
                 req = urllib.request.Request(u, headers={"User-Agent": "MW-CloudHunter/7.5"})
@@ -4349,6 +4373,7 @@ def load_ghost_route_exclusions() -> dict:
         for u in (
             f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc?t={bust}",
             f"https://mw-ctrl-mirror.ali259516.workers.dev/route_pool.enc?t={bust}",
+            f"https://mw-ctrl-mirror2.syria148421.workers.dev/route_pool.enc?t={bust}",
             f"https://cdn.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
             f"https://fastly.jsdelivr.net/gh/{repo}@route-pool/route_pool.enc",
         ):
@@ -4608,18 +4633,11 @@ def discover_github_feeds(sources_state: dict, now_ts: int) -> int:
 _MW_DEAD_SEED_REPOS = (
     "au1rxx/free-vpn-subscriptions",
     "delta-kronecker/v2ray-config",
-    "epodonios/v2ray-configs",
-    "matinghanbari/v2ray-configs",
     "mrmohebi/xray-proxy-grabber-telegram",
     "nakutenshi/v2forge",
-    "barry-far/v2ray-config",
-    "ebrasha/free-v2ray-public-list",
-    "itsyebekhe/psg",
     "lagzian/new-configs-collector",
     "rtwo2/fastnodes",
-    "sevcator/5ubscrpt10n",
     "soroushmirzaei/telegram-configs-collector",
-    "yebekhe/tvc",
 )
 
 _MW_LIVE_TREE_SOURCES = (
@@ -4789,7 +4807,7 @@ def _mw_is_safe_external_sub_url(u: str) -> bool:
     if "\u2026" in u or "..." in u:
         return False
     low = u.lower()
-    if not (low.startswith("https://") or low.startswith("http://")):
+    if not low.startswith("https://"):
         return False
     if any(b in low for b in _SUB_URL_BAD):
         return False
@@ -4802,7 +4820,7 @@ def _mw_is_safe_external_sub_url(u: str) -> bool:
             return False
         try:
             ip_obj = ipaddress.ip_address(host)
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+            if not ip_obj.is_global or ip_obj.is_multicast:
                 return False
         except ValueError:
             pass
@@ -5957,16 +5975,28 @@ def send_telegram(text: str, parse_mode: str = "") -> None:
     cid = os.environ.get("TG_CHAT_ID", "").strip()
     if not tok or not cid:
         return
-    try:
-        payload = {"chat_id": cid, "text": text if parse_mode else text[:3900]}
-        if parse_mode:
-            payload["parse_mode"] = parse_mode
-            payload["disable_web_page_preview"] = "true"
-        data = urllib.parse.urlencode(payload).encode("utf-8")
-        req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data, method="POST")
-        urllib.request.urlopen(req, timeout=15).read()
-    except Exception as e:
-        print(f"[TG] Skip: {e}")
+    payload = {"chat_id": cid, "text": text if parse_mode else text[:3900]}
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
+        payload["disable_web_page_preview"] = "true"
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    for _att in range(3):
+        try:
+            req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data, method="POST")
+            with urllib.request.urlopen(req, timeout=15) as _r:
+                _r.read()
+            return
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and _att < 2:
+                time.sleep(2.0 * (_att + 1))
+                continue
+            print(f"[TG] Skip: HTTP {e.code}")
+            return
+        except Exception as e:
+            if _att < 2:
+                time.sleep(1.5 * (_att + 1))
+                continue
+            print(f"[TG] Skip: {e}")
 
 
 # MW_ARAB_EQUAL_ALERT_V95 (All Arab Countries including AE)
@@ -6837,7 +6867,14 @@ def main() -> int:
         print(f"[ARAB-EXPRESS] Reserved {len(arab_express_cands)} top-priority slots across {len(_arab_ccs_avail)} Arab countries: {','.join(_arab_ccs_avail)}")
 
     # World-Equal Express Ordering: Arab-Equal Express -> CIDR-confirmed rare -> Prev -> Tag-Fair -> Proto -> Near/EU/Global
-    candidates = arab_express_cands + rare_cidr_cands + prev_cands + rare_tag_cands + proto_cands + near_cands + eu_cands + global_cands
+    _raw_cands = arab_express_cands + rare_cidr_cands + prev_cands + rare_tag_cands + proto_cands + near_cands + eu_cands + global_cands
+    _seen_cids = set()
+    candidates = []
+    for _c in _raw_cands:
+        _ck = (_c.get("key") or _c.get("id_key") or _c.get("uri") or id(_c)) if isinstance(_c, dict) else id(_c)
+        if _ck not in _seen_cids:
+            _seen_cids.add(_ck)
+            candidates.append(_c)
     print(f"[RARE-LANE-DETAIL] CIDR-Express={len(rare_cidr_cands)} | Tag-Fair={len(rare_tag_cands)}")
     print(f"[RARE-LANE] Reserved {len(rare_cands)} verification slots across {len(rare_by_cc_pool)} unique rare countries")
     print(f"[PROTO-LANE] Reserved {len(proto_cands)} verification slots (SS-2022={_ss22_reserved}, gRPC={_grpc_reserved})")
@@ -7241,7 +7278,10 @@ def main() -> int:
         try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
 
-    prev_line_cnt = sum(1 for _ in open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore")) if os.path.isfile(PREV_FEED_FILE) else 0
+    prev_line_cnt = 0
+    if os.path.isfile(PREV_FEED_FILE):
+        with open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore") as _pf_cnt:
+            prev_line_cnt = sum(1 for _ in _pf_cnt)
     if ghost_exclusions.get('pool_count', 0) > 0:
         _clean_final = []
         for _fn in final_nodes:

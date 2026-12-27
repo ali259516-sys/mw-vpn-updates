@@ -64,6 +64,9 @@ HARD_WHITELIST = [
     "syriatel.sy", "mtnsyr.com", "ecash-sy.com", "fatora.sy", "syriatelcash.sy",
     "cbs-bank.sy", "bemo.sy", "albaraka.com.sy", "cham-bank.com",
     "mw-ctrl-mirror.ali259516.workers.dev",
+    "mw-ctrl-mirror2.syria148421.workers.dev",
+    "mw-gh-relay.ali259516.workers.dev",
+    "mw-cron-trigger.ali259516.workers.dev",
     "mw-beacon.syria148421.workers.dev",
     "mw-vip1.ali259516.workers.dev",
     "mw-vip2.syria148421.workers.dev",
@@ -234,7 +237,7 @@ def merge_cidr4(raw_cidrs: list[tuple[str, int]]) -> list[tuple[int, int, int]]:
             net = ipaddress.IPv4Network(cidr_s.strip(), strict=False)
         except Exception:
             continue
-        if net.is_private or net.is_loopback or net.is_multicast or net.is_reserved:
+        if not net.is_global or net.is_multicast:
             continue
         mask = fl & 0xFF
         if mask == 0:

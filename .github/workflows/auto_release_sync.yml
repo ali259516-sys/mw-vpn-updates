@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: mw-auto-release-sync
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync-and-purge:

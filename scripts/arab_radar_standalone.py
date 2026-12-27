@@ -369,8 +369,20 @@ def discover_github_arab_urls(state: dict, existing_urls: set, now_ep: int) -> i
     return added
 
 
+def _parse_qs_raw(query: str) -> dict:
+    out = {}
+    for pair in (query or "").split("&"):
+        if "=" not in pair:
+            continue
+        k, v = pair.split("=", 1)
+        kl = urllib.parse.unquote(k).strip().lower()
+        if kl and kl not in out:
+            out[kl] = urllib.parse.unquote(v).strip()
+    return out
+
+
 def _build_stream_settings(net: str, sec: str, q: dict, host: str):
-    net = "xhttp" if net == "splithttp" else net
+    net = "tcp" if net == "raw" else ("xhttp" if net == "splithttp" else net)
     if net not in ("tcp", "ws", "grpc", "httpupgrade", "xhttp") or sec not in ("tls", "reality", "none"):
         return None
     stream = {"network": net, "security": sec}
@@ -447,7 +459,7 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
             uid = urllib.parse.unquote(p.username or "").strip()
             if not host or not (1 <= port <= 65535) or not UUID_RE.fullmatch(uid):
                 return None
-            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            q = _parse_qs_raw(p.query)
             net = (q.get("type") or "tcp").strip().lower()
             sec = (q.get("security") or "none").strip().lower()
             # MW_ARAB_VLESS_TLS_ONLY
@@ -501,7 +513,7 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
             pwd = urllib.parse.unquote(p.username or "").strip()
             if not host or not (1 <= port <= 65535) or not pwd:
                 return None
-            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            q = _parse_qs_raw(p.query)
             net = (q.get("type") or "tcp").strip().lower()
             stream = _build_stream_settings(net, "tls", q, host)
             if not stream:
@@ -540,7 +552,7 @@ def parse_uri_flat(raw_line: str, feed_hint=None):
                 auth = f"{auth}:{urllib.parse.unquote(p.password)}"
             if not host or not (1 <= port <= 65535) or not auth:
                 return None
-            q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(p.query, keep_blank_values=True).items()}
+            q = _parse_qs_raw(p.query)
             obfs = (q.get("obfs") or "").strip().lower()
             obfs_pwd = (q.get("obfs-password") or "").strip()
             if obfs and obfs != "none" and not (obfs == "salamander" and obfs_pwd):
@@ -656,12 +668,16 @@ def verify_arab_node(item, deadline: float):
     }
     proc = None
     cfg_path = None
+    err_path = None
+    err_f = None
     base_curl = ["curl", "-sS", "--http1.1", "--max-filesize", "131072", "--socks5-hostname", f"127.0.0.1:{socks_port}"]
     try:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(cfg, tf)
             cfg_path = tf.name
-        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        err_path = cfg_path + ".err"
+        err_f = open(err_path, "wb")
+        proc = subprocess.Popen(["xray", "run", "-c", cfg_path], stdout=err_f, stderr=subprocess.STDOUT)
         if not wait_port(socks_port, proc, 2.5):
             err_msg = ""
             try:
@@ -672,8 +688,11 @@ def verify_arab_node(item, deadline: float):
                     except Exception:
                         proc.kill()
                         proc.wait(timeout=0.5)
-                if proc.stdout:
-                    err_msg = proc.stdout.read(2048).decode("utf-8", errors="ignore")
+                err_f.flush()
+                err_f.close()
+                err_f = None
+                with open(err_path, "rb") as _efr:
+                    err_msg = _efr.read(2048).decode("utf-8", errors="ignore")
             except Exception:
                 pass
             _diag_inc("xray_fail", proto=ob["protocol"].upper(), err=err_msg or "xray_port_timeout")
@@ -738,11 +757,17 @@ def verify_arab_node(item, deadline: float):
                     proc.kill()
                 except Exception:
                     pass
-        if cfg_path and os.path.exists(cfg_path):
+        if err_f is not None:
             try:
-                os.remove(cfg_path)
+                err_f.close()
             except Exception:
                 pass
+        for _rmp in (cfg_path, err_path):
+            if _rmp and os.path.exists(_rmp):
+                try:
+                    os.remove(_rmp)
+                except Exception:
+                    pass
 
 
 def tg_send_message(token: str, chat_id: str, text: str, parse_mode=None):
@@ -751,9 +776,25 @@ def tg_send_message(token: str, chat_id: str, text: str, parse_mode=None):
     if parse_mode:
         body_dict["parse_mode"] = parse_mode
     payload = json.dumps(body_dict).encode("utf-8")
-    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return r.status == 200
+    last_err = None
+    for att in range(3):
+        try:
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status == 200
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (429, 500, 502, 503, 504) and att < 2:
+                time.sleep(2.0 * (att + 1))
+                continue
+            raise
+        except Exception as e:
+            last_err = e
+            if att < 2:
+                time.sleep(1.5 * (att + 1))
+                continue
+            raise
+    raise last_err
 
 
 def tg_send_document(token: str, chat_id: str, filename: str, content: bytes, caption: str):

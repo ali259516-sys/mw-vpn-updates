@@ -73,6 +73,33 @@ def verify_remote_release_apk(apk_url: str, expected_size: int):
             raise last_err
     raise last_err
 
+def apk_meta_unchanged_from_prev(apk_url: str, apk_sha: str, apk_size: int) -> bool:
+    try:
+        repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base_ref = "HEAD~1"
+        ev_path = os.environ.get("GITHUB_EVENT_PATH", "").strip()
+        if ev_path and os.path.isfile(ev_path):
+            try:
+                with open(ev_path, "r", encoding="utf-8") as _ef:
+                    _ev = json.load(_ef)
+                _bef = str(_ev.get("before") or "").strip()
+                if len(_bef) == 40 and set(_bef) != {"0"}:
+                    base_ref = _bef
+            except Exception:
+                pass
+        prev_raw = subprocess.check_output(
+            ["git", "show", f"{base_ref}:update.json"],
+            cwd=repo_dir, stderr=subprocess.DEVNULL, text=True
+        )
+        prev_obj = json.loads(prev_raw)
+        return (
+            str(prev_obj.get("apk_url", "")).strip() == apk_url
+            and str(prev_obj.get("apk_sha256", "")).strip().lower() == apk_sha
+            and int(prev_obj.get("apk_size", 0) or 0) == apk_size
+        )
+    except Exception:
+        return False
+
 def check_prev_seq(fname: str, new_seq: int):
     try:
         prev_raw = subprocess.check_output(
@@ -136,8 +163,11 @@ def main():
     apk_source_tag = "local"
     if is_cf_mirror_apk or is_gh_release:
         apk_source_tag = "CF-Mirror-APK" if is_cf_mirror_apk else "GitHub-Release"
+        force_apk = os.environ.get("MW_FORCE_APK_VERIFY", "0").strip() == "1"
         if os.environ.get("MW_OFFLINE_VERIFY", "0").strip() == "1":
             print(f"  [INFO] Offline verify mode: skipped remote SHA-256 fetch for {apk_fname}")
+        elif not force_apk and apk_meta_unchanged_from_prev(apk_url, apk_sha, apk_size):
+            print(f"  [INFO] APK unchanged from base commit ({apk_fname}) — skipped remote download (ECDSA strictly verified)")
         else:
             real_size, real_sha = verify_remote_release_apk(apk_url, apk_size)
             if real_size != apk_size:
