@@ -63,7 +63,7 @@ jobs:
         id: build
         run: |
           set -euo pipefail
-          python3 scripts/adshield_builder.py --out /tmp/adshield.bin --gzip | tee /tmp/adshield_build.log
+          python3 -u scripts/adshield_builder.py --out /tmp/adshield.bin --gzip | tee /tmp/adshield_build.log
           BIN_BYTES="$(stat -c%s /tmp/adshield.bin)"
           GZ_BYTES="$(stat -c%s /tmp/adshield.bin.gz)"
           if [ "$BIN_BYTES" -lt 102400 ]; then

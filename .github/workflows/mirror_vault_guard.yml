@@ -51,12 +51,12 @@ jobs:
 
       - name: Verify ECDSA Signatures (if main)
         if: env.EVENT_BRANCH == 'main' && hashFiles('scripts/verify_policy.py') != ''
-        run: python3 scripts/verify_policy.py update.json
+        run: python3 -u scripts/verify_policy.py update.json
 
       - name: Mirror to GitLab & Send Telegram Notification
         run: |
           if [ -f _main_scripts/scripts/mirror_and_alert.py ]; then
-            python3 _main_scripts/scripts/mirror_and_alert.py
+            python3 -u _main_scripts/scripts/mirror_and_alert.py
           else
-            python3 scripts/mirror_and_alert.py
+            python3 -u scripts/mirror_and_alert.py
           fi

@@ -168,18 +168,28 @@ FEEDS = [
 MAIN_VIP_URLS = [
     "https://raw.githubusercontent.com/ali259516-sys/mw-vpn-updates/feeds/vip_clean.enc",
     "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@feeds/vip_clean.enc",
+    "https://fastly.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@feeds/vip_clean.enc",
+    "https://gcore.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@feeds/vip_clean.enc",
+    "https://mw-ctrl-mirror.ali259516.workers.dev/vip_clean.enc",
+    "https://mw-ctrl-mirror2.syria148421.workers.dev/vip_clean.enc",
     "https://raw.githubusercontent.com/ali259516-sys/mw-vpn-updates/feeds/vip_clean.txt",
 ]
 
 PREV_ROUTE_POOL_URLS = [
     "https://raw.githubusercontent.com/ali259516-sys/mw-vpn-updates/route-pool/route_pool.enc",
     "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc",
+    "https://fastly.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc",
+    "https://gcore.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/route_pool.enc",
+    "https://mw-ctrl-mirror.ali259516.workers.dev/route_pool.enc",
+    "https://mw-ctrl-mirror2.syria148421.workers.dev/route_pool.enc",
 ]
 
 # MW_RP_AUTOHEAL_V1 — Self-healing feeds (Circuit Breaker + 24h Capped Discovery + gRPC/SS2022 Quota)
 RP_STATE_URLS = [
     "https://raw.githubusercontent.com/ali259516-sys/mw-vpn-updates/route-pool/rp_sources_state.json",
     "https://cdn.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/rp_sources_state.json",
+    "https://fastly.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/rp_sources_state.json",
+    "https://gcore.jsdelivr.net/gh/ali259516-sys/mw-vpn-updates@route-pool/rp_sources_state.json",
 ]
 RP_DISCOVERY_INTERVAL_SEC = 86400
 RP_DISCOVERY_BUDGET_SEC = 12.0

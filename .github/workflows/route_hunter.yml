@@ -43,7 +43,7 @@ jobs:
         # MW_RH_AUTOHEAL_WF_V1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/route_pool_global_clean.py
+        run: python3 -u scripts/route_pool_global_clean.py
       - name: Publish encrypted-only orphan route-pool branch
         id: publish_rp
         env:
