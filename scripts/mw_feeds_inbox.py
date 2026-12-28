@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""
+MW VPN Smart Dynamic Feeds Auto-Inbox Engine (v1.2)
+- Dedicated isolated branch `feeds-inbox` -> `feeds_inbox.enc` (AES-256-GCM V1).
+- Receives curated, Jaccard-deduplicated feeds from Global Dynamic Feeds Radar.
+- Canonical Feed URL fingerprint unifying GitHub Raw (with/without refs/heads/)
+  and jsDelivr mirrors (cdn/fastly/gcore), root-slash parity, blank-value query flags,
+  with strict HTTPS, no-userinfo, RFC hostname & global-host (IPv4/IPv6/mapped) gate.
+- Honors Admin Suite 7-day blocklist (`blocked`) while letting manual feeds in
+  live `update.json` always take precedence.
+- 36h active-tier score ranking + 5h touch refresh + CAS retry + auto mirror sync.
+"""
+import base64
+import ipaddress
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE and _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+try:
+    from mw_feed_crypto import decrypt_text as _dec_v1, encrypt_text as _enc_v1
+except Exception:
+    try:
+        from scripts.mw_feed_crypto import decrypt_text as _dec_v1, encrypt_text as _enc_v1
+    except Exception:
+        _dec_v1 = None
+        _enc_v1 = None
+
+OWNER = os.environ.get("MW_GH_OWNER", "ali259516-sys")
+REPO = os.environ.get("MW_GH_REPO", "mw-vpn-updates")
+INBOX_BRANCH = "feeds-inbox"
+INBOX_PATH = "feeds_inbox.enc"
+MAX_INBOX_FEEDS = 40
+MAX_BLOCKED_ENTRIES = 500
+INBOX_TTL_SEC = 72 * 3600
+ACTIVE_TIER_SEC = 36 * 3600
+TOUCH_REFRESH_SEC = 5 * 3600
+
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_JSDELIVR_HOSTS = frozenset({
+    "cdn.jsdelivr.net",
+    "fastly.jsdelivr.net",
+    "gcore.jsdelivr.net",
+    "testingcf.jsdelivr.net",
+    "quantil.jsdelivr.net",
+    "originfastly.jsdelivr.net",
+})
+_BAD_HOST_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home", ".arpa")
+_RFC_HOST_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+
+
+def _b64_flex(s: str) -> bytes:
+    s = (s or "").strip().replace("-", "+").replace("_", "/")
+    s += "=" * (-len(s) % 4)
+    return base64.b64decode(s)
+
+
+def _is_global_feed_host(host: str) -> bool:
+    h = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not h or len(h) > 253 or h == "localhost" or any(h.endswith(sfx) for sfx in _BAD_HOST_SUFFIXES):
+        return False
+    try:
+        ip = ipaddress.ip_address(h)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if (
+            not ip.is_global
+            or ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            return False
+        if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+            return False
+        return True
+    except ValueError:
+        if not _RFC_HOST_RE.fullmatch(h):
+            return False
+        tld = h.rsplit(".", 1)[-1]
+        if tld.isdigit() or len(tld) < 2:
+            return False
+        return True
+
+
+def is_supported_feed_url(url: str) -> bool:
+    u = (url or "").strip()
+    if not u or len(u) > 1024 or any(ch.isspace() for ch in u):
+        return False
+    try:
+        p = urllib.parse.urlsplit(u)
+        if p.scheme.lower() != "https":
+            return False
+        if p.username is not None or p.password is not None:
+            return False
+        host = (p.hostname or "").strip().lower()
+        if not _is_global_feed_host(host):
+            return False
+        if p.port is not None and not (1 <= int(p.port) <= 65535):
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def canonical_feed_url(url: str) -> str:
+    """
+    Canonical feed key matching AdminGitHubClient.canonicalFeedUrl() in Java:
+    - Unifies raw.githubusercontent.com/<o>/<r>/[refs/heads/]<b>/<path>
+      and <cdn>.jsdelivr.net/gh/<o>/<r>@<b>/<path> -> ghraw://<o>/<r>/<b>/<path>
+    - Strips fragment, default :443 port, redundant & trailing slashes, sorts query
+      params (preserving blank-value flag params like ?v2ray / ?clash).
+    """
+    u = (url or "").strip()
+    if not is_supported_feed_url(u):
+        return ""
+    try:
+        p = urllib.parse.urlsplit(u.split("#", 1)[0].strip())
+        host = (p.hostname or "").strip().lower().rstrip(".")
+        port = p.port
+        port_s = "" if (port is None or port == 443) else f":{port}"
+        raw_path = urllib.parse.unquote(p.path or "")
+        norm_path = re.sub(r"/{2,}", "/", raw_path).rstrip("/")
+
+        # Unify GitHub raw and jsDelivr mirrors when no custom query alters content
+        if not port_s and not p.query:
+            if host == "raw.githubusercontent.com":
+                segs = [s for s in norm_path.split("/") if s]
+                if len(segs) >= 6 and segs[2] == "refs" and segs[3] == "heads":
+                    o, r, br = segs[0].lower(), segs[1].lower(), segs[4]
+                    rel = "/".join(segs[5:])
+                    return f"ghraw://{o}/{r}/{br}/{rel}"
+                if len(segs) >= 4:
+                    o, r, br = segs[0].lower(), segs[1].lower(), segs[2]
+                    rel = "/".join(segs[3:])
+                    return f"ghraw://{o}/{r}/{br}/{rel}"
+            elif host in _JSDELIVR_HOSTS and norm_path.startswith("/gh/"):
+                segs = [s for s in norm_path.split("/") if s]
+                # /gh/<owner>/<repo>@<branch>/<path...>
+                if len(segs) >= 4 and segs[0] == "gh" and "@" in segs[2]:
+                    o = segs[1].lower()
+                    repo_p, br = segs[2].split("@", 1)
+                    if repo_p and br:
+                        rel = "/".join(segs[3:])
+                        return f"ghraw://{o}/{repo_p.lower()}/{br}/{rel}"
+
+        q_pairs = urllib.parse.parse_qsl(p.query, keep_blank_values=True)
+        q_pairs.sort()
+        q_str = urllib.parse.urlencode(q_pairs)
+        host_fmt = f"[{host}]" if ":" in host else host
+        base = f"https://{host_fmt}{port_s}{norm_path}"
+        return f"{base}?{q_str}" if q_str else base
+    except Exception:
+        return ""
+
+
+def _rank_inbox_feed(item: dict, now_ts: int) -> tuple:
+    ts = int(item.get("ts") or 0)
+    active_tier = 1 if (now_ts - ts) <= ACTIVE_TIER_SEC else 0
+    return (active_tier, float(item.get("score") or 0.0), float(item.get("alive") or 0.0), ts)
+
+
+def _prune_block_map(raw_map, now_ts: int) -> dict:
+    if not isinstance(raw_map, dict):
+        return {}
+    clean = []
+    for k, v in raw_map.items():
+        ks = str(k or "").strip()
+        try:
+            exp = int(v)
+        except Exception:
+            continue
+        if ks and exp > now_ts:
+            clean.append((ks, exp))
+    if len(clean) > MAX_BLOCKED_ENTRIES:
+        clean.sort(key=lambda kv: kv[1], reverse=True)
+        clean = clean[:MAX_BLOCKED_ENTRIES]
+    return dict(clean)
+
+
+def _gh_api(method: str, path: str, token: str, payload=None, timeout: int = 18, retries: int = 3):
+    url = f"https://api.github.com/repos/{OWNER}/{REPO}{path}"
+    hdrs = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Cache-Control": "no-cache",
+        "User-Agent": "MW-FeedsInbox/1.2",
+    }
+    if token:
+        hdrs["Authorization"] = f"Bearer {token}"
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        hdrs["Content-Type"] = "application/json"
+
+    for att in range(1, retries + 1):
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw.decode("utf-8")) if raw else {})
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read(300).decode("utf-8", errors="ignore")
+            finally:
+                try:
+                    e.close()
+                except Exception:
+                    pass
+            ra = (e.headers.get("Retry-After") or "").strip() if e.headers else ""
+            if e.code in (429, 500, 502, 503, 504) and att < retries:
+                time.sleep(min(float(ra) if ra.isdigit() else (1.5 * att), 10.0))
+                continue
+            return e.code, {"error": body}
+        except Exception as ex:
+            if att < retries:
+                time.sleep(1.5 * att)
+                continue
+            return 0, {"error": str(ex)}
+    return 0, {"error": "retries_exhausted"}
+
+
+def _trigger_mirror_sync(token: str) -> None:
+    """Best-effort dispatch of sync_ctrl_mirror.yml so M1/M2 KV refresh immediately."""
+    try:
+        st, _ = _gh_api(
+            "POST",
+            "/actions/workflows/sync_ctrl_mirror.yml/dispatches",
+            token,
+            payload={"ref": "main"},
+            timeout=12,
+            retries=1,
+        )
+        if st in (200, 201, 204):
+            print("[FEEDS-INBOX] Dispatched sync_ctrl_mirror.yml -> M1/M2 KV.", flush=True)
+    except Exception:
+        pass
+
+
+def _load_live_manual_feed_keys(token: str) -> set:
+    """Fetch live update.json -> ext_b64 -> feeds and return set of canonical keys."""
+    live_keys = set()
+    bust = int(time.time())
+    upd_obj = None
+    urls = [
+        f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/update.json?t={bust}",
+        f"https://mw-ctrl-mirror.ali259516.workers.dev/update.json?nocache=1&t={bust}",
+        f"https://mw-ctrl-mirror2.syria148421.workers.dev/update.json?nocache=1&t={bust}",
+    ]
+    for u in urls:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "MW-FeedsInbox/1.2", "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                obj = json.loads(r.read().decode("utf-8", errors="ignore"))
+                if isinstance(obj, dict):
+                    upd_obj = obj
+                    break
+        except Exception:
+            continue
+
+    if upd_obj is None and token:
+        st, fobj = _gh_api("GET", "/contents/update.json?ref=main", token, retries=2)
+        if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
+            try:
+                upd_obj = json.loads(base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore"))
+            except Exception:
+                upd_obj = None
+
+    if not isinstance(upd_obj, dict):
+        print("[FEEDS-INBOX] WARN: could not fetch live update.json; proceeding with inbox-only dedup.", flush=True)
+        return live_keys
+
+    try:
+        ext_b64 = str(upd_obj.get("ext_b64") or "").strip()
+        if not ext_b64:
+            return live_keys
+        ext_obj = json.loads(_b64_flex(ext_b64).decode("utf-8", errors="ignore"))
+        feeds_arr = ext_obj.get("feeds")
+        if isinstance(feeds_arr, list):
+            for fu in feeds_arr:
+                if not isinstance(fu, str):
+                    continue
+                ck = canonical_feed_url(fu)
+                if ck:
+                    live_keys.add(ck)
+    except Exception as ex:
+        print(f"[FEEDS-INBOX] WARN: failed decoding live feeds: {ex}", flush=True)
+    return live_keys
+
+
+def _ensure_inbox_branch(token: str) -> bool:
+    st, _ = _gh_api("GET", f"/git/ref/heads/{INBOX_BRANCH}", token, retries=2)
+    if st == 200:
+        return True
+    if st != 404:
+        return False
+    st_b, b_o = _gh_api("POST", "/git/blobs", token, payload={
+        "content": "MW VPN Dynamic Feeds Auto-Inbox Branch\n",
+        "encoding": "utf-8",
+    }, retries=2)
+    if st_b not in (200, 201) or not b_o.get("sha"):
+        return False
+    st_t, t_o = _gh_api("POST", "/git/trees", token, payload={
+        "tree": [{"path": "README.md", "mode": "100644", "type": "blob", "sha": b_o["sha"]}],
+    }, retries=2)
+    if st_t not in (200, 201) or not t_o.get("sha"):
+        return False
+    st_c, c_o = _gh_api("POST", "/git/commits", token, payload={
+        "message": "Init feeds-inbox branch",
+        "tree": t_o["sha"],
+        "parents": [],
+    }, retries=2)
+    if st_c not in (200, 201) or not c_o.get("sha"):
+        return False
+    st_r, _ = _gh_api("POST", "/git/refs", token, payload={
+        "ref": f"refs/heads/{INBOX_BRANCH}",
+        "sha": c_o["sha"],
+    }, retries=2)
+    return st_r in (200, 201, 422)
+
+
+def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
+    """
+    candidates: list of dicts {'url': str, 'cat': str, 'cc': str, 'score': float, 'alive': float, 'rtt': int, 'nodes': int}
+    Returns {'synced': bool, 'added': int, 'total': int, 'blocked': int, 'badges': dict}.
+    """
+    empty_res = {"synced": False, "added": 0, "total": 0, "blocked": 0, "badges": {}}
+    if not candidates:
+        return empty_res
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token:
+        print("[FEEDS-INBOX] WARN: GITHUB_TOKEN missing; skipping feeds inbox sync.", flush=True)
+        return empty_res
+    if _enc_v1 is None or _dec_v1 is None:
+        print("[FEEDS-INBOX] WARN: mw_feed_crypto/cryptography unavailable; skipping feeds inbox sync.", flush=True)
+        return empty_res
+
+    now_ts = int(time.time())
+    live_keys = _load_live_manual_feed_keys(token)
+
+    if not _ensure_inbox_branch(token):
+        print(f"[FEEDS-INBOX] WARN: branch '{INBOX_BRANCH}' unavailable; skipping sync.", flush=True)
+        return empty_res
+
+    for cas_try in range(1, 4):
+        badges = {}
+        st, fobj = _gh_api("GET", f"/contents/{INBOX_PATH}?ref={INBOX_BRANCH}", token, retries=2)
+        if st not in (200, 404):
+            print(f"[FEEDS-INBOX] WARN: failed reading {INBOX_BRANCH}/{INBOX_PATH} (HTTP {st})", flush=True)
+            return empty_res
+        existing_sha = fobj.get("sha") if st == 200 and isinstance(fobj, dict) else None
+        inbox_items = []
+        raw_blocked = {}
+        if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
+            try:
+                raw_enc = base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore").strip()
+                if raw_enc:
+                    dec_obj = json.loads(_dec_v1(raw_enc))
+                    if isinstance(dec_obj, dict):
+                        if isinstance(dec_obj.get("items"), list):
+                            inbox_items = dec_obj["items"]
+                        if isinstance(dec_obj.get("blocked"), dict):
+                            raw_blocked = dec_obj["blocked"]
+            except Exception as ex:
+                print(f"[FEEDS-INBOX] WARN: reset corrupted inbox ({ex})", flush=True)
+                inbox_items = []
+
+        blocked = _prune_block_map(raw_blocked, now_ts)
+        dirty = (existing_sha is None) or (len(blocked) != len(raw_blocked))
+
+        kept = []
+        inbox_ck = {}
+        for it in inbox_items:
+            if not isinstance(it, dict):
+                dirty = True
+                continue
+            iu = str(it.get("url") or "").strip()
+            ts = int(it.get("ts") or 0)
+            if not iu or not is_supported_feed_url(iu) or (now_ts - ts) > INBOX_TTL_SEC:
+                dirty = True
+                continue
+            ck = canonical_feed_url(iu)
+            if not ck or ck in live_keys or ck in blocked or ck in inbox_ck:
+                dirty = True
+                continue
+            inbox_ck[ck] = len(kept)
+            kept.append(it)
+
+        added_cks = {}
+
+        for c in candidates:
+            url = str(c.get("url") or "").strip()
+            if not url or url in badges or not is_supported_feed_url(url):
+                continue
+            ck = canonical_feed_url(url)
+            if not ck:
+                continue
+            # Live manual feeds always take precedence over prior blocklist entries
+            if ck in live_keys:
+                badges[url] = "♻️ موجود يدوياً"
+                continue
+            if ck in blocked:
+                badges[url] = "🚫 مستبعد من الإدارة"
+                continue
+            if ck in inbox_ck:
+                idx = inbox_ck[ck]
+                if 0 <= idx < len(kept):
+                    old_ts = int(kept[idx].get("ts") or 0)
+                    old_sc = float(kept[idx].get("score") or 0.0)
+                    new_sc = round(float(c.get("score") or 0.0), 1)
+                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_sc > old_sc + 3.0:
+                        kept[idx]["ts"] = now_ts
+                        kept[idx]["score"] = new_sc
+                        kept[idx]["alive"] = round(float(c.get("alive") or 0.0), 3)
+                        kept[idx]["rtt"] = int(c.get("rtt") or 0)
+                        kept[idx]["nodes"] = int(c.get("nodes") or 0)
+                        dirty = True
+                badges[url] = "📥 بالمصادر التلقائية"
+                continue
+
+            kept.append({
+                "url": url,
+                "cat": str(c.get("cat") or "global").strip().lower(),
+                "cc": str(c.get("cc") or "").strip().upper(),
+                "src": source_tag,
+                "score": round(float(c.get("score") or 0.0), 1),
+                "alive": round(float(c.get("alive") or 0.0), 3),
+                "rtt": int(c.get("rtt") or 0),
+                "nodes": int(c.get("nodes") or 0),
+                "ts": now_ts,
+            })
+            inbox_ck[ck] = len(kept) - 1
+            added_cks[url] = ck
+            badges[url] = "✅ مضاف للمصادر"
+            dirty = True
+
+        if not dirty:
+            return {
+                "synced": True,
+                "added": 0,
+                "total": len(kept),
+                "blocked": len(blocked),
+                "badges": badges,
+            }
+
+        kept.sort(key=lambda x: _rank_inbox_feed(x, now_ts), reverse=True)
+        kept = kept[:MAX_INBOX_FEEDS]
+        final_cks = {canonical_feed_url(str(x.get("url") or "")) for x in kept}
+        for u_add, ck_add in added_cks.items():
+            if ck_add not in final_cks:
+                badges[u_add] = "⚠️ ممتلئ (تجاوز الحد)"
+
+        added_count = sum(1 for v in badges.values() if v == "✅ مضاف للمصادر")
+        payload_json = json.dumps(
+            {
+                "v": 1,
+                "updated_at": now_ts,
+                "items": kept,
+                "blocked": blocked,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        enc_str = _enc_v1(payload_json)
+        put_body = {
+            "message": f"Dynamic Feeds Auto-Inbox ({source_tag}): +{added_count} new, {len(kept)} live",
+            "content": base64.b64encode((enc_str + "\n").encode("utf-8")).decode("ascii"),
+            "branch": INBOX_BRANCH,
+        }
+        if existing_sha:
+            put_body["sha"] = existing_sha
+
+        st_p, resp_p = _gh_api("PUT", f"/contents/{INBOX_PATH}", token, payload=put_body, retries=2)
+        if st_p in (200, 201):
+            print(
+                f"[FEEDS-INBOX] Synced +{added_count} new feed(s) -> {INBOX_BRANCH}/{INBOX_PATH} (total={len(kept)}, blocked={len(blocked)})",
+                flush=True,
+            )
+            _trigger_mirror_sync(token)
+            return {
+                "synced": True,
+                "added": added_count,
+                "total": len(kept),
+                "blocked": len(blocked),
+                "badges": badges,
+            }
+        if st_p in (409, 422) and cas_try < 3:
+            print(f"[FEEDS-INBOX] CAS conflict (HTTP {st_p}), retrying {cas_try + 1}/3...", flush=True)
+            time.sleep(1.5 * cas_try)
+            continue
+
+        print(f"[FEEDS-INBOX] WARN: push failed (HTTP {st_p}): {resp_p}", flush=True)
+        for k, v in list(badges.items()):
+            if v == "✅ مضاف للمصادر":
+                badges[k] = "⚠️ بانتظار المزامنة"
+        return {
+            "synced": False,
+            "added": 0,
+            "total": len(kept),
+            "blocked": len(blocked),
+            "badges": badges,
+        }
+
+    return empty_res

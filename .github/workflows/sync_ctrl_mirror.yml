@@ -69,6 +69,7 @@ jobs:
               ("route-pool", "route_pool.enc", "text/plain"),
               ("feeds", "adshield.bin.gz", "application/gzip"),
               ("vip-inbox", "vip_inbox.enc", "text/plain"),
+              ("feeds-inbox", "feeds_inbox.enc", "text/plain"),
           ]
           for br, fn, ct in extra_files:
               raw_url = f"https://raw.githubusercontent.com/{repo}/{br}/{fn}?t={bust}"

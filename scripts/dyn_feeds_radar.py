@@ -1883,6 +1883,14 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
                 f"🧭 اكتشاف جديد: <b>{stats['newly_discovered']}</b> "
                 f"(🐙 GH: {stats['gh_found']} • ✈️ TG: {stats['tg_found']})"
             ),
+            *(
+                [
+                    f"📥 صندوق المصادر التلقائي: <b>+{stats['inbox_sync'].get('added', 0)}</b> جديد • <b>{stats['inbox_sync'].get('total', 0)}</b> مصدر حي"
+                    + (f" • 🚫 مستبعد: {stats['inbox_sync'].get('blocked', 0)}" if stats["inbox_sync"].get("blocked", 0) > 0 else "")
+                ]
+                if isinstance(stats.get("inbox_sync"), dict) and stats["inbox_sync"].get("synced")
+                else []
+            ),
             "━━━━━━━━━━━━━━━━━━━━",
         ])
     ]
@@ -2101,6 +2109,43 @@ def main() -> int:
 
     if selected:
         state["consec_empty_runs"] = 0
+        # MW_DYN_FEEDS_AUTO_INBOX_V1: Sync curated diverse feeds -> isolated feeds-inbox branch
+        inbox_sync_res = {}
+        try:
+            try:
+                import mw_feeds_inbox as _mfi
+            except ImportError:
+                from scripts import mw_feeds_inbox as _mfi
+            _g_c = [x for x in selected if x.get("category") == "global"]
+            _g_c.sort(key=lambda x: (-(x["score"] + (2.0 if len(x.get("proto_counts") or {}) >= 3 else (-2.5 if len(x.get("proto_counts") or {}) == 1 else 0.0))), -x["alive_ratio"], x["median_rtt"]))
+            _r_c = [x for x in selected if x.get("category") == "reality_vless"]
+            _r_c.sort(key=lambda x: (-(x["score"] + min(9.0, ((x.get("proto_counts") or {}).get("reality", 0) / max(1, x["unique_compat"])) * 6.0 + math.log10(max(1, (x.get("proto_counts") or {}).get("reality", 0))) * 2.2)), -x["alive_ratio"], x["median_rtt"]))
+            _c_c = [x for x in selected if x.get("category") == "country"]
+            _c_c.sort(key=lambda x: (-x["score"], -x["unique_compat"], x["median_rtt"]))
+            _curated = (
+                _pick_diverse(_g_c, limit=6, max_per_repo=1)
+                + _pick_diverse(_r_c, limit=5, max_per_repo=1)
+                + _pick_diverse(_c_c, limit=16, max_per_repo=3, unique_cc=True)
+            )
+            _seen_eu = set()
+            _inbox_cands = []
+            for _it in _curated:
+                _eu = str(_it.get("effective_url") or _it.get("url") or "").strip()
+                if not _eu or _eu in _seen_eu:
+                    continue
+                _seen_eu.add(_eu)
+                _inbox_cands.append({
+                    "url": _eu,
+                    "cat": str(_it.get("category") or "global"),
+                    "cc": str(_it.get("country_hint") or "").upper(),
+                    "score": float(_it.get("score") or 0.0),
+                    "alive": float(_it.get("alive_ratio") or 0.0),
+                    "rtt": int(_it.get("median_rtt") or 0),
+                    "nodes": int(_it.get("unique_compat") or 0),
+                })
+            inbox_sync_res = _mfi.sync_dynamic_feeds(_inbox_cands, source_tag="dyn_radar")
+        except Exception as _fex:
+            print(f"[FEEDS-INBOX] WARN: sync skipped ({_fex})", flush=True)
         msg_groups = build_telegram_messages(
             selected,
             passed,
@@ -2112,6 +2157,7 @@ def main() -> int:
                 "newly_discovered": newly_discovered,
                 "gh_found": gh_found,
                 "tg_found": tg_found,
+                "inbox_sync": inbox_sync_res,
             },
         )
         send_telegram_messages(msg_groups)

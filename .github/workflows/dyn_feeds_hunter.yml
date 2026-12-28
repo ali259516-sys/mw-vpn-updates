@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   dyn-feeds-radar:
@@ -28,6 +29,9 @@ jobs:
           key: dyn-feeds-radar-state-${{ github.run_id }}
           restore-keys: |
             dyn-feeds-radar-state-
+
+      - name: Ensure cryptography available
+        run: python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet --break-system-packages cryptography || pip3 install --quiet cryptography
 
       - name: Run Global Dynamic Feeds Radar & Notify Telegram
         env:
