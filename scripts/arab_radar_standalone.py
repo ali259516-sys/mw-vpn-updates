@@ -1008,11 +1008,27 @@ def main():
 
     # MW_TG_TAP_COPY_HTML_V1: Wrap each server URI in <code> for one-tap copy in Telegram
     html_lines = [html.escape(x) for x in lines]
+    # MW_VIP_INBOX_SYNC_V2
+    _vip_badges = {}
+    try:
+        try:
+            from mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
+        except ImportError:
+            from scripts.mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
+        _vip_cands = [
+            {"uri": _u.strip(), "cc": _v.get("cc", ""), "kbps": int(_v.get("speed_kbps") or 0), "rtt": int(_v.get("ttfb") or 0)}
+            for _v, _u in zip(dedup[:20], export_uris[:20]) if str(_u or "").strip()
+        ]
+        _vip_badges = _sync_vip_inbox(_vip_cands, source_tag="arab_radar")
+    except Exception as _ve:
+        print(f"[VIP-INBOX] skip: {_ve}", flush=True)
     cur_len = sum(len(x) + 1 for x in html_lines)
     for v, u in zip(dedup[:8], export_uris[:8]):
         _st = int(v.get("streak", 1))
         _badge = "🆕 جديد" if _st <= 1 else (f"🔁 مستمر (جولة {_st})" if _st == 2 else f"🔥 مستمر (جولة {_st})")
-        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s | {_badge}")
+        _vb = _vip_badges.get(str(u or "").strip(), "")
+        _vb_txt = f" | {_vb}" if _vb else ""
+        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s | {_badge}{_vb_txt}")
         code_u = f"<code>{html.escape(u)}</code>"
         if cur_len + len(hdr) + len(code_u) + 2 > 3950:
             break

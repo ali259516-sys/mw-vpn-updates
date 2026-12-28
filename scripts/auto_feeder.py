@@ -6173,8 +6173,27 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
         f"<i>اضغط على أي رابط لنسخه مباشرة لتطبيق الإدارة:</i>"
     )
 
+    # MW_VIP_INBOX_AUTO_V2
+    _vip_badges = {}
+    _prep_rows = []
+    for n in to_send:
+        cu = (_format_eg_gulf_copy_uri(n) or "").strip()
+        if cu:
+            _prep_rows.append((n, cu))
+    try:
+        try:
+            from mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
+        except ImportError:
+            from scripts.mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
+        _vip_cands = [
+            {"uri": cu, "cc": str(n.get("real_cc") or "").upper(), "kbps": int(n.get("kbps") or n.get("speed_kbps") or 0), "rtt": int(n.get("rtt") or n.get("rtt_ms") or 0)}
+            for n, cu in _prep_rows
+        ]
+        _vip_badges = _sync_vip_inbox(_vip_cands, source_tag="auto_feeder_arab")
+    except Exception as _ve:
+        print(f"[VIP-INBOX] skip: {_ve}", flush=True)
     entries = []
-    for idx, n in enumerate(to_send, 1):
+    for idx, (n, copy_uri) in enumerate(_prep_rows, 1):
         cc = str(n.get("real_cc") or "").upper()
         flag, cname = _EG_GULF_ALERT_CC[cc]
         proto = str(n.get("proto") or "VPN")
@@ -6188,11 +6207,10 @@ def notify_eg_gulf_no_ae_telegram(ordered_final: list, now_utc: str, ev_name: st
             badges.append("AI")
         b_str = (" | " + "+".join(badges)) if badges else ""
         status_tag = "♻️ مستمر" if n.get("is_prev") else "🆕 جديد"
-        copy_uri = _format_eg_gulf_copy_uri(n)
-        if not copy_uri:
-            continue
+        vb = _vip_badges.get(copy_uri, "")
+        vb_tag = f" | {_html.escape(vb)}" if vb else ""
         entries.append(
-            f"\n\n<b>[{idx}] {flag} {cname} ({cc})</b> [{status_tag}]\n"
+            f"\n\n<b>[{idx}] {flag} {cname} ({cc})</b> [{status_tag}{vb_tag}]\n"
             f"⚡ {_html.escape(proto + tr)} | {rtt}ms | {kbps}KB/s{_html.escape(b_str)}\n"
             f"<code>{_html.escape(copy_uri)}</code>"
         )

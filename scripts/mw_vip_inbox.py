@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""
+MW VPN Smart VIP Auto-Inbox Engine (v2.1)
+- Dedicated isolated branch `vip-inbox` (zero conflict with `feeds` & Watchdog).
+- 3-Level Canonical Fingerprint (vless / vmess / trojan / ss / ss-2022 / IPv6),
+  case-accurate for Trojan passwords, transport-aware (net/sni/path/pbk/sid),
+  and immune to #remark, query order, %3A encoding, and CDN/Anycast collisions.
+- Zero-spam commit throttle + Optimistic CAS retry on HTTP 409/422.
+- Telegram badges per URI:
+    '✅ مضاف للـ VIP'  |  '📥 مضاف للـ VIP'  |  '♻️ موجود بالـ VIP'
+"""
+import base64
+import ipaddress
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE and _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+try:
+    from mw_feed_crypto import decrypt_text as _dec_v1, encrypt_text as _enc_v1
+except Exception:
+    try:
+        from scripts.mw_feed_crypto import decrypt_text as _dec_v1, encrypt_text as _enc_v1
+    except Exception:
+        _dec_v1 = None
+        _enc_v1 = None
+
+OWNER = os.environ.get("MW_GH_OWNER", "ali259516-sys")
+REPO = os.environ.get("MW_GH_REPO", "mw-vpn-updates")
+INBOX_BRANCH = "vip-inbox"
+INBOX_PATH = "vip_inbox.enc"
+MAX_INBOX_ITEMS = 60
+INBOX_TTL_SEC = 72 * 3600
+TOUCH_REFRESH_SEC = 12 * 3600
+
+_CDN_NETS = tuple(
+    ipaddress.ip_network(c)
+    for c in (
+        # Cloudflare
+        "104.16.0.0/12", "172.64.0.0/13", "162.158.0.0/15", "188.114.96.0/20",
+        "198.41.128.0/17", "190.93.240.0/20", "141.101.64.0/18", "108.162.192.0/18",
+        "131.0.72.0/22", "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22",
+        "103.31.4.0/22",
+        # Fastly / Gcore
+        "151.101.0.0/16", "199.232.0.0/16", "92.223.64.0/18",
+    )
+)
+_CDN_SUFFIXES = (
+    ".workers.dev", ".pages.dev", ".cloudflare.net", ".cloudflare.com",
+    ".fastly.net", ".cloudfront.net", ".akamaiedge.net", ".gcorelabs.com",
+)
+
+
+def _b64_flex(s: str) -> bytes:
+    s = (s or "").strip().replace("-", "+").replace("_", "/")
+    s += "=" * (-len(s) % 4)
+    return base64.b64decode(s)
+
+
+def _is_shared_cdn_host(host: str) -> bool:
+    h = (host or "").strip().lower().strip("[]")
+    if not h:
+        return False
+    if any(h.endswith(sfx) for sfx in _CDN_SUFFIXES):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        if isinstance(ip, ipaddress.IPv4Address):
+            return any(ip in net for net in _CDN_NETS)
+    except ValueError:
+        pass
+    return False
+
+
+def _fmt_ep(host: str, port: int) -> str:
+    h = (host or "").strip().lower().strip("[]")
+    if not h or port <= 0 or port > 65535:
+        return ""
+    return f"[{h}]:{port}" if ":" in h else f"{h}:{port}"
+
+
+def canonical_vip_keys(uri: str):
+    """Return (strict_fp, dedicated_ep_key) for vless/vmess/trojan/ss/ss-2022."""
+    u = (uri or "").strip()
+    if not u or "://" not in u:
+        return ("", "")
+    core = u.split("#", 1)[0].strip()
+    scheme = core.split("://", 1)[0].lower()
+
+    if scheme == "vmess":
+        try:
+            obj = json.loads(_b64_flex(core[8:]).decode("utf-8", errors="ignore"))
+            host = str(obj.get("add") or "").strip().lower().strip("[]")
+            port = int(str(obj.get("port") or "0").strip() or "0")
+            uid = str(obj.get("id") or "").strip().lower()
+            net = str(obj.get("net") or "tcp").strip().lower()
+            sni = str(obj.get("sni") or obj.get("host") or "").strip().lower()
+            path = str(obj.get("path") or "").strip()
+            ep_full = _fmt_ep(host, port)
+            if ep_full:
+                ded_ep = "" if _is_shared_cdn_host(host) else ep_full
+                return (f"vmess|{ep_full}|{uid}|{net}|{sni}|{path}", ded_ep)
+        except Exception:
+            pass
+        return (core.lower(), "")
+
+    if scheme == "ss":
+        try:
+            rest = core[5:]
+            if "@" in rest:
+                auth_part, hp_part = rest.rsplit("@", 1)
+                hp = hp_part.split("?", 1)[0].split("/", 1)[0].strip()
+                auth_norm = urllib.parse.unquote(auth_part).strip()
+                if ":" not in auth_norm:
+                    try:
+                        dec_a = _b64_flex(auth_norm).decode("utf-8", errors="ignore").strip()
+                        if ":" in dec_a:
+                            auth_norm = dec_a
+                    except Exception:
+                        pass
+            else:
+                dec = _b64_flex(rest.split("?", 1)[0]).decode("utf-8", errors="ignore")
+                if "@" not in dec:
+                    return (core.lower(), "")
+                auth_norm, hp = dec.rsplit("@", 1)
+                auth_norm = urllib.parse.unquote(auth_norm).strip()
+            if hp.startswith("[") and "]:" in hp:
+                host, p_s = hp[1:].split("]:", 1)
+            elif ":" in hp:
+                host, p_s = hp.rsplit(":", 1)
+            else:
+                return (core.lower(), "")
+            host = host.strip().lower()
+            port = int(p_s.strip())
+            ep_full = _fmt_ep(host, port)
+            if ep_full:
+                ded_ep = "" if _is_shared_cdn_host(host) else ep_full
+                return (f"ss|{ep_full}|{auth_norm}", ded_ep)
+        except Exception:
+            return (core.lower(), "")
+
+    # vless / trojan / others
+    try:
+        p = urllib.parse.urlsplit(core)
+        host = (p.hostname or "").strip().lower()
+        port = int(p.port or 0)
+        raw_user = urllib.parse.unquote(p.username or "").strip()
+        user = raw_user.lower() if scheme == "vless" else raw_user
+        ep_full = _fmt_ep(host, port)
+        if ep_full:
+            raw_qs = urllib.parse.parse_qs(p.query, keep_blank_values=False)
+            qs = {k.lower(): v for k, v in raw_qs.items()}
+            net = (qs.get("type") or ["tcp"])[0].strip().lower()
+            sni = (qs.get("sni") or qs.get("host") or [""])[0].strip().lower()
+            path = urllib.parse.unquote((qs.get("path") or qs.get("servicename") or [""])[0]).strip()
+            pbk = (qs.get("pbk") or [""])[0].strip()
+            sid = (qs.get("sid") or [""])[0].strip().lower()
+            ded_ep = "" if _is_shared_cdn_host(host) else ep_full
+            return (f"{scheme}|{ep_full}|{user}|{net}|{sni}|{path}|{pbk}|{sid}", ded_ep)
+    except Exception:
+        pass
+    return (core.lower(), "")
+
+
+def _gh_api(method: str, path: str, token: str, payload=None, timeout: int = 18, retries: int = 3):
+    url = f"https://api.github.com/repos/{OWNER}/{REPO}{path}"
+    hdrs = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Cache-Control": "no-cache",
+        "User-Agent": "MW-VipInbox/2.1",
+    }
+    if token:
+        hdrs["Authorization"] = f"Bearer {token}"
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        hdrs["Content-Type"] = "application/json"
+
+    for att in range(1, retries + 1):
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw.decode("utf-8")) if raw else {})
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read(300).decode("utf-8", errors="ignore")
+            finally:
+                try:
+                    e.close()
+                except Exception:
+                    pass
+            ra = (e.headers.get("Retry-After") or "").strip() if e.headers else ""
+            if e.code in (429, 500, 502, 503, 504) and att < retries:
+                time.sleep(min(float(ra) if ra.isdigit() else (1.5 * att), 10.0))
+                continue
+            return e.code, {"error": body}
+        except Exception as ex:
+            if att < retries:
+                time.sleep(1.5 * att)
+                continue
+            return 0, {"error": str(ex)}
+    return 0, {"error": "retries_exhausted"}
+
+
+def _load_live_vip_keys(token: str):
+    """Fetch live update.json -> ext_b64 -> vip_enc and return (strict_set, dedicated_ep_set)."""
+    strict_set, ep_set = set(), set()
+    if _dec_v1 is None:
+        return strict_set, ep_set
+
+    bust = int(time.time())
+    upd_obj = None
+    urls = [
+        f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/update.json?t={bust}",
+        f"https://mw-ctrl-mirror.ali259516.workers.dev/update.json?nocache=1&t={bust}",
+        f"https://mw-ctrl-mirror2.syria148421.workers.dev/update.json?nocache=1&t={bust}",
+    ]
+    for u in urls:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "MW-VipInbox/2.1", "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                obj = json.loads(r.read().decode("utf-8", errors="ignore"))
+                if isinstance(obj, dict):
+                    upd_obj = obj
+                    break
+        except Exception:
+            continue
+
+    if upd_obj is None and token:
+        st, fobj = _gh_api("GET", "/contents/update.json?ref=main", token, retries=2)
+        if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
+            try:
+                upd_obj = json.loads(base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore"))
+            except Exception:
+                upd_obj = None
+
+    if not isinstance(upd_obj, dict):
+        print("[VIP-INBOX] WARN: could not fetch live update.json; proceeding with inbox-only dedup.", flush=True)
+        return strict_set, ep_set
+
+    try:
+        ext_b64 = str(upd_obj.get("ext_b64") or "").strip()
+        if not ext_b64:
+            return strict_set, ep_set
+        ext_obj = json.loads(_b64_flex(ext_b64).decode("utf-8", errors="ignore"))
+        vip_uris = []
+        vip_enc = str(ext_obj.get("vip_enc") or "").strip()
+        if vip_enc:
+            dec = _dec_v1(vip_enc)
+            arr = json.loads(dec)
+            if isinstance(arr, list):
+                vip_uris.extend(str(x) for x in arr if isinstance(x, str))
+        if isinstance(ext_obj.get("vip"), list):
+            vip_uris.extend(str(x) for x in ext_obj["vip"] if isinstance(x, str))
+        for vu in vip_uris:
+            fp, ep = canonical_vip_keys(vu)
+            if fp:
+                strict_set.add(fp)
+            if ep:
+                ep_set.add(ep)
+    except Exception as ex:
+        print(f"[VIP-INBOX] WARN: failed decoding live vip_enc: {ex}", flush=True)
+    return strict_set, ep_set
+
+
+def _ensure_inbox_branch(token: str) -> bool:
+    st, _ = _gh_api("GET", f"/git/ref/heads/{INBOX_BRANCH}", token, retries=2)
+    if st == 200:
+        return True
+    if st != 404:
+        return False
+    st_b, b_o = _gh_api("POST", "/git/blobs", token, payload={
+        "content": "MW VPN VIP Auto-Inbox Branch\n",
+        "encoding": "utf-8",
+    }, retries=2)
+    if st_b not in (200, 201) or not b_o.get("sha"):
+        return False
+    st_t, t_o = _gh_api("POST", "/git/trees", token, payload={
+        "tree": [{"path": "README.md", "mode": "100644", "type": "blob", "sha": b_o["sha"]}],
+    }, retries=2)
+    if st_t not in (200, 201) or not t_o.get("sha"):
+        return False
+    st_c, c_o = _gh_api("POST", "/git/commits", token, payload={
+        "message": "Init vip-inbox branch",
+        "tree": t_o["sha"],
+        "parents": [],
+    }, retries=2)
+    if st_c not in (200, 201) or not c_o.get("sha"):
+        return False
+    st_r, _ = _gh_api("POST", "/git/refs", token, payload={
+        "ref": f"refs/heads/{INBOX_BRANCH}",
+        "sha": c_o["sha"],
+    }, retries=2)
+    return st_r in (200, 201, 422)
+
+
+def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
+    """
+    candidates: list of dicts {'uri': str, 'cc': str, 'kbps': int, 'rtt': int}
+    Returns dict mapping stripped uri -> Telegram badge string.
+    """
+    if not candidates:
+        return {}
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token:
+        print("[VIP-INBOX] WARN: GITHUB_TOKEN missing; skipping VIP inbox sync.", flush=True)
+        return {}
+    if _enc_v1 is None or _dec_v1 is None:
+        print("[VIP-INBOX] WARN: mw_feed_crypto/cryptography unavailable; skipping VIP inbox sync.", flush=True)
+        return {}
+
+    now_ts = int(time.time())
+    live_fp, live_ep = _load_live_vip_keys(token)
+
+    if not _ensure_inbox_branch(token):
+        print(f"[VIP-INBOX] WARN: branch '{INBOX_BRANCH}' unavailable; skipping sync.", flush=True)
+        return {}
+
+    # Up to 3 optimistic CAS attempts to survive concurrent arab_hunter + auto_feeder runs
+    for cas_try in range(1, 4):
+        badges = {}
+        st, fobj = _gh_api("GET", f"/contents/{INBOX_PATH}?ref={INBOX_BRANCH}", token, retries=2)
+        if st not in (200, 404):
+            print(f"[VIP-INBOX] WARN: failed reading {INBOX_BRANCH}/{INBOX_PATH} (HTTP {st})", flush=True)
+            return {}
+        existing_sha = fobj.get("sha") if st == 200 and isinstance(fobj, dict) else None
+        inbox_items = []
+        if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
+            try:
+                raw_enc = base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore").strip()
+                if raw_enc:
+                    dec_obj = json.loads(_dec_v1(raw_enc))
+                    if isinstance(dec_obj, dict) and isinstance(dec_obj.get("items"), list):
+                        inbox_items = dec_obj["items"]
+            except Exception as ex:
+                print(f"[VIP-INBOX] WARN: reset corrupted inbox ({ex})", flush=True)
+                inbox_items = []
+
+        # Prune expired or already-live items
+        kept = []
+        inbox_fp = {}
+        inbox_ep = {}
+        for it in inbox_items:
+            if not isinstance(it, dict):
+                continue
+            iu = str(it.get("uri") or "").strip()
+            ts = int(it.get("ts") or 0)
+            if not iu or (now_ts - ts) > INBOX_TTL_SEC:
+                continue
+            fp, ep = canonical_vip_keys(iu)
+            if not fp or fp in live_fp or (ep and ep in live_ep):
+                continue
+            if fp in inbox_fp or (ep and ep in inbox_ep):
+                continue
+            inbox_fp[fp] = len(kept)
+            if ep:
+                inbox_ep[ep] = len(kept)
+            kept.append(it)
+
+        dirty = (len(kept) != len(inbox_items))
+        added_fps = {}
+
+        for c in candidates:
+            uri = str(c.get("uri") or "").strip()
+            if not uri or uri in badges:
+                continue
+            fp, ep = canonical_vip_keys(uri)
+            if not fp:
+                continue
+            if fp in live_fp or (ep and ep in live_ep):
+                badges[uri] = "♻️ موجود بالـ VIP"
+                continue
+            if fp in inbox_fp or (ep and ep in inbox_ep):
+                idx = inbox_fp.get(fp, inbox_ep.get(ep))
+                if idx is not None and 0 <= idx < len(kept):
+                    old_ts = int(kept[idx].get("ts") or 0)
+                    old_kbps = int(kept[idx].get("kbps") or 0)
+                    new_kbps = int(c.get("kbps") or 0)
+                    # Only dirty on real speed gain or >=12h refresh to avoid redundant commits
+                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_kbps > old_kbps + 50:
+                        kept[idx]["ts"] = now_ts
+                        if new_kbps > old_kbps:
+                            kept[idx]["kbps"] = new_kbps
+                        dirty = True
+                badges[uri] = "📥 مضاف للـ VIP"
+                continue
+
+            kept.append({
+                "uri": uri,
+                "cc": str(c.get("cc") or "").upper(),
+                "src": source_tag,
+                "kbps": int(c.get("kbps") or 0),
+                "rtt": int(c.get("rtt") or 0),
+                "ts": now_ts,
+            })
+            inbox_fp[fp] = len(kept) - 1
+            if ep:
+                inbox_ep[ep] = len(kept) - 1
+            added_fps[uri] = fp
+            badges[uri] = "✅ مضاف للـ VIP"
+            dirty = True
+
+        if not dirty:
+            return badges
+
+        kept.sort(key=lambda x: (int(x.get("ts") or 0), int(x.get("kbps") or 0)), reverse=True)
+        kept = kept[:MAX_INBOX_ITEMS]
+        final_fps = {canonical_vip_keys(str(x.get("uri") or ""))[0] for x in kept}
+        for u_add, fp_add in added_fps.items():
+            if fp_add not in final_fps:
+                badges[u_add] = "⚠️ ممتلئ (تجاوز الحد)"
+
+        added_count = sum(1 for v in badges.values() if v == "✅ مضاف للـ VIP")
+        payload_json = json.dumps({"v": 2, "updated_at": now_ts, "items": kept}, ensure_ascii=False, separators=(",", ":"))
+        enc_str = _enc_v1(payload_json)
+        put_body = {
+            "message": f"VIP Auto-Inbox ({source_tag}): +{added_count} new, {len(kept)} pending",
+            "content": base64.b64encode((enc_str + "\n").encode("utf-8")).decode("ascii"),
+            "branch": INBOX_BRANCH,
+        }
+        if existing_sha:
+            put_body["sha"] = existing_sha
+
+        st_p, resp_p = _gh_api("PUT", f"/contents/{INBOX_PATH}", token, payload=put_body, retries=2)
+        if st_p in (200, 201):
+            print(f"[VIP-INBOX] Synced +{added_count} new Arab VIP node(s) -> {INBOX_BRANCH}/{INBOX_PATH} (pending={len(kept)})", flush=True)
+            return badges
+        if st_p in (409, 422) and cas_try < 3:
+            print(f"[VIP-INBOX] CAS conflict (HTTP {st_p}), retrying {cas_try + 1}/3...", flush=True)
+            time.sleep(1.5 * cas_try)
+            continue
+
+        print(f"[VIP-INBOX] WARN: push failed (HTTP {st_p}): {resp_p}", flush=True)
+        for k, v in list(badges.items()):
+            if v == "✅ مضاف للـ VIP":
+                badges[k] = "⚠️ بانتظار المزامنة"
+        return badges
+
+    return {}
