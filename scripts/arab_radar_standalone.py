@@ -1017,7 +1017,7 @@ def main():
             from scripts.mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
         _vip_cands = [
             {"uri": _u.strip(), "cc": _v.get("cc", ""), "kbps": int(_v.get("speed_kbps") or 0), "rtt": int(_v.get("ttfb") or 0)}
-            for _v, _u in zip(dedup[:20], export_uris[:20]) if str(_u or "").strip()
+            for _v, _u in zip(dedup, export_uris) if str(_u or "").strip()
         ]
         _vip_badges = _sync_vip_inbox(_vip_cands, source_tag="arab_radar")
     except Exception as _ve:

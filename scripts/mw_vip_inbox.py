@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-MW VPN Smart VIP Auto-Inbox Engine (v2.1)
-- Dedicated isolated branch `vip-inbox` (zero conflict with `feeds` & Watchdog).
+MW VPN Smart VIP Auto-Inbox Engine (v3.2 — Integrated Long-Term Architecture)
+- Dedicated isolated branch `vip-inbox` -> `vip_inbox.enc` (AES-256-GCM V1).
+- Accepts ALL MENA + Near-East + Instant Arab radar servers (cap 180).
+- Filters unsupported protocols (hy2/hysteria2 while app HY2 engine is fail-closed).
 - 3-Level Canonical Fingerprint (vless / vmess / trojan / ss / ss-2022 / IPv6),
-  case-accurate for Trojan passwords, transport-aware (net/sni/path/pbk/sid),
-  and immune to #remark, query order, %3A encoding, and CDN/Anycast collisions.
+  case-accurate for Trojan passwords, transport-aware, CDN/Anycast-safe,
+  and query-safe Legacy/SIP002 Shadowsocks parity.
+- Honors Admin Suite 7-day blocklist (`blocked` / `blocked_ep`) while allowing
+  explicit manual re-injection into live VIP (`update.json`) to take precedence.
 - Zero-spam commit throttle + Optimistic CAS retry on HTTP 409/422.
-- Telegram badges per URI:
-    '✅ مضاف للـ VIP'  |  '📥 مضاف للـ VIP'  |  '♻️ موجود بالـ VIP'
 """
 import base64
 import ipaddress
@@ -36,9 +38,11 @@ OWNER = os.environ.get("MW_GH_OWNER", "ali259516-sys")
 REPO = os.environ.get("MW_GH_REPO", "mw-vpn-updates")
 INBOX_BRANCH = "vip-inbox"
 INBOX_PATH = "vip_inbox.enc"
-MAX_INBOX_ITEMS = 60
+MAX_INBOX_ITEMS = 180
+MAX_BLOCKED_ENTRIES = 500
 INBOX_TTL_SEC = 72 * 3600
 TOUCH_REFRESH_SEC = 12 * 3600
+SUPPORTED_VIP_SCHEMES = ("vless", "vmess", "trojan", "ss")
 
 _CDN_NETS = tuple(
     ipaddress.ip_network(c)
@@ -86,6 +90,14 @@ def _fmt_ep(host: str, port: int) -> str:
     return f"[{h}]:{port}" if ":" in h else f"{h}:{port}"
 
 
+def is_supported_vip_uri(uri: str) -> bool:
+    u = (uri or "").strip()
+    if "://" not in u:
+        return False
+    scheme = u.split("://", 1)[0].lower()
+    return scheme in SUPPORTED_VIP_SCHEMES
+
+
 def canonical_vip_keys(uri: str):
     """Return (strict_fp, dedicated_ep_key) for vless/vmess/trojan/ss/ss-2022."""
     u = (uri or "").strip()
@@ -113,24 +125,29 @@ def canonical_vip_keys(uri: str):
 
     if scheme == "ss":
         try:
-            rest = core[5:]
-            if "@" in rest:
-                auth_part, hp_part = rest.rsplit("@", 1)
-                hp = hp_part.split("?", 1)[0].split("/", 1)[0].strip()
-                auth_norm = urllib.parse.unquote(auth_part).strip()
-                if ":" not in auth_norm:
+            base_rest = core[5:].split("?", 1)[0].strip()
+            if "@" in base_rest:
+                auth_part, hp_part = base_rest.rsplit("@", 1)
+                hp = hp_part.split("/", 1)[0].strip()
+                auth_raw = auth_part.strip()
+                auth_unq = urllib.parse.unquote(auth_raw)
+                if ":" in auth_unq:
+                    auth_norm = auth_unq
+                else:
+                    auth_norm = auth_raw
                     try:
-                        dec_a = _b64_flex(auth_norm).decode("utf-8", errors="ignore").strip()
+                        dec_a = _b64_flex(auth_unq).decode("utf-8", errors="ignore").strip()
                         if ":" in dec_a:
                             auth_norm = dec_a
                     except Exception:
                         pass
             else:
-                dec = _b64_flex(rest.split("?", 1)[0]).decode("utf-8", errors="ignore")
+                dec = _b64_flex(base_rest.split("/", 1)[0]).decode("utf-8", errors="ignore")
                 if "@" not in dec:
                     return (core.lower(), "")
                 auth_norm, hp = dec.rsplit("@", 1)
-                auth_norm = urllib.parse.unquote(auth_norm).strip()
+                auth_norm = auth_norm.strip()
+                hp = hp.split("/", 1)[0].strip()
             if hp.startswith("[") and "]:" in hp:
                 host, p_s = hp[1:].split("]:", 1)
             elif ":" in hp:
@@ -169,13 +186,31 @@ def canonical_vip_keys(uri: str):
     return (core.lower(), "")
 
 
+def _prune_block_map(raw_map, now_ts: int) -> dict:
+    if not isinstance(raw_map, dict):
+        return {}
+    clean = []
+    for k, v in raw_map.items():
+        ks = str(k or "").strip()
+        try:
+            exp = int(v)
+        except Exception:
+            continue
+        if ks and exp > now_ts:
+            clean.append((ks, exp))
+    if len(clean) > MAX_BLOCKED_ENTRIES:
+        clean.sort(key=lambda kv: kv[1], reverse=True)
+        clean = clean[:MAX_BLOCKED_ENTRIES]
+    return dict(clean)
+
+
 def _gh_api(method: str, path: str, token: str, payload=None, timeout: int = 18, retries: int = 3):
     url = f"https://api.github.com/repos/{OWNER}/{REPO}{path}"
     hdrs = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "Cache-Control": "no-cache",
-        "User-Agent": "MW-VipInbox/2.1",
+        "User-Agent": "MW-VipInbox/3.2",
     }
     if token:
         hdrs["Authorization"] = f"Bearer {token}"
@@ -226,7 +261,7 @@ def _load_live_vip_keys(token: str):
     ]
     for u in urls:
         try:
-            req = urllib.request.Request(u, headers={"User-Agent": "MW-VipInbox/2.1", "Cache-Control": "no-cache"})
+            req = urllib.request.Request(u, headers={"User-Agent": "MW-VipInbox/3.2", "Cache-Control": "no-cache"})
             with urllib.request.urlopen(req, timeout=12) as r:
                 obj = json.loads(r.read().decode("utf-8", errors="ignore"))
                 if isinstance(obj, dict):
@@ -325,7 +360,6 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
         print(f"[VIP-INBOX] WARN: branch '{INBOX_BRANCH}' unavailable; skipping sync.", flush=True)
         return {}
 
-    # Up to 3 optimistic CAS attempts to survive concurrent arab_hunter + auto_feeder runs
     for cas_try in range(1, 4):
         badges = {}
         st, fobj = _gh_api("GET", f"/contents/{INBOX_PATH}?ref={INBOX_BRANCH}", token, retries=2)
@@ -334,50 +368,77 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
             return {}
         existing_sha = fobj.get("sha") if st == 200 and isinstance(fobj, dict) else None
         inbox_items = []
+        raw_blocked = {}
+        raw_blocked_ep = {}
         if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
             try:
                 raw_enc = base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore").strip()
                 if raw_enc:
                     dec_obj = json.loads(_dec_v1(raw_enc))
-                    if isinstance(dec_obj, dict) and isinstance(dec_obj.get("items"), list):
-                        inbox_items = dec_obj["items"]
+                    if isinstance(dec_obj, dict):
+                        if isinstance(dec_obj.get("items"), list):
+                            inbox_items = dec_obj["items"]
+                        if isinstance(dec_obj.get("blocked"), dict):
+                            raw_blocked = dec_obj["blocked"]
+                        if isinstance(dec_obj.get("blocked_ep"), dict):
+                            raw_blocked_ep = dec_obj["blocked_ep"]
             except Exception as ex:
                 print(f"[VIP-INBOX] WARN: reset corrupted inbox ({ex})", flush=True)
                 inbox_items = []
 
-        # Prune expired or already-live items
+        blocked = _prune_block_map(raw_blocked, now_ts)
+        blocked_ep = _prune_block_map(raw_blocked_ep, now_ts)
+        dirty = (len(blocked) != len(raw_blocked)) or (len(blocked_ep) != len(raw_blocked_ep))
+
+        # Prune expired, blocked, unsupported, or already-live items
         kept = []
         inbox_fp = {}
         inbox_ep = {}
         for it in inbox_items:
             if not isinstance(it, dict):
+                dirty = True
                 continue
             iu = str(it.get("uri") or "").strip()
             ts = int(it.get("ts") or 0)
-            if not iu or (now_ts - ts) > INBOX_TTL_SEC:
+            if not iu or not is_supported_vip_uri(iu) or (now_ts - ts) > INBOX_TTL_SEC:
+                dirty = True
                 continue
             fp, ep = canonical_vip_keys(iu)
             if not fp or fp in live_fp or (ep and ep in live_ep):
+                dirty = True
+                continue
+            if fp in blocked or (ep and ep in blocked_ep):
+                dirty = True
                 continue
             if fp in inbox_fp or (ep and ep in inbox_ep):
+                dirty = True
                 continue
             inbox_fp[fp] = len(kept)
             if ep:
                 inbox_ep[ep] = len(kept)
             kept.append(it)
 
-        dirty = (len(kept) != len(inbox_items))
         added_fps = {}
 
         for c in candidates:
             uri = str(c.get("uri") or "").strip()
             if not uri or uri in badges:
                 continue
+            low_u = uri.lower()
+            if low_u.startswith("hy2://") or low_u.startswith("hysteria2://"):
+                badges[uri] = "⏭️ Hy2 (تليجرام فقط)"
+                continue
+            if not is_supported_vip_uri(uri):
+                continue
             fp, ep = canonical_vip_keys(uri)
             if not fp:
                 continue
+            # Live manual VIP always takes precedence over prior blocklist entries
             if fp in live_fp or (ep and ep in live_ep):
                 badges[uri] = "♻️ موجود بالـ VIP"
+                continue
+            if fp in blocked or (ep and ep in blocked_ep):
+                badges[uri] = "🚫 مستبعد من الإدارة"
                 continue
             if fp in inbox_fp or (ep and ep in inbox_ep):
                 idx = inbox_fp.get(fp, inbox_ep.get(ep))
@@ -385,7 +446,6 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
                     old_ts = int(kept[idx].get("ts") or 0)
                     old_kbps = int(kept[idx].get("kbps") or 0)
                     new_kbps = int(c.get("kbps") or 0)
-                    # Only dirty on real speed gain or >=12h refresh to avoid redundant commits
                     if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_kbps > old_kbps + 50:
                         kept[idx]["ts"] = now_ts
                         if new_kbps > old_kbps:
@@ -420,10 +480,20 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
                 badges[u_add] = "⚠️ ممتلئ (تجاوز الحد)"
 
         added_count = sum(1 for v in badges.values() if v == "✅ مضاف للـ VIP")
-        payload_json = json.dumps({"v": 2, "updated_at": now_ts, "items": kept}, ensure_ascii=False, separators=(",", ":"))
+        payload_json = json.dumps(
+            {
+                "v": 3,
+                "updated_at": now_ts,
+                "items": kept,
+                "blocked": blocked,
+                "blocked_ep": blocked_ep,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
         enc_str = _enc_v1(payload_json)
         put_body = {
-            "message": f"VIP Auto-Inbox ({source_tag}): +{added_count} new, {len(kept)} pending",
+            "message": f"VIP Auto-Inbox ({source_tag}): +{added_count} new, {len(kept)} live",
             "content": base64.b64encode((enc_str + "\n").encode("utf-8")).decode("ascii"),
             "branch": INBOX_BRANCH,
         }
@@ -432,7 +502,10 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
 
         st_p, resp_p = _gh_api("PUT", f"/contents/{INBOX_PATH}", token, payload=put_body, retries=2)
         if st_p in (200, 201):
-            print(f"[VIP-INBOX] Synced +{added_count} new Arab VIP node(s) -> {INBOX_BRANCH}/{INBOX_PATH} (pending={len(kept)})", flush=True)
+            print(
+                f"[VIP-INBOX] Synced +{added_count} new VIP node(s) -> {INBOX_BRANCH}/{INBOX_PATH} (total={len(kept)}, blocked={len(blocked)})",
+                flush=True,
+            )
             return badges
         if st_p in (409, 422) and cas_try < 3:
             print(f"[VIP-INBOX] CAS conflict (HTTP {st_p}), retrying {cas_try + 1}/3...", flush=True)
