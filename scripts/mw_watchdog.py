@@ -233,16 +233,18 @@ def check_adshield_health(alerts, mirror_bases, bust, heal_set):
             f"https://gcore.jsdelivr.net/gh/{OWNER}/{REPO}@feeds/adshield.bin.gz",
         ],
     ))
+    cf_mirrors_healthy = True
     for label, url_list in probes:
         last_err = None
         ok_probe = False
+        all_transient_503 = True
         for idx_u, probe_url in enumerate(url_list):
             try:
                 st, hl, head = http_get_bytes(
                     probe_url,
                     timeout=15,
                     extra_headers={"Range": "bytes=0-63"},
-                    retries=1 if len(url_list) > 1 else 3,
+                    retries=2 if len(url_list) > 1 else 3,
                     max_bytes=64,
                 )
                 cr = hl.get("content-range", "")
@@ -250,6 +252,8 @@ def check_adshield_health(alerts, mirror_bases, bust, heal_set):
                 tot_b = int(tot_s) if tot_s.isdigit() else 0
                 if st not in (200, 206) or head[:2] != b"\x1f\x8b":
                     last_err = f"محتوى غير صالح (HTTP {st})"
+                    if st not in (502, 503, 504):
+                        all_transient_503 = False
                     continue
                 ok_probe = True
                 if idx_u > 0:
@@ -263,10 +267,18 @@ def check_adshield_health(alerts, mirror_bases, bust, heal_set):
                 break
             except Exception as e:
                 last_err = str(e)
+                low_e = last_err.lower()
+                if not any(tok in low_e for tok in ("503", "502", "504", "max_conn")):
+                    all_transient_503 = False
         if not ok_probe:
-            alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {last_err}")
             if label.startswith("مرآة CF"):
+                cf_mirrors_healthy = False
+                alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {last_err}")
                 heal_set.add("sync_ctrl_mirror.yml")
+            elif label == "jsDelivr" and not adshield_bad and gh_gz_len > 0 and cf_mirrors_healthy and all_transient_503:
+                print(f"[WATCHDOG] WARN: jsDelivr transient 503/502 (GH + CF Mirrors OK): {last_err}", flush=True)
+            else:
+                alerts.append(f"❌ {label} لا تستجيب لـ adshield.bin.gz: {last_err}")
 
 
 def decode_if_v1(raw):
@@ -449,6 +461,115 @@ def check_github_health(alerts: list):
                 )
         except Exception as e:
             print(f"[WARN] Could not inspect runs for {wf_path}: {e}", flush=True)
+
+
+# MW_WATCHDOG_AUTONOMY_V60_R2: Autonomous Auto-Inbox Health + Workflow Auto-Reviver
+MAX_FEEDS_INBOX_AGE_HOURS = 26.0
+MIN_FEEDS_INBOX_ITEMS = 3
+MAX_VIP_INBOX_AGE_HOURS = 72.0
+
+
+def _parse_ver_tuple(ver_s: str) -> tuple:
+    nums = []
+    for p in str(ver_s or "").strip().split("."):
+        if p.isdigit():
+            nums.append(int(p))
+    return tuple(nums) if nums else (0, 0)
+
+
+def check_auto_inboxes_health(alerts: list, mirror_bases: list, bust: int, heal_set: set):
+    specs = (
+        ("feeds-inbox", "feeds_inbox.enc", MAX_FEEDS_INBOX_AGE_HOURS, MIN_FEEDS_INBOX_ITEMS, "dyn_feeds_hunter.yml", "صندوق المصادر التلقائي"),
+        ("vip-inbox", "vip_inbox.enc", MAX_VIP_INBOX_AGE_HOURS, 0, None, "صندوق الراصد VIP"),
+    )
+    now_ep = time.time()
+    for br, fn, max_age_h, min_items, heal_wf, ar_label in specs:
+        urls = [f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{br}/{fn}?t={bust}"] + [
+            f"{mb}{fn}?nocache=1&t={bust}" for mb in mirror_bases
+        ]
+        raw_enc = None
+        last_err = None
+        for u in urls:
+            try:
+                txt = http_get(u, timeout=18, retries=2).strip()
+                if txt.startswith(("V1:", "S1:")):
+                    raw_enc = txt
+                    break
+                last_err = "تغليف غير صالح"
+            except Exception as ex:
+                last_err = str(ex)
+        if not raw_enc:
+            alerts.append(f"❌ تعذّر جلب {ar_label} ({br}/{fn}): {last_err}")
+            if heal_wf:
+                heal_set.add(heal_wf)
+            continue
+        try:
+            dec = decode_if_v1(raw_enc)
+            obj = json.loads(dec)
+            if not isinstance(obj, dict) or not isinstance(obj.get("items"), list):
+                raise ValueError("JSON schema missing items[]")
+            items = obj["items"]
+            upd_ep = _safe_epoch(obj.get("updated_at"))
+            if min_items > 0 and len(items) < min_items:
+                alerts.append(f"⚠️ انخفاض عناصر {ar_label} ({fn}) إلى {len(items)} (الحد الآمن: {min_items}).")
+                if heal_wf:
+                    heal_set.add(heal_wf)
+            if upd_ep <= 0:
+                alerts.append(f"⚠️ غياب طابع الزمن updated_at في {ar_label} ({fn}).")
+                if heal_wf:
+                    heal_set.add(heal_wf)
+            else:
+                age_h = (now_ep - upd_ep) / 3600.0
+                if age_h > max_age_h:
+                    alerts.append(f"⚠️ {ar_label} ({fn}) لم يتحدّث منذ {age_h:.1f} ساعة (الحد: {max_age_h:.0f}h).")
+                    if heal_wf:
+                        heal_set.add(heal_wf)
+            print(f"[WATCHDOG] {fn} OK: items={len(items)}, blocked={len(obj.get('blocked') or {})}", flush=True)
+        except Exception as ex:
+            alerts.append(f"❌ تلف أو فشل فك تشفير {ar_label} ({fn}): {ex}")
+            if heal_wf:
+                heal_set.add(heal_wf)
+
+
+def check_inactive_workflows_heal(alerts: list, heal_set: set):
+    hdrs = gh_api_headers()
+    if "Authorization" not in hdrs:
+        return
+    try:
+        raw = http_get(f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows?per_page=100", extra_headers=hdrs, retries=2)
+        wfs = (json.loads(raw) or {}).get("workflows") or []
+        revived = []
+        failed = []
+        for wf in wfs:
+            if wf.get("state") == "disabled_inactivity":
+                wid = wf.get("id")
+                wname = wf.get("name") or wf.get("path") or str(wid)
+                req = urllib.request.Request(
+                    f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wid}/enable",
+                    headers=hdrs,
+                    method="PUT",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as r:
+                        if r.status in (200, 201, 204):
+                            revived.append(str(wname))
+                        else:
+                            failed.append(f"{wname} (HTTP {r.status})")
+                except urllib.error.HTTPError as he:
+                    try:
+                        he.close()
+                    except Exception:
+                        pass
+                    failed.append(f"{wname} (HTTP {he.code})")
+                except Exception as ex:
+                    failed.append(f"{wname} ({ex})")
+        if revived:
+            alerts.append("♻️ تم إنعاش Workflows معطّلة تلقائياً (60d-Guard): " + ", ".join(revived))
+            heal_set.add("repo_longevity.yml")
+        if failed:
+            alerts.append("❌ فشل إنعاش Workflows معطّلة: " + ", ".join(failed))
+    except Exception as ex:
+        print(f"[WATCHDOG] WARN: workflow state audit skipped ({ex})", flush=True)
 
 
 def main():
@@ -685,6 +806,8 @@ def main():
             h_obj = json.loads(http_get(f"{base_m}health?t={bust}"))
             if h_obj.get("ok") is not True or h_obj.get("kv_bound") is not True:
                 alerts.append(f"❌ {m_tag} (/health) غير سليمة: {h_obj}")
+            elif _parse_ver_tuple(h_obj.get("ver")) < (4, 3):
+                alerts.append(f"⚠️ إصدار {m_tag} قديم ({h_obj.get('ver')} < 4.3) — يحتاج نشر worker.js v4.3.")
         except Exception as e:
             alerts.append(f"❌ فشل فحص /health لـ {m_tag}: {e}")
 
@@ -698,7 +821,7 @@ def main():
                     heal_set.add("sync_ctrl_mirror.yml")
             except Exception as e:
                 alerts.append(f"❌ {m_tag} لا تستجيب في {ch}: {e}")
-        for enc_f in ("route_pool.enc", "vip_clean.enc"):
+        for enc_f in ("route_pool.enc", "vip_clean.enc", "vip_inbox.enc", "feeds_inbox.enc"):
             try:
                 m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
                 if not m_enc.strip().startswith(("V1:", "S1:")):
@@ -706,6 +829,7 @@ def main():
                     heal_set.add("sync_ctrl_mirror.yml")
             except Exception as e:
                 alerts.append(f"❌ {m_tag} لا تستجيب في {enc_f}: {e}")
+                heal_set.add("sync_ctrl_mirror.yml")
 
     # Core Workers + Cron Trigger + GitHub Pages
     if http_status(VIP1_URL, "GET") != 200:
@@ -727,23 +851,25 @@ def main():
         alerts.append(f"⚠️ صفحة التحميل والخصوصية (GitHub Pages) لا تستجيب بـ HTTP 200: {PAGES_URL}")
 
     check_adshield_health(alerts, mirror_bases, bust, heal_set)
+    check_auto_inboxes_health(alerts, mirror_bases, bust, heal_set)
     check_gitlab_mirror(alerts, ch_seqs, heal_set)
     check_github_health(alerts)
+    check_inactive_workflows_heal(alerts, heal_set)
 
     # Execute Self-Healing Dispatches if needed
     heal_notes = []
     for wf in sorted(heal_set):
-        wf_inputs = {"force": "true"} if wf == "adshield_sync.yml" else None
+        wf_inputs = {"force": "true"} if wf == "adshield_sync.yml" else ({"force_heartbeat": "true"} if wf == "repo_longevity.yml" else None)
         res = auto_dispatch_workflow(wf, wf_inputs)
         heal_notes.append(f"• {wf}: {res}")
 
     if alerts:
-        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v5.6):\n\n" + "\n".join(alerts)
+        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v6.0):\n\n" + "\n".join(alerts)
         if heal_notes:
             body += "\n\n🛠️ إصلاح ذاتي تلقائي (Auto-Heal):\n" + "\n".join(heal_notes)
         send_tg(body)
         sys.exit(1)
-    print(f"[✓] Watchdog v5.6: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.2), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
+    print(f"[✓] Watchdog v6.0: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.3), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
 
 
 if __name__ == "__main__":
