@@ -1,0 +1,42 @@
+name: MW Repo Longevity & Branch Compaction
+
+on:
+  schedule:
+    - cron: '23 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      force_compact:
+        description: 'Force compact data branches now'
+        required: false
+        type: boolean
+        default: false
+      force_heartbeat:
+        description: 'Force main 60-day keepalive heartbeat'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: mw-repo-longevity
+  cancel-in-progress: false
+
+jobs:
+  longevity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Run Multi-Year Repo Longevity Engine v1.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          MW_FORCE_COMPACT: ${{ github.event.inputs.force_compact || 'false' }}
+          MW_FORCE_HEARTBEAT: ${{ github.event.inputs.force_heartbeat || 'false' }}
+        run: python3 -u scripts/mw_repo_longevity.py

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MW VPN Smart Dynamic Feeds Auto-Inbox Engine (v1.2)
+MW VPN Smart Dynamic Feeds Auto-Inbox Engine (v1.3)
 - Dedicated isolated branch `feeds-inbox` -> `feeds_inbox.enc` (AES-256-GCM V1).
 - Receives curated, Jaccard-deduplicated feeds from Global Dynamic Feeds Radar.
 - Canonical Feed URL fingerprint unifying GitHub Raw (with/without refs/heads/)
@@ -38,8 +38,11 @@ OWNER = os.environ.get("MW_GH_OWNER", "ali259516-sys")
 REPO = os.environ.get("MW_GH_REPO", "mw-vpn-updates")
 INBOX_BRANCH = "feeds-inbox"
 INBOX_PATH = "feeds_inbox.enc"
+PENALTIES_PATH = "feeds_penalties.json"  # MW_ADAPTIVE_PENALTY_V2 (survives Admin Suite rewrites)
 MAX_INBOX_FEEDS = 40
 MAX_BLOCKED_ENTRIES = 500
+PENALTY_TTL_DAYS = (7, 14, 30, 60)
+PENALTY_MEMORY_SEC = 180 * 86400
 INBOX_TTL_SEC = 72 * 3600
 ACTIVE_TIER_SEC = 36 * 3600
 TOUCH_REFRESH_SEC = 5 * 3600
@@ -172,6 +175,98 @@ def _rank_inbox_feed(item: dict, now_ts: int) -> tuple:
     return (active_tier, float(item.get("score") or 0.0), float(item.get("alive") or 0.0), ts)
 
 
+def _apply_adaptive_penalties(blocked: dict, penalties: dict, live_keys: set, now_ts: int) -> tuple:
+    """
+    Escalates repeated Admin deletions: strike 1 -> 7d, 2 -> 14d, 3 -> 30d, 4+ -> 60d.
+    Manual re-addition in live_keys clears both strike history and stale block entry.
+    Returns (updated_blocked, updated_penalties, blocked_changed, penalties_changed).
+    """
+    blk = dict(blocked or {})
+    pen = {}
+    pen_changed = False
+    blk_changed = False
+
+    # Clear stale block entries for feeds explicitly restored manually
+    for ck in list(blk.keys()):
+        if ck in live_keys:
+            del blk[ck]
+            blk_changed = True
+
+    # Prune expired penalty history (>180d) or manually restored feeds
+    for k, rec in (penalties or {}).items():
+        if not isinstance(rec, dict):
+            pen_changed = True
+            continue
+        last_ts = int(rec.get("last_ts") or 0)
+        if k in live_keys or (now_ts - last_ts) > PENALTY_MEMORY_SEC:
+            pen_changed = True
+            continue
+        pen[k] = {
+            "strikes": max(1, int(rec.get("strikes") or 1)),
+            "last_exp": int(rec.get("last_exp") or 0),
+            "last_ts": last_ts,
+        }
+
+    # Detect newly added/renewed Admin block entries and apply progressive TTL
+    for ck, exp_ts in list(blk.items()):
+        rec = pen.get(ck)
+        if rec is None:
+            pen[ck] = {"strikes": 1, "last_exp": exp_ts, "last_ts": now_ts}
+            pen_changed = True
+        elif exp_ts > int(rec.get("last_exp") or 0) + 3600:
+            strikes = min(10, int(rec.get("strikes") or 1) + 1)
+            ttl_days = PENALTY_TTL_DAYS[min(strikes - 1, len(PENALTY_TTL_DAYS) - 1)]
+            target_exp = max(exp_ts, now_ts + ttl_days * 86400)
+            if target_exp > exp_ts:
+                blk[ck] = target_exp
+                blk_changed = True
+            pen[ck] = {"strikes": strikes, "last_exp": target_exp, "last_ts": now_ts}
+            pen_changed = True
+
+    if len(pen) > MAX_BLOCKED_ENTRIES:
+        top_items = sorted(pen.items(), key=lambda kv: kv[1].get("last_ts", 0), reverse=True)[:MAX_BLOCKED_ENTRIES]
+        pen = dict(top_items)
+        pen_changed = True
+
+    return blk, pen, blk_changed, pen_changed
+
+
+def _load_penalties(token: str) -> tuple:
+    """Returns (loaded_ok, sha_or_none, strikes_dict). Never resets on transient HTTP errors."""
+    st, fobj = _gh_api("GET", f"/contents/{PENALTIES_PATH}?ref={INBOX_BRANCH}", token, retries=2)
+    if st == 404:
+        return True, None, {}
+    if st != 200 or not isinstance(fobj, dict):
+        print(f"[FEEDS-INBOX] WARN: penalty ledger read failed (HTTP {st}); skipping escalation this run.", flush=True)
+        return False, None, {}
+    try:
+        if fobj.get("content"):
+            obj = json.loads(base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore"))
+            if isinstance(obj, dict) and isinstance(obj.get("strikes"), dict):
+                return True, fobj.get("sha"), obj["strikes"]
+    except Exception as ex:
+        print(f"[FEEDS-INBOX] WARN: reset corrupted penalty ledger ({ex})", flush=True)
+    return True, fobj.get("sha"), {}
+
+
+def _save_penalties(token: str, pen: dict, existing_sha, now_ts: int) -> None:
+    try:
+        body = {
+            "message": f"Adaptive feed penalty ledger ({len(pen)} tracked)",
+            "content": base64.b64encode(
+                (json.dumps({"v": 1, "updated_at": now_ts, "strikes": pen}, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+            ).decode("ascii"),
+            "branch": INBOX_BRANCH,
+        }
+        if existing_sha:
+            body["sha"] = existing_sha
+        st_s, resp_s = _gh_api("PUT", f"/contents/{PENALTIES_PATH}", token, payload=body, retries=2)
+        if st_s not in (200, 201):
+            print(f"[FEEDS-INBOX] WARN: penalty ledger save HTTP {st_s}: {resp_s}", flush=True)
+    except Exception as ex:
+        print(f"[FEEDS-INBOX] WARN: penalty ledger save skipped ({ex})", flush=True)
+
+
 def _prune_block_map(raw_map, now_ts: int) -> dict:
     if not isinstance(raw_map, dict):
         return {}
@@ -196,7 +291,7 @@ def _gh_api(method: str, path: str, token: str, payload=None, timeout: int = 18,
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "Cache-Control": "no-cache",
-        "User-Agent": "MW-FeedsInbox/1.2",
+        "User-Agent": "MW-FeedsInbox/1.3",
     }
     if token:
         hdrs["Authorization"] = f"Bearer {token}"
@@ -261,7 +356,7 @@ def _load_live_manual_feed_keys(token: str) -> set:
     ]
     for u in urls:
         try:
-            req = urllib.request.Request(u, headers={"User-Agent": "MW-FeedsInbox/1.2", "Cache-Control": "no-cache"})
+            req = urllib.request.Request(u, headers={"User-Agent": "MW-FeedsInbox/1.3", "Cache-Control": "no-cache"})
             with urllib.request.urlopen(req, timeout=12) as r:
                 obj = json.loads(r.read().decode("utf-8", errors="ignore"))
                 if isinstance(obj, dict):
@@ -378,7 +473,12 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 inbox_items = []
 
         blocked = _prune_block_map(raw_blocked, now_ts)
-        dirty = (existing_sha is None) or (len(blocked) != len(raw_blocked))
+        pen_ok, pen_sha, raw_pen = _load_penalties(token)
+        if pen_ok:
+            blocked, pen_next, blk_esc, pen_dirty = _apply_adaptive_penalties(blocked, raw_pen, live_keys, now_ts)
+        else:
+            pen_next, blk_esc, pen_dirty = {}, False, False
+        dirty = (existing_sha is None) or (len(blocked) != len(raw_blocked)) or blk_esc
 
         kept = []
         inbox_ck = {}
@@ -447,6 +547,8 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             dirty = True
 
         if not dirty:
+            if pen_ok and pen_dirty:
+                _save_penalties(token, pen_next, pen_sha, now_ts)
             return {
                 "synced": True,
                 "added": 0,
@@ -488,6 +590,8 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 f"[FEEDS-INBOX] Synced +{added_count} new feed(s) -> {INBOX_BRANCH}/{INBOX_PATH} (total={len(kept)}, blocked={len(blocked)})",
                 flush=True,
             )
+            if pen_ok and pen_dirty:
+                _save_penalties(token, pen_next, pen_sha, now_ts)
             _trigger_mirror_sync(token)
             return {
                 "synced": True,
