@@ -1884,10 +1884,20 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
     reality_list = _pick_diverse(reality_cands, limit=5, max_per_repo=1)
     reality_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -int((x.get("proto_counts") or {}).get("reality", 0)), int(x.get("median_rtt") or 0)))
 
-    # 3) Country pool: unique country per link + max 3 feeds per repository for diversity
-    country_cands = [x for x in selected if x["category"] == "country"]
-    country_cands.sort(key=lambda x: (-x["score"], -x["unique_compat"], x["median_rtt"]))
+    # 3) MW_DYN_RADAR_V215_BALANCED60: Country pool (exact IL exclude, >=12 nodes priority, 16 displayed cleanly in 1 msg, strict score sort)
+    _excl_cc = {"IL"}
+    _excl_path_re = re.compile(r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))", re.I)
+    def _is_excl_country(x: dict) -> bool:
+        cc = str(x.get("country_hint") or "").strip().upper()
+        if cc in _excl_cc:
+            return True
+        eu = str(x.get("effective_url") or x.get("url") or "").split("?", 1)[0].split("#", 1)[0]
+        path = re.sub(r"^https?://[^/]+", "", eu)
+        return bool(_excl_path_re.search(path))
+    country_cands = [x for x in selected if x["category"] == "country" and not _is_excl_country(x)]
+    country_cands.sort(key=lambda x: (0 if int(x.get("unique_compat") or 0) >= 12 else 1, -float(x.get("score") or 0.0), -int(x.get("unique_compat") or 0), int(x.get("median_rtt") or 0)))
     country_list = _pick_diverse(country_cands, limit=16, max_per_repo=3, unique_cc=True)
+    country_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -int(x.get("unique_compat") or 0), int(x.get("median_rtt") or 0)))
 
     feeds_state = state.get("feeds", {})
     inbox_sync = stats.get("inbox_sync") if isinstance(stats.get("inbox_sync"), dict) else {}
@@ -1901,20 +1911,22 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
 
     added_cnt = int(inbox_sync.get("added", 0))
     total_cnt = int(inbox_sync.get("total", 0))
+    cap_cnt = int(inbox_sync.get("capacity") or 60)
     blocked_cnt = int(inbox_sync.get("blocked", 0))
     existing_cnt = sum(1 for v in raw_badges.values() if v == "📥 بالمصادر التلقائية")
     manual_cnt = sum(1 for v in raw_badges.values() if v == "♻️ موجود يدوياً")
     full_cnt = sum(1 for v in raw_badges.values() if "ممتلئ" in str(v))
     skipped_blk_cnt = sum(1 for v in raw_badges.values() if v == "🚫 مستبعد من الإدارة")
 
-    # Collect exact newly added feeds for the top spotlight section
+    # Collect exact newly added feeds (including extra curated slots) with full metadata
     newly_added_items = []
     seen_new_u = set()
-    for it in (globals_list + reality_list + country_list):
+    for it in (globals_list + reality_list + country_list + selected):
         eu = str(it.get("effective_url") or it.get("url") or "").strip()
         if eu and eu not in seen_new_u and _get_badge(it) == "✅ مضاف للمصادر":
             seen_new_u.add(eu)
             newly_added_items.append(it)
+    newly_added_items.sort(key=lambda x: (-float(x.get("score") or 0.0), int(x.get("median_rtt") or 0)))
     extra_added_urls = [
         u for u, b in raw_badges.items()
         if b == "✅ مضاف للمصادر" and u not in seen_new_u
@@ -1925,7 +1937,7 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
             "📥 <b>حالة صندوق المصادر الديناميكية:</b>",
             f"• 🆕 أُضيف الآن: <b>+{added_cnt}</b>  |  📥 موجود مسبقاً: <b>{existing_cnt}</b>  |  🔒 مثبّت يدوياً: <b>{manual_cnt}</b>",
             (
-                f"• 🟢 الإجمالي الحي بالصندوق: <b>{total_cnt}</b> مصدر"
+                f"• 🟢 الإجمالي الحي بالصندوق: <b>{total_cnt}/{cap_cnt}</b> مصدر"
                 + (f"  |  🚫 مستبعد (الجولة/الكل): <b>{skipped_blk_cnt}/{blocked_cnt}</b>" if blocked_cnt > 0 else "")
                 + (f"  |  ⚠️ ممتلئ: <b>{full_cnt}</b>" if full_cnt > 0 else "")
             ),
@@ -1938,7 +1950,7 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
     # --- Message 1: Header + Newly Added Spotlight + Global + Reality & VLESS ---
     msg1 = [
         "\n".join([
-            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.14 — MW Dynamic Feeds</b>",
+            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.15 — MW Dynamic Feeds</b>",
             f"🕒 <code>{ts_str}</code> • جولة #{state.get('run_count', 1)} • ⏱️ <b>{int(elapsed_sec())}ث</b>",
             (
                 f"📊 فُحص: <b>{stats['scanned']}</b> • نجح: <b>{stats['passed']}</b> • "
@@ -2204,12 +2216,19 @@ def main() -> int:
             _g_c.sort(key=lambda x: (-(x["score"] + (2.0 if len(x.get("proto_counts") or {}) >= 3 else (-2.5 if len(x.get("proto_counts") or {}) == 1 else 0.0))), -x["alive_ratio"], x["median_rtt"]))
             _r_c = [x for x in selected if x.get("category") == "reality_vless"]
             _r_c.sort(key=lambda x: (-(x["score"] + min(9.0, ((x.get("proto_counts") or {}).get("reality", 0) / max(1, x["unique_compat"])) * 6.0 + math.log10(max(1, (x.get("proto_counts") or {}).get("reality", 0))) * 2.2)), -x["alive_ratio"], x["median_rtt"]))
-            _c_c = [x for x in selected if x.get("category") == "country"]
-            _c_c.sort(key=lambda x: (-x["score"], -x["unique_compat"], x["median_rtt"]))
+            _excl_cc_m = {"IL"}
+            _excl_path_m = re.compile(r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))", re.I)
+            _c_c = [
+                x for x in selected
+                if x.get("category") == "country"
+                and str(x.get("country_hint") or "").strip().upper() not in _excl_cc_m
+                and not _excl_path_m.search(re.sub(r"^https?://[^/]+", "", str(x.get("effective_url") or x.get("url") or "").split("?", 1)[0].split("#", 1)[0]))
+            ]
+            _c_c.sort(key=lambda x: (0 if int(x.get("unique_compat") or 0) >= 12 else 1, -x["score"], -x["unique_compat"], x["median_rtt"]))
             _curated = (
-                _pick_diverse(_g_c, limit=6, max_per_repo=1)
-                + _pick_diverse(_r_c, limit=5, max_per_repo=1)
-                + _pick_diverse(_c_c, limit=16, max_per_repo=3, unique_cc=True)
+                _pick_diverse(_g_c, limit=8, max_per_repo=1)
+                + _pick_diverse(_r_c, limit=6, max_per_repo=1)
+                + _pick_diverse(_c_c, limit=20, max_per_repo=3, unique_cc=True)
             )
             _seen_eu = set()
             _inbox_cands = []

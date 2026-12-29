@@ -39,7 +39,14 @@ REPO = os.environ.get("MW_GH_REPO", "mw-vpn-updates")
 INBOX_BRANCH = "feeds-inbox"
 INBOX_PATH = "feeds_inbox.enc"
 PENALTIES_PATH = "feeds_penalties.json"  # MW_ADAPTIVE_PENALTY_V2 (survives Admin Suite rewrites)
-MAX_INBOX_FEEDS = 40
+# MW_INBOX_CAPACITY_60_V14 (matches CoreTunnelService.MAX_AUTO_FEEDS_INBOX = 60)
+MAX_INBOX_FEEDS = 60
+EXCLUDED_FEED_CCS = frozenset({"IL"})
+MIN_COUNTRY_FEED_NODES = 12
+_EXCLUDED_PATH_RE = re.compile(
+    r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))",
+    re.I,
+)
 MAX_BLOCKED_ENTRIES = 500
 PENALTY_TTL_DAYS = (7, 14, 30, 60)
 PENALTY_MEMORY_SEC = 180 * 86400
@@ -169,10 +176,82 @@ def canonical_feed_url(url: str) -> str:
         return ""
 
 
+def _is_excluded_feed(cc: str, url: str) -> bool:
+    c = (cc or "").strip().upper()
+    if c in EXCLUDED_FEED_CCS:
+        return True
+    u = (url or "").strip()
+    if not u:
+        return False
+    try:
+        path = urllib.parse.unquote(urllib.parse.urlsplit(u).path or '')
+    except Exception:
+        path = u.split("?", 1)[0].split("#", 1)[0]
+    return bool(_EXCLUDED_PATH_RE.search(path))
+
+
 def _rank_inbox_feed(item: dict, now_ts: int) -> tuple:
     ts = int(item.get("ts") or 0)
     active_tier = 1 if (now_ts - ts) <= ACTIVE_TIER_SEC else 0
-    return (active_tier, float(item.get("score") or 0.0), float(item.get("alive") or 0.0), ts)
+    sc = float(item.get("score") or 0.0)
+    cat = str(item.get("cat") or "global").strip().lower()
+    nodes = int(item.get("nodes") or 0)
+    if cat == "country" and 0 < nodes < MIN_COUNTRY_FEED_NODES:
+        sc -= 12.0
+    return (active_tier, sc, float(item.get("alive") or 0.0), nodes, ts)
+
+
+def _select_balanced_inbox(items: list, now_ts: int, max_total: int) -> list:
+    """Protected quotas: 18 global + 12 reality_vless + 30 unique countries (auto overflow up to 60, final rank-ordered)."""
+    ranked = sorted(items, key=lambda x: _rank_inbox_feed(x, now_ts), reverse=True)
+    if len(ranked) <= max_total:
+        return ranked
+    selected = []
+    used_idx = set()
+    cat_quota = {"global": 18, "reality_vless": 12, "country": 30}
+    cat_cnt = {"global": 0, "reality_vless": 0, "country": 0}
+    cc_cnt = {}
+    for idx, it in enumerate(ranked):
+        cat = str(it.get("cat") or "global").strip().lower()
+        if cat not in cat_quota:
+            cat = "global"
+        if cat_cnt[cat] >= cat_quota[cat]:
+            continue
+        if cat == "country":
+            cc = str(it.get("cc") or "").strip().upper()
+            if cc and cc_cnt.get(cc, 0) >= 1:
+                continue
+            if cc:
+                cc_cnt[cc] = cc_cnt.get(cc, 0) + 1
+        selected.append(it)
+        used_idx.add(idx)
+        cat_cnt[cat] += 1
+        if len(selected) >= max_total:
+            break
+    if len(selected) < max_total:
+        for idx, it in enumerate(ranked):
+            if idx in used_idx:
+                continue
+            cat = str(it.get("cat") or "global").strip().lower()
+            if cat == "country":
+                cc = str(it.get("cc") or "").strip().upper()
+                if cc and cc_cnt.get(cc, 0) >= 2:
+                    continue
+                if cc:
+                    cc_cnt[cc] = cc_cnt.get(cc, 0) + 1
+            selected.append(it)
+            used_idx.add(idx)
+            if len(selected) >= max_total:
+                break
+    if len(selected) < max_total:
+        for idx, it in enumerate(ranked):
+            if idx in used_idx:
+                continue
+            selected.append(it)
+            if len(selected) >= max_total:
+                break
+    selected.sort(key=lambda x: _rank_inbox_feed(x, now_ts), reverse=True)
+    return selected
 
 
 def _apply_adaptive_penalties(blocked: dict, penalties: dict, live_keys: set, now_ts: int) -> tuple:
@@ -431,7 +510,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
     candidates: list of dicts {'url': str, 'cat': str, 'cc': str, 'score': float, 'alive': float, 'rtt': int, 'nodes': int}
     Returns {'synced': bool, 'added': int, 'total': int, 'blocked': int, 'badges': dict}.
     """
-    empty_res = {"synced": False, "added": 0, "total": 0, "blocked": 0, "badges": {}}
+    empty_res = {"synced": False, "added": 0, "total": 0, "capacity": MAX_INBOX_FEEDS, "blocked": 0, "badges": {}}
     if not candidates:
         return empty_res
     token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
@@ -488,7 +567,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 continue
             iu = str(it.get("url") or "").strip()
             ts = int(it.get("ts") or 0)
-            if not iu or not is_supported_feed_url(iu) or (now_ts - ts) > INBOX_TTL_SEC:
+            if not iu or not is_supported_feed_url(iu) or (now_ts - ts) > INBOX_TTL_SEC or _is_excluded_feed(str(it.get("cc") or ""), iu):
                 dirty = True
                 continue
             ck = canonical_feed_url(iu)
@@ -510,6 +589,9 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             # Live manual feeds always take precedence over prior blocklist entries
             if ck in live_keys:
                 badges[url] = "♻️ موجود يدوياً"
+                continue
+            if _is_excluded_feed(str(c.get("cc") or ""), url):
+                badges[url] = "🚫 دولة مستبعدة"
                 continue
             if ck in blocked:
                 badges[url] = "🚫 مستبعد من الإدارة"
@@ -553,12 +635,12 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 "synced": True,
                 "added": 0,
                 "total": len(kept),
+                "capacity": MAX_INBOX_FEEDS,
                 "blocked": len(blocked),
                 "badges": badges,
             }
 
-        kept.sort(key=lambda x: _rank_inbox_feed(x, now_ts), reverse=True)
-        kept = kept[:MAX_INBOX_FEEDS]
+        kept = _select_balanced_inbox(kept, now_ts, MAX_INBOX_FEEDS)
         final_cks = {canonical_feed_url(str(x.get("url") or "")) for x in kept}
         for u_add, ck_add in added_cks.items():
             if ck_add not in final_cks:
@@ -597,6 +679,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 "synced": True,
                 "added": added_count,
                 "total": len(kept),
+                "capacity": MAX_INBOX_FEEDS,
                 "blocked": len(blocked),
                 "badges": badges,
             }
@@ -613,6 +696,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             "synced": False,
             "added": 0,
             "total": len(kept),
+            "capacity": MAX_INBOX_FEEDS,
             "blocked": len(blocked),
             "badges": badges,
         }
