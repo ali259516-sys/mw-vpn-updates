@@ -770,7 +770,9 @@ def main():
             alerts.append(f"⚠️ انخفاض دول iChancy النشطة في القائمة السرية إلى {len(ich_active)} فقط.")
         bad_found = sorted(k for k in active_ccs if k.upper() in BLOCKED_CCS)
         if bad_found:
+            # MW_WATCHDOG_ROUTE_AUTOHEAL_V61: Auto-dispatch route_hunter.yml on overlap/bad-cc/stale/error
             alerts.append(f"⚠️ وجود دول محظورة في القائمة السرية: {', '.join(bad_found)}")
+            heal_set.add("route_hunter.yml")
         ov_cnt = 0
         if main_hosts:
             for arr in ccs.values():
@@ -783,6 +785,7 @@ def main():
                             ov_cnt += 1
         if ov_cnt > 0:
             alerts.append(f"⚠️ اكتشاف تداخل ({ov_cnt} سيرفر) بين الراصد السري والرئيسي!")
+            heal_set.add("route_hunter.yml")
         upd_ep = (_safe_epoch(rp.get("updated_epoch")) or _safe_epoch(rp.get("updated_at"))) if isinstance(rp, dict) else 0
         if upd_ep > 0:
             rp_age_h = (datetime.now(timezone.utc).timestamp() - upd_ep) / 3600.0
@@ -792,8 +795,10 @@ def main():
             rp_age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(rp_dt)).total_seconds() / 3600.0
         if rp_age_h > MAX_ROUTE_POOL_AGE_HOURS:
             alerts.append(f"⚠️ راصد التوجيه السري لم يتحدّث منذ {rp_age_h:.1f} ساعة!")
+            heal_set.add("route_hunter.yml")
     except Exception as e:
         alerts.append(f"❌ خطأ بفحص فرع route-pool / route_pool.enc: {e}")
+        heal_set.add("route_hunter.yml")
 
     # Check BOTH Cloudflare Control Mirrors (M1 + M2)
     m1_base = normalize_mirror_base(os.environ.get("CTRL_MIRROR_URL") or DEFAULT_MIRROR1_URL)
@@ -864,12 +869,12 @@ def main():
         heal_notes.append(f"• {wf}: {res}")
 
     if alerts:
-        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v6.0):\n\n" + "\n".join(alerts)
+        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v6.1):\n\n" + "\n".join(alerts)
         if heal_notes:
             body += "\n\n🛠️ إصلاح ذاتي تلقائي (Auto-Heal):\n" + "\n".join(heal_notes)
         send_tg(body)
         sys.exit(1)
-    print(f"[✓] Watchdog v6.0: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.3), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
+    print(f"[✓] Watchdog v6.1: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.3), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
 
 
 if __name__ == "__main__":
