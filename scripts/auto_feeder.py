@@ -5297,6 +5297,55 @@ def _mw_tg_record_result(url: str, parsed_cnt: int, raw_len: int) -> None:
         _MW_TG_RUN_RESULTS[url] = (int(parsed_cnt), int(raw_len))
 
 
+# MW_PHASE3_REALITY_SNI_V11: VLESS-Reality/Vision/XHTTP Priority & SNI Diversity Shield (<=12%/SNI)
+import ipaddress as _mw_p3_ipaddr
+SNI_MAX_SHARE_RATIO = 0.12
+REALITY_MAX_PUBLISHED = 260
+
+
+def _mw_norm_sni_key(node: dict) -> str:
+    """Return normalized domain SNI key for TLS/Reality diversity capping; empty for IPs/non-TLS."""
+    if not isinstance(node, dict):
+        return ""
+    sni = str(node.get("sni") or "").strip().lower().rstrip(".")
+    if not sni:
+        return ""
+    if sni.startswith("["):
+        return ""
+    if ":" in sni:
+        sni = sni.split(":", 1)[0].strip().rstrip(".")
+    if not sni or "." not in sni:
+        return ""
+    try:
+        _mw_p3_ipaddr.ip_address(sni)
+        return ""
+    except ValueError:
+        pass
+    if sni.startswith("www.") and sni.count(".") >= 2:
+        sni = sni[4:]
+    return sni
+
+
+def _mw_dpi_proto_bonus(node: dict) -> int:
+    """Return effective_ms bonus (negative = preferred) for DPI-resistant transports/protocols."""
+    if not isinstance(node, dict):
+        return 0
+    proto = str(node.get("proto") or "").upper()
+    j_proto = str(node.get("j_proto") or "").upper()
+    trans = str(node.get("transport") or "").lower()
+    if proto == "VLESS-REALITY" and trans in ("xhttp", "splithttp"):
+        return -26
+    if j_proto == "VLESS-REALITY-VISION":
+        return -24
+    if proto in ("VLESS-REALITY", "HYSTERIA2", "VLESS-XHTTP"):
+        return -14
+    if trans in ("xhttp", "splithttp", "httpupgrade"):
+        return -12
+    if proto == "SS-2022":
+        return -8
+    return 0
+
+
 # MW_PHASE2_GEO_ASN_TELEMETRY_V10
 BEACON_TELEMETRY_URL = os.environ.get("MW_BEACON_TELEMETRY_URL", "https://mw-beacon.syria148421.workers.dev/v1/telemetry/summary").strip()
 ASN_MAX_SHARE_RATIO = 0.15
@@ -7277,7 +7326,7 @@ def main() -> int:
             _cnt_cloud += 1
     print(f"[GEO-TELEMETRY] Unique ASNs={len(_seen_asns_verified)} | Beacon samples={_beacon_telemetry.get('samples', 0)} (cc={len(_beacon_telemetry.get('cc', {}))}, hosts={len(_beacon_telemetry.get('hosts', {}))})")
 
-    proto_priority = {"VLESS-REALITY": 0, "SS-2022": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
+    proto_priority = {"VLESS-REALITY": 0, "VLESS-XHTTP": 0, "HYSTERIA2": 0, "SS-2022": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
     def quality_sort_key(n):
         # Turbo Composite Score v9 (MTBF-Aware): CF-Clean -> ISP/ASN -> Rarity -> Direct -> Effective Speed -> MTBF Tier -> Proto -> Effective Latency
@@ -7308,13 +7357,14 @@ def main() -> int:
         # Veteran stability promotion: a proven multi-day 280+ KB/s node outranks a transient 650 KB/s newcomer
         if mtbf_tier == 0 and speed_tier == 2 and eff_kbps >= 280:
             speed_tier = 1
-        is_direct_like = bool(n.get("direct")) or (n.get("transport") == "grpc")
+        is_direct_like = bool(n.get("direct")) or (str(n.get("transport") or "").lower() in ("grpc", "xhttp", "splithttp", "httpupgrade"))
         direct_pen = 0 if is_direct_like else 45
         mtbf_bonus = min(115, int(round(mtbf * 1.15)))
         speed_bonus = min(90, eff_kbps // 45)
         cc = str(n.get("real_cc", "") or "").upper()
         geo_tel_delta = _mw_geo_telemetry_adjust(cc, n.get("host", ""), bool(n.get("ai_ok")), _beacon_telemetry, now_sec=now_ts)
-        effective_ms = 1000 + eff_rtt + direct_pen - mtbf_bonus - speed_bonus + geo_tel_delta
+        dpi_proto_delta = _mw_dpi_proto_bonus(n)
+        effective_ms = 1000 + eff_rtt + direct_pen - mtbf_bonus - speed_bonus + geo_tel_delta + dpi_proto_delta
         return (
             0 if n.get("cf_ok") else 1,
             cf_rep,
@@ -7365,18 +7415,21 @@ def main() -> int:
     asn_counts = {}
     ASN_MAX_CAP = max(25, int(MAX_FINAL_NODES * ASN_MAX_SHARE_RATIO))
     asn_cap_dropped = 0
+    sni_counts = {}
+    SNI_MAX_CAP = max(24, int(MAX_FINAL_NODES * SNI_MAX_SHARE_RATIO))
+    sni_cap_dropped = 0
     proto_counts = {}
     cc_counts = {}
     ai_published = 0
     cf_published = 0
     reality_published = 0
 
-    def try_add(n, max_per_host, max_per_subnet, ignore_asn_cap=False):
-        nonlocal ai_published, cf_published, reality_published, asn_cap_dropped
+    def try_add(n, max_per_host, max_per_subnet, ignore_asn_cap=False, ignore_sni_cap=False):
+        nonlocal ai_published, cf_published, reality_published, asn_cap_dropped, sni_cap_dropped
         nid = id(n)
         if nid in added_ids or len(final_nodes) >= MAX_FINAL_NODES:
             return False
-        if n.get("proto") == "VLESS-REALITY" and reality_published >= 180:
+        if n.get("proto") == "VLESS-REALITY" and reality_published >= REALITY_MAX_PUBLISHED:
             return False
         hk = n["host"].lower()
         if host_counts.get(hk, 0) >= max_per_host:
@@ -7388,11 +7441,17 @@ def main() -> int:
         if asnk and (not ignore_asn_cap) and asn_counts.get(asnk, 0) >= ASN_MAX_CAP:
             asn_cap_dropped += 1
             return False
+        snik = _mw_norm_sni_key(n)
+        if snik and (not ignore_sni_cap) and sni_counts.get(snik, 0) >= SNI_MAX_CAP:
+            sni_cap_dropped += 1
+            return False
         added_ids.add(nid)
         host_counts[hk] = host_counts.get(hk, 0) + 1
         subnet_counts[subk] = subnet_counts.get(subk, 0) + 1
         if asnk:
             asn_counts[asnk] = asn_counts.get(asnk, 0) + 1
+        if snik:
+            sni_counts[snik] = sni_counts.get(snik, 0) + 1
         final_nodes.append(n)
         if n.get("ai_ok"):
             ai_published += 1
@@ -7421,8 +7480,8 @@ def main() -> int:
         for n in by_cc[cc]:
             if seated >= seat_quota:
                 break
-            # Relax host/subnet/ASN caps for guaranteed diversity seats (prevents shared-CDN drops)
-            if try_add(n, 12, 24, ignore_asn_cap=True):
+            # Relax host/subnet/ASN/SNI caps for guaranteed diversity seats (prevents shared-CDN drops)
+            if try_add(n, 12, 24, ignore_asn_cap=True, ignore_sni_cap=True):
                 seated += 1
     # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
     for rcc in sorted(routed_ccs):
@@ -7490,6 +7549,9 @@ def main() -> int:
     _top_asns = sorted(asn_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
     _top_asn_str = ", ".join(f"{k}={v}" for k, v in _top_asns) or "None"
     print(f"[ASN-DIVERSITY] UniqueFinalASNs={len(asn_counts)} | Cap={ASN_MAX_CAP} (15%) | CapDropped={asn_cap_dropped} | Top3={_top_asn_str}")
+    _top_snis = sorted(sni_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    _top_sni_str = ", ".join(f"{k}={v}" for k, v in _top_snis) or "None"
+    print(f"[SNI-DIVERSITY] UniqueFinalSNIs={len(sni_counts)} | Cap={SNI_MAX_CAP} (12%) | Reality={reality_published}/{REALITY_MAX_PUBLISHED} | CapDropped={sni_cap_dropped} | Top3={_top_sni_str}")
 
     prev_line_cnt = 0
     if os.path.isfile(PREV_FEED_FILE):

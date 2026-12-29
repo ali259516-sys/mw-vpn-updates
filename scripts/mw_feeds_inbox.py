@@ -190,15 +190,21 @@ def _is_excluded_feed(cc: str, url: str) -> bool:
     return bool(_EXCLUDED_PATH_RE.search(path))
 
 
+# MW_PHASE3_INBOX_EMA72_V16: 72h EMA Survival-Weighted Ranking (60% live score + 40% 72h EMA survival)
 def _rank_inbox_feed(item: dict, now_ts: int) -> tuple:
-    ts = int(item.get("ts") or 0)
-    active_tier = 1 if (now_ts - ts) <= ACTIVE_TIER_SEC else 0
-    sc = float(item.get("score") or 0.0)
+    ts = _safe_int(item.get("ts"), 0)
+    is_lkg = bool(item.get("lkg"))
+    active_tier = 0 if is_lkg else (1 if (now_ts - ts) <= ACTIVE_TIER_SEC else 0)
+    sc = _safe_float(item.get("score"), 0.0)
+    ema72 = _safe_float(item.get("ema72"), 0.0) if ("ema72" in item) else 0.0
+    if ema72 <= 0.0:
+        ema72 = sc
+    eff_sc = round((sc * 0.60) + (ema72 * 0.40), 2)
     cat = str(item.get("cat") or "global").strip().lower()
-    nodes = int(item.get("nodes") or 0)
+    nodes = _safe_int(item.get("nodes"), 0)
     if cat == "country" and 0 < nodes < MIN_COUNTRY_FEED_NODES:
-        sc -= 12.0
-    return (active_tier, sc, float(item.get("alive") or 0.0), nodes, ts)
+        eff_sc -= 12.0
+    return (active_tier, eff_sc, _safe_float(item.get("alive"), 0.0), nodes, ts)
 
 
 def _select_balanced_inbox(items: list, now_ts: int, max_total: int) -> list:
@@ -706,6 +712,8 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                     if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_sc > old_sc + 3.0 or kept[idx].get("lkg"):
                         kept[idx]["ts"] = now_ts
                         kept[idx]["score"] = new_sc
+                        _raw_e72 = _safe_float(c.get("ema72"), 0.0)
+                        kept[idx]["ema72"] = round(_raw_e72 if _raw_e72 > 0.0 else new_sc, 1)
                         kept[idx]["alive"] = round(_safe_float(c.get("alive"), 0.0), 3)
                         kept[idx]["rtt"] = _safe_int(c.get("rtt"), 0)
                         kept[idx]["nodes"] = _safe_int(c.get("nodes"), 0)
@@ -719,10 +727,11 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 "cat": str(c.get("cat") or "global").strip().lower(),
                 "cc": str(c.get("cc") or "").strip().upper(),
                 "src": source_tag,
-                "score": round(float(c.get("score") or 0.0), 1),
-                "alive": round(float(c.get("alive") or 0.0), 3),
-                "rtt": int(c.get("rtt") or 0),
-                "nodes": int(c.get("nodes") or 0),
+                "score": round(_safe_float(c.get("score"), 0.0), 1),
+                "ema72": round(_safe_float(c.get("ema72"), 0.0) or _safe_float(c.get("score"), 0.0), 1),
+                "alive": round(_safe_float(c.get("alive"), 0.0), 3),
+                "rtt": _safe_int(c.get("rtt"), 0),
+                "nodes": _safe_int(c.get("nodes"), 0),
                 "ts": now_ts,
             })
             inbox_ck[ck] = len(kept) - 1

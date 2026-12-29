@@ -1449,6 +1449,58 @@ def probe_single_node(node: dict) -> int:
 
 
 # ===================== FEED AUDITOR & BAYESIAN SCORER =====================
+# MW_PHASE3_EMA72_SURVIVAL_V217: Time-Decayed 72h EMA Survival Scoring (36h Half-Life)
+EMA72_HALF_LIFE_SEC = 36.0 * 3600.0
+
+
+def _ema_safe_float(val, default: float = 0.0) -> float:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        f = float(val)
+        return f if (f == f and abs(f) != float("inf")) else default
+    except Exception:
+        return default
+
+
+def _compute_ema72_survival(prev_meta: dict | None, cur_score: float, is_ok: bool, now_ts: float) -> tuple:
+    """Return (ema72_score, ema72_uptime, ema72_survival) with real time-decay over a 72h horizon."""
+    pm = prev_meta if isinstance(prev_meta, dict) else {}
+    sc_now = max(1.0, min(100.0, _ema_safe_float(cur_score, 50.0)))
+    prev_ts = _ema_safe_float(pm.get('ema72_ts') or pm.get('last_checked') or pm.get('last_ok'), 0.0)
+    prev_sc = _ema_safe_float(pm.get('ema72_score') or pm.get('ewma_score'), 0.0)
+    has_prev_up = ('ema72_uptime' in pm) and (not isinstance(pm.get('ema72_uptime'), bool))
+    if has_prev_up:
+        prev_up = max(0.0, min(1.0, _ema_safe_float(pm.get('ema72_uptime'), 0.55)))
+    else:
+        p_strk = max(0, int(_ema_safe_float(pm.get('streak'), 0.0)))
+        p_dead = max(0, int(_ema_safe_float(pm.get('dead_streak'), 0.0)))
+        if p_strk > 0:
+            prev_up = min(0.92, 0.58 + p_strk * 0.07)
+        elif p_dead > 0:
+            prev_up = max(0.15, 0.55 - p_dead * 0.12)
+        else:
+            prev_up = 0.55 if is_ok else 0.35
+    if prev_sc <= 0.0:
+        prev_sc = sc_now if is_ok else 40.0
+    if prev_ts > 0.0 and prev_ts <= (float(now_ts) + 3600.0):
+        dt = max(0.0, float(now_ts) - prev_ts)
+        decay = max(0.15, min(0.94, 0.5 ** (dt / EMA72_HALF_LIFE_SEC)))
+    else:
+        decay = 0.65
+    alpha = 1.0 - decay
+    if is_ok:
+        new_sc = prev_sc * decay + sc_now * alpha
+        new_up = prev_up * decay + 1.0 * alpha
+    else:
+        new_sc = prev_sc * decay + (prev_sc * 0.45) * alpha
+        new_up = prev_up * decay
+    new_sc = round(max(1.0, min(100.0, new_sc)), 1)
+    new_up = round(max(0.0, min(1.0, new_up)), 4)
+    survival = round(max(1.0, min(100.0, new_sc * (0.65 + 0.35 * new_up))), 1)
+    return new_sc, new_up, survival
+
+
 def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.ThreadPoolExecutor) -> dict:
     if budget_remaining() < 35.0:
         return {"url": url, "effective_url": url, "ok": False, "skipped": True}
@@ -1600,7 +1652,11 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
 
     # Prefer full aggregators over numbered sub-slices (e.g. AllConfigsSub.txt over Sub1.txt)
     slice_pen = 3.5 if (not country_hint and is_numbered_slice_url(effective_url)) else 0.0
-    total_score = round(max(1.0, min(100.0, s_alive + s_compat + s_vol + s_div + s_speed + s_fresh - slice_pen)), 1)
+    raw_score = round(max(1.0, min(100.0, s_alive + s_compat + s_vol + s_div + s_speed + s_fresh - slice_pen)), 1)
+    _ema_sc, _ema_up, ema72_survival = _compute_ema72_survival(prev_meta, raw_score, True, time.time())
+    # Blend 72h survival bonus (-2.5..+2.5, neutral at 0.70 cold-start) so multi-day feeds outrank spikes
+    _surv_adj = max(-2.5, min(2.5, (_ema_up - 0.70) * 8.0))
+    total_score = round(max(1.0, min(100.0, raw_score + _surv_adj)), 1)
 
     cat = infer_feed_category(effective_url, proto_counts, country_hint)
     origin = (prev_meta or {}).get("origin") or detect_url_origin(effective_url, "web")
@@ -1628,6 +1684,9 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
         "backends": seen_backends,
         "fp_hash": fp_hash,
         "stale_runs": new_stale,
+        "ema72": ema72_survival,
+        "ema72_score": _ema_sc,
+        "ema72_uptime": _ema_up,
     }
 
 
@@ -2178,11 +2237,21 @@ def main() -> int:
                     continue
                 scanned += 1
                 meta = feeds_state.setdefault(u, {"first_seen": now_ts, "origin": detect_url_origin(u, "web")})
+                _ema_prev_meta = dict(meta)
                 meta["last_checked"] = now_ts
 
                 if res.get("ok"):
                     prev_ewma = float(meta.get("ewma_score", res["score"]))
                     meta["ewma_score"] = round(0.65 * res["score"] + 0.35 * prev_ewma, 1)
+                    if "ema72_score" in res and "ema72_uptime" in res and "ema72" in res:
+                        _es, _eu_up, _esurv = res["ema72_score"], res["ema72_uptime"], res["ema72"]
+                    else:
+                        _es, _eu_up, _esurv = _compute_ema72_survival(_ema_prev_meta, res["score"], True, now_ts)
+                    meta["ema72_score"] = _es
+                    meta["ema72_uptime"] = _eu_up
+                    meta["ema72_survival"] = _esurv
+                    meta["ema72_ts"] = now_ts
+                    res["ema72"] = _esurv
                     meta["streak"] = int(meta.get("streak", 0)) + 1
                     meta["dead_streak"] = 0
                     meta["cooldown_until"] = 0
@@ -2195,6 +2264,11 @@ def main() -> int:
                     meta["dead_streak"] = ds
                     meta["streak"] = 0
                     meta["ewma_score"] = round(float(meta.get("ewma_score", 40.0)) * 0.72, 1)
+                    _es, _eu_up, _esurv = _compute_ema72_survival(_ema_prev_meta, 0.0, False, now_ts)
+                    meta["ema72_score"] = _es
+                    meta["ema72_uptime"] = _eu_up
+                    meta["ema72_survival"] = _esurv
+                    meta["ema72_ts"] = now_ts
                     if ds >= MAX_DEAD_EVICT and u not in seed_url_set:
                         feeds_state.pop(u, None)
                     elif ds >= 3:
@@ -2247,6 +2321,7 @@ def main() -> int:
                     "cat": str(_it.get("category") or "global"),
                     "cc": str(_it.get("country_hint") or "").upper(),
                     "score": float(_it.get("score") or 0.0),
+                    "ema72": round(float(_it.get("ema72") or _it.get("score") or 0.0), 1),
                     "alive": float(_it.get("alive_ratio") or 0.0),
                     "rtt": int(_it.get("median_rtt") or 0),
                     "nodes": int(_it.get("unique_compat") or 0),
