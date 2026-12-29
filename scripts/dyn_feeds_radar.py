@@ -1768,30 +1768,53 @@ def format_proto_tags(proto_counts: dict) -> str:
     return " ".join(tags)
 
 
-def format_feed_block(rank: int, item: dict, state_meta: dict) -> str:
+# MW_DYN_RADAR_REPORT_V214
+def _format_inbox_status_badge(raw_badge: str, inbox_synced: bool) -> str:
+    b = (raw_badge or "").strip()
+    if b == "✅ مضاف للمصادر":
+        return "🆕 <b>أُضيف للمصادر الآن</b>"
+    if b == "📥 بالمصادر التلقائية":
+        return "📥 بالمصادر التلقائية"
+    if b == "♻️ موجود يدوياً":
+        return "🔒 مثبّت يدوياً بالإدارة"
+    if b == "🚫 مستبعد من الإدارة":
+        return "🚫 مستبعد من الإدارة"
+    if "ممتلئ" in b:
+        return "⚠️ الصندوق ممتلئ"
+    if "بانتظار" in b:
+        return "⚠️ بانتظار المزامنة"
+    if b:
+        return html.escape(b)
+    return "👀 رصد فقط" if inbox_synced else "⚠️ غير متزامن"
+
+
+def format_feed_block(rank: int, item: dict, state_meta: dict, inbox_badge: str = "", inbox_synced: bool = True) -> str:
     streak = int(state_meta.get("streak", 1))
-    badge = "🆕 جديد" if streak <= 1 else f"🔥×{streak}"
+    streak_tag = "جديد" if streak <= 1 else f"🔥×{streak}"
     orig_ico = ORIGIN_BADGE.get(item.get("origin", "gh"), "🌐")
-    score = item["score"]
-    alive_pct = int(round(item["alive_ratio"] * 100))
-    compat_pct = int(round(item["compat_ratio"] * 100))
-    rtt = item["median_rtt"]
-    uniq = item["unique_compat"]
+    score = float(item.get("score") or 0.0)
+    alive_pct = int(round(float(item.get("alive_ratio") or 0.0) * 100))
+    compat_pct = int(round(float(item.get("compat_ratio") or 0.0) * 100))
+    rtt = int(item.get("median_rtt") or 0)
+    uniq = int(item.get("unique_compat") or 0)
     size_str = format_size(item.get("size_bytes", 0))
     cc_hint = item.get("country_hint")
     cc_str = ""
     if cc_hint:
         cc_str = f"{cc_to_flag(cc_hint)} {cc_hint} • "
-    elif item["countries"]:
+    elif item.get("countries"):
         cc_str = f"🌍 {len(item['countries'])} دولة • "
-    ptags = format_proto_tags(item["proto_counts"])
-    safe_url = html.escape(item["effective_url"])
-    return (
-        f"<b>{rank}) [{score}/100]</b> {orig_ico} {badge} • {cc_str}حي <b>{alive_pct}%</b> ({rtt}ms) • "
-        f"توافق {compat_pct}% • <b>{uniq}</b> سيرفر ({size_str})\n"
-        f"   <code>{safe_url}</code>\n"
-        f"   <i>{html.escape(ptags)}</i>"
-    )
+    ptags = format_proto_tags(item.get("proto_counts") or {})
+    safe_url = html.escape(str(item.get("effective_url") or item.get("url") or ""))
+    status_str = _format_inbox_status_badge(inbox_badge, inbox_synced)
+    lines = [
+        f"<b>{rank}) [{score:.1f}]</b> • {status_str} • {orig_ico} {streak_tag}",
+        f"   {cc_str}حي <b>{alive_pct}%</b> ({rtt}ms) • <b>{uniq}</b> سيرفر ({size_str}) • توافق {compat_pct}%",
+        f"   <code>{safe_url}</code>",
+    ]
+    if ptags:
+        lines.append(f"   <i>{html.escape(ptags)}</i>")
+    return "\n".join(lines)
 
 
 def _pick_diverse(items: list, limit: int, max_per_repo: int, unique_cc: bool = False) -> list:
@@ -1849,6 +1872,7 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
         )
     )
     globals_list = _pick_diverse(global_cands, limit=6, max_per_repo=1)
+    globals_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -float(x.get("alive_ratio") or 0.0), int(x.get("median_rtt") or 0)))
 
     # 2) Reality & VLESS pool: boost true Reality density & count, max 1 feed per repository
     reality_cands = [x for x in selected if x["category"] == "reality_vless"]
@@ -1858,6 +1882,7 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
         return x["score"] + min(9.0, rr * 6.0 + math.log10(max(1, rc)) * 2.2)
     reality_cands.sort(key=lambda x: (-_reality_rank_score(x), -x["alive_ratio"], x["median_rtt"]))
     reality_list = _pick_diverse(reality_cands, limit=5, max_per_repo=1)
+    reality_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -int((x.get("proto_counts") or {}).get("reality", 0)), int(x.get("median_rtt") or 0)))
 
     # 3) Country pool: unique country per link + max 3 feeds per repository for diversity
     country_cands = [x for x in selected if x["category"] == "country"]
@@ -1865,52 +1890,110 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
     country_list = _pick_diverse(country_cands, limit=16, max_per_repo=3, unique_cc=True)
 
     feeds_state = state.get("feeds", {})
+    inbox_sync = stats.get("inbox_sync") if isinstance(stats.get("inbox_sync"), dict) else {}
+    inbox_synced = bool(inbox_sync.get("synced"))
+    raw_badges = inbox_sync.get("badges") if isinstance(inbox_sync.get("badges"), dict) else {}
 
-    # --- Message 1: Header + Global + Reality & VLESS ---
+    def _get_badge(it: dict) -> str:
+        eu = str(it.get("effective_url") or "").strip()
+        ou = str(it.get("url") or "").strip()
+        return raw_badges.get(eu) or raw_badges.get(ou) or ""
+
+    added_cnt = int(inbox_sync.get("added", 0))
+    total_cnt = int(inbox_sync.get("total", 0))
+    blocked_cnt = int(inbox_sync.get("blocked", 0))
+    existing_cnt = sum(1 for v in raw_badges.values() if v == "📥 بالمصادر التلقائية")
+    manual_cnt = sum(1 for v in raw_badges.values() if v == "♻️ موجود يدوياً")
+    full_cnt = sum(1 for v in raw_badges.values() if "ممتلئ" in str(v))
+    skipped_blk_cnt = sum(1 for v in raw_badges.values() if v == "🚫 مستبعد من الإدارة")
+
+    # Collect exact newly added feeds for the top spotlight section
+    newly_added_items = []
+    seen_new_u = set()
+    for it in (globals_list + reality_list + country_list):
+        eu = str(it.get("effective_url") or it.get("url") or "").strip()
+        if eu and eu not in seen_new_u and _get_badge(it) == "✅ مضاف للمصادر":
+            seen_new_u.add(eu)
+            newly_added_items.append(it)
+    extra_added_urls = [
+        u for u, b in raw_badges.items()
+        if b == "✅ مضاف للمصادر" and u not in seen_new_u
+    ]
+
+    if inbox_synced:
+        inbox_lines = [
+            "📥 <b>حالة صندوق المصادر الديناميكية:</b>",
+            f"• 🆕 أُضيف الآن: <b>+{added_cnt}</b>  |  📥 موجود مسبقاً: <b>{existing_cnt}</b>  |  🔒 مثبّت يدوياً: <b>{manual_cnt}</b>",
+            (
+                f"• 🟢 الإجمالي الحي بالصندوق: <b>{total_cnt}</b> مصدر"
+                + (f"  |  🚫 مستبعد (الجولة/الكل): <b>{skipped_blk_cnt}/{blocked_cnt}</b>" if blocked_cnt > 0 else "")
+                + (f"  |  ⚠️ ممتلئ: <b>{full_cnt}</b>" if full_cnt > 0 else "")
+            ),
+        ]
+    else:
+        inbox_lines = [
+            "⚠️ <b>صندوق المصادر التلقائي:</b> لم تتم المزامنة في هذه الجولة (رصد فقط)"
+        ]
+
+    # --- Message 1: Header + Newly Added Spotlight + Global + Reality & VLESS ---
     msg1 = [
         "\n".join([
-            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.13 — MW Dynamic Feeds</b>",
-            f"🕒 <code>{ts_str}</code> • جولة #{state.get('run_count', 1)}",
+            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.14 — MW Dynamic Feeds</b>",
+            f"🕒 <code>{ts_str}</code> • جولة #{state.get('run_count', 1)} • ⏱️ <b>{int(elapsed_sec())}ث</b>",
             (
                 f"📊 فُحص: <b>{stats['scanned']}</b> • نجح: <b>{stats['passed']}</b> • "
-                f"مكرر محذوف (Jaccard): <b>{stats['clones_dropped']}</b>"
-            ),
-            (
-                f"🌍 تغطية عالمية: <b>{len(world_countries)}</b> دولة (كافة دول العالم بدون استثناء) • "
-                f"مدة: <b>{int(elapsed_sec())}ث</b>"
+                f"مكرر محذوف: <b>{stats['clones_dropped']}</b> • 🌍 <b>{len(world_countries)}</b> دولة"
             ),
             (
                 f"🧭 اكتشاف جديد: <b>{stats['newly_discovered']}</b> "
                 f"(🐙 GH: {stats['gh_found']} • ✈️ TG: {stats['tg_found']})"
             ),
-            *(
-                [
-                    f"📥 صندوق المصادر التلقائي: <b>+{stats['inbox_sync'].get('added', 0)}</b> جديد • <b>{stats['inbox_sync'].get('total', 0)}</b> مصدر حي"
-                    + (f" • 🚫 مستبعد: {stats['inbox_sync'].get('blocked', 0)}" if stats["inbox_sync"].get("blocked", 0) > 0 else "")
-                ]
-                if isinstance(stats.get("inbox_sync"), dict) and stats["inbox_sync"].get("synced")
-                else []
-            ),
+            "━━━━━━━━━━━━━━━━━━━━",
+            *inbox_lines,
             "━━━━━━━━━━━━━━━━━━━━",
         ])
     ]
 
+    if inbox_synced:
+        if newly_added_items or extra_added_urls:
+            total_new_shown = len(newly_added_items) + len(extra_added_urls)
+            msg1.append(f"\n🆕 <b>أُضيف الآن لصندوق المصادر الديناميكية ({max(added_cnt, total_new_shown)}):</b>")
+            cat_map = {"global": "🌍 عالمي", "reality_vless": "🛡️ Reality", "country": "🗺️ دولة"}
+            for idx_n, it in enumerate(newly_added_items[:10], 1):
+                c_lbl = cat_map.get(it.get("category", "global"), "🌍 عالمي")
+                cc_h = it.get("country_hint")
+                if cc_h:
+                    c_lbl = f"{cc_to_flag(cc_h)} {cc_h}"
+                sc_v = float(it.get("score") or 0.0)
+                al_p = int(round(float(it.get("alive_ratio") or 0.0) * 100))
+                msg1.append(
+                    f"<b>{idx_n}) [{sc_v:.1f}]</b> {c_lbl} • حي <b>{al_p}%</b> ({int(it.get('median_rtt') or 0)}ms) • <b>{int(it.get('unique_compat') or 0)}</b> سيرفر\n"
+                    f"   <code>{html.escape(str(it.get('effective_url') or it.get('url') or ''))}</code>"
+                )
+            rem_slots = max(0, 10 - min(10, len(newly_added_items)))
+            for u_ex in extra_added_urls[:rem_slots]:
+                msg1.append(f"• <code>{html.escape(u_ex)}</code>")
+            if total_new_shown > 10:
+                msg1.append(f"<i>… و +{total_new_shown - 10} مصدر جديد آخر في الصندوق</i>")
+        else:
+            msg1.append("ℹ️ <i>لم تُضف روابط جديدة هذه الجولة — أقوى المصادر مضافة مسبقاً بالصندوق أو مثبّتة يدوياً.</i>")
+
     if globals_list:
-        msg1.append("\n🌍 <b>أقوى المصادر العالمية الشاملة (مصدر فريد لكل مستودع):</b>")
+        msg1.append(f"\n🌍 <b>أقوى المصادر العالمية الشاملة ({len(globals_list)} — فريد لكل مستودع):</b>")
         for i, item in enumerate(globals_list, 1):
-            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {}), _get_badge(item), inbox_synced))
 
     if reality_list:
-        msg1.append("\n🛡️ <b>مصادر Reality &amp; VLESS الصافية (مصدر فريد لكل مستودع):</b>")
+        msg1.append(f"\n🛡️ <b>مصادر Reality &amp; VLESS الصافية ({len(reality_list)} — فريد لكل مستودع):</b>")
         for i, item in enumerate(reality_list, 1):
-            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg1.append(format_feed_block(i, item, feeds_state.get(item["url"], {}), _get_badge(item), inbox_synced))
 
     # --- Message 2: Dedicated Complete Country List (never split mid-list) ---
     msg2 = []
     if country_list:
         msg2.append(f"🗺️ <b>أفضل المصادر المخصّصة حسب الدولة ({len(country_list)} دولة فريدة • توزيع متوازن):</b>")
         for i, item in enumerate(country_list, 1):
-            msg2.append(format_feed_block(i, item, feeds_state.get(item["url"], {})))
+            msg2.append(format_feed_block(i, item, feeds_state.get(item["url"], {}), _get_badge(item), inbox_synced))
 
     # --- Message 3: Dedicated Balanced 1-Tap Quick-Copy Top 10 (4 Global + 2 Reality + 4 Country) + Footer ---
     top_pack = []
@@ -1960,7 +2043,8 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
     msg3 = []
     if top_pack:
         msg3.append(
-            f"📋 <b>حزمة النسخ السريع (Top {len(top_pack)} — مصادر متنوعة • لمسة واحدة للنسخ):</b>\n"
+            f"📋 <b>حزمة النسخ السريع (Top {len(top_pack)} — للنسخ اليدوي عند الحاجة):</b>\n"
+            "<i>تُضاف أقوى المصادر تلقائياً لصندوق الإدارة بدون تدخّل.</i>\n"
             "<pre>" + html.escape("\n".join(top_pack)) + "</pre>"
         )
     msg3.append(
