@@ -35,9 +35,14 @@ def _env_int(name: str, default: int, min_val: int) -> int:
         return default
 
 
+# MW_LONGEVITY_V12_ETERNAL_OPS: Repo Size Guard + Date-Filtered Workflow Run Pruner
 COMPACT_THRESHOLD = _env_int("MW_COMPACT_THRESHOLD", 20, 5)
 HEARTBEAT_IDLE_DAYS = _env_int("MW_HEARTBEAT_IDLE_DAYS", 40, 15)
 HEARTBEAT_PATH = ".github/longevity_heartbeat.json"
+REPO_SIZE_WARN_MB = _env_int("MW_REPO_SIZE_WARN_MB", 150, 20)
+REPO_SIZE_COMPACT_MB = _env_int("MW_REPO_SIZE_COMPACT_MB", 40, 10)
+RUN_RETENTION_DAYS = _env_int("MW_RUN_RETENTION_DAYS", 45, 14)
+MAX_RUN_PRUNES = _env_int("MW_MAX_RUN_PRUNES", 25, 1)
 
 
 def _parse_iso_utc(dt_str: str) -> float:
@@ -144,7 +149,7 @@ def _branch_commit_count_and_head(branch: str, token: str):
     return 200, count, head_sha, head_ts
 
 
-def compact_data_branch(branch: str, token: str, force: bool = False) -> tuple[str, str]:
+def compact_data_branch(branch: str, token: str, force: bool = False, threshold: int | None = None) -> tuple[str, str]:
     st, cnt, _, _ = _branch_commit_count_and_head(branch, token)
     if st == 404:
         return "missing", f"{branch}: not found (skipped)"
@@ -152,8 +157,9 @@ def compact_data_branch(branch: str, token: str, force: bool = False) -> tuple[s
         return "error", f"{branch}: read failed (HTTP {st})"
     if cnt <= 1:
         return "ok", f"{branch}: already 1 commit (clean)"
-    if not force and cnt <= COMPACT_THRESHOLD:
-        return "ok", f"{branch}: {cnt} commit(s) <= {COMPACT_THRESHOLD} (clean)"
+    eff_th = COMPACT_THRESHOLD if threshold is None else max(1, int(threshold))
+    if not force and cnt <= eff_th:
+        return "ok", f"{branch}: {cnt} commit(s) <= {eff_th} (clean)"
 
     st_r, head_sha = _get_ref_head_sha(branch, token)
     if st_r != 200 or not head_sha:
@@ -248,6 +254,67 @@ def reenable_inactive_workflows(token: str) -> tuple[list, list]:
     return reenabled, errors
 
 
+def _eval_repo_size_kb(size_kb: int) -> tuple[float, bool, bool]:
+    try:
+        kb = max(0, int(size_kb or 0))
+    except Exception:
+        kb = 0
+    mb = round(kb / 1024.0, 2)
+    return mb, (mb >= float(REPO_SIZE_COMPACT_MB)), (mb >= float(REPO_SIZE_WARN_MB))
+
+
+def check_repo_size(token: str) -> tuple[float, bool, str | None]:
+    st, _, obj = _gh_req("GET", "", token)
+    if st != 200 or not isinstance(obj, dict):
+        return 0.0, False, None
+    mb, aggr, warn = _eval_repo_size_kb(obj.get("size", 0))
+    warn_msg = f"حجم المستودع وصل {mb:.1f} MB (الحد الموصى به {REPO_SIZE_WARN_MB} MB)" if warn else None
+    return mb, aggr, warn_msg
+
+
+def _cutoff_date_str(now_ts: float, retention_days: int = RUN_RETENTION_DAYS) -> str:
+    dt = datetime.datetime.fromtimestamp(float(now_ts) - (float(retention_days) * 86400.0), tz=datetime.timezone.utc)
+    return dt.strftime("%Y-%m-%d")
+
+
+def _select_expired_runs(runs: list, now_ts: float, retention_days: int = RUN_RETENTION_DAYS, cap: int = MAX_RUN_PRUNES) -> list:
+    cutoff = float(now_ts) - (float(retention_days) * 86400.0)
+    expired = []
+    for r in (runs or []):
+        if not isinstance(r, dict):
+            continue
+        if r.get("status") != "completed":
+            continue
+        rid = r.get("id")
+        if not rid:
+            continue
+        rts = _parse_iso_utc(r.get("updated_at") or r.get("created_at") or "")
+        if rts > 0.0 and rts < cutoff:
+            expired.append((rts, int(rid)))
+    expired.sort(key=lambda x: x[0])
+    return [rid for _, rid in expired[:max(0, int(cap))]]
+
+
+def prune_old_workflow_runs(token: str) -> tuple[int, str]:
+    now_s = time.time()
+    cdate = _cutoff_date_str(now_s, RUN_RETENTION_DAYS)
+    q_created = urllib.parse.quote(f"<{cdate}", safe="")
+    st, _, obj = _gh_req("GET", f"/actions/runs?status=completed&created={q_created}&per_page=100", token)
+    if st != 200 or not isinstance(obj, dict):
+        return 0, f"skipped(HTTP {st})"
+    cand_ids = _select_expired_runs(obj.get("workflow_runs") or [], now_s)
+    if not cand_ids:
+        return 0, f"clean(0 expired <{cdate})"
+    deleted = 0
+    for rid in cand_ids:
+        st_d, _, _ = _gh_req("DELETE", f"/actions/runs/{rid}", token, retries=2)
+        if st_d in (200, 204):
+            deleted += 1
+        elif st_d == 403:
+            return deleted, "skipped(no actions:write scope)"
+    return deleted, f"pruned {deleted}/{len(cand_ids)} run(s) <{cdate}"
+
+
 def main() -> int:
     token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
     if not token:
@@ -258,10 +325,17 @@ def main() -> int:
     force_hb = (os.environ.get("MW_FORCE_HEARTBEAT") or "").strip().lower() in ("1", "true", "yes")
 
     compacted = []
+    warnings = []
     errors = []
 
+    repo_mb, aggr_compact, size_warn = check_repo_size(token)
+    print(f"[LONGEVITY] repo_size={repo_mb:.2f} MB (compact_trigger={REPO_SIZE_COMPACT_MB}MB, warn={REPO_SIZE_WARN_MB}MB)", flush=True)
+    if size_warn:
+        warnings.append(size_warn)
+
+    br_threshold = 2 if aggr_compact else COMPACT_THRESHOLD
     for br in DATA_BRANCHES:
-        kind, msg = compact_data_branch(br, token, force=force_compact)
+        kind, msg = compact_data_branch(br, token, force=force_compact, threshold=br_threshold)
         print(f"[LONGEVITY] {msg}", flush=True)
         if kind == "compacted":
             compacted.append(br)
@@ -278,8 +352,15 @@ def main() -> int:
         print(f"[LONGEVITY] Re-enabled inactive workflow: {w}", flush=True)
     errors.extend(wf_errs)
 
-    if compacted or hb_kind == "heartbeat" or reenabled or errors:
-        lines = ["🛡️ <b>MW Repo Longevity — صيانة الاستدامة الذاتية</b>"]
+    pruned_runs, prune_msg = prune_old_workflow_runs(token)
+    print(f"[LONGEVITY] runs_retention: {prune_msg}", flush=True)
+
+    if compacted or hb_kind == "heartbeat" or reenabled or pruned_runs > 0 or warnings or errors:
+        lines = [f"🛡️ <b>MW Repo Longevity v1.2 — صيانة الاستدامة الذاتية ({repo_mb:.1f} MB)</b>"]
+        if pruned_runs > 0:
+            lines.append(f"🧹 تنظيف سجلات Actions القديمة: <code>{pruned_runs}</code> سجل (&gt;{RUN_RETENTION_DAYS} يوم)")
+        if warnings:
+            lines.append("⚠️ تنبيهات:\n" + "\n".join(f"• {html.escape(str(w)[:220])}" for w in warnings[:4]))
         if compacted:
             lines.append("🗜️ تسطيح فروع: <code>" + html.escape(", ".join(compacted)) + "</code>")
         if hb_kind == "heartbeat":
