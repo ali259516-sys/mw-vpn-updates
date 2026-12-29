@@ -635,10 +635,31 @@ def fetch_text(url: str, timeout: int = 10, cache_bust: bool = False) -> str:
 def load_main_pool_hosts() -> set:
     hosts = set()
     raw = ""
-    for u in MAIN_VIP_URLS:
-        raw = fetch_text(u, 10, cache_bust=True).strip()
-        if raw:
-            break
+    # Zero-cache GitHub Contents API first when token is available
+    _gh_tok = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if _gh_tok:
+        try:
+            import urllib.request as _ureq
+            _repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
+            _req = _ureq.Request(
+                f"https://api.github.com/repos/{_repo}/contents/vip_clean.enc?ref=feeds",
+                headers={
+                    "Accept": "application/vnd.github.raw+json",
+                    "Authorization": f"Bearer {_gh_tok}",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "MW-RoutePool/2.0",
+                    "Cache-Control": "no-cache",
+                },
+            )
+            with _ureq.urlopen(_req, timeout=14) as _r:
+                raw = _r.read(2_000_000).decode("utf-8", errors="ignore").strip()
+        except Exception:
+            raw = ""
+    if not raw:
+        for u in MAIN_VIP_URLS:
+            raw = fetch_text(u, 10, cache_bust=True).strip()
+            if raw:
+                break
     if raw.startswith(("V1:", "S1:")):
         try:
             raw = decrypt_v1(raw)
@@ -662,13 +683,17 @@ def load_main_pool_hosts() -> set:
                     body = dec.decode("utf-8", errors="ignore").strip() if dec else ""
                 if "@" in body:
                     hp = body.rsplit("@", 1)[1].rstrip("/")
-                    if ":" in hp and not hp.startswith("["):
+                    if hp.startswith("[") and "]" in hp:
+                        hosts.add(hp[1:hp.index("]")].strip().lower())
+                    elif ":" in hp:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
             elif low.startswith(("vless://", "trojan://")):
                 body = s.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
                 if "@" in body:
                     hp = body.rsplit("@", 1)[1].strip().rstrip("/")
-                    if ":" in hp and not hp.startswith("["):
+                    if hp.startswith("[") and "]" in hp:
+                        hosts.add(hp[1:hp.index("]")].strip().lower())
+                    elif ":" in hp:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
         except Exception:
             continue
@@ -1531,18 +1556,32 @@ def main():
         mtbf_tier = 0 if m >= 80 else (1 if m >= 65 else 2)
         return (x["is_warp"], x["rep_tier"], mtbf_tier, x["is_chacha"], spd_tier, not x["ai_clean"], x["raw_ttfb"], x["tcp_ms"])
 
+    # MW_PHASE1_RP_FAST_PRUNE_V1: Refresh live vip_clean.enc right before publish & enforce strict host+IP zero-overlap
+    try:
+        _live_main_hosts = load_main_pool_hosts()
+        if _live_main_hosts:
+            main_hosts = main_hosts | _live_main_hosts
+    except Exception as _mh_ex:
+        print(f"[WARN] Pre-publish live main_hosts refresh failed (using initial snapshot): {_mh_ex}")
+
     verified_all.sort(key=_rank_key)
     seen_final_hosts = set()
     seen_final_ips = set()
     by_cc = {}
+    _rp_fast_pruned = 0
     for res in verified_all:
         h = res["host"]
-        eip = res["exit_ip"]
-        if h in seen_final_hosts:
+        h_norm = str(h or "").strip().lower().rstrip(".")
+        eip = str(res.get("exit_ip") or "").strip()
+        rip = str(res.get("ipv4") or "").strip()
+        if h_norm in seen_final_hosts:
             continue
-        if eip and (eip in seen_final_ips or eip in main_hosts):
+        if (h_norm and h_norm in main_hosts) or (rip and rip in main_hosts) or (eip and eip in main_hosts):
+            _rp_fast_pruned += 1
             continue
-        seen_final_hosts.add(h)
+        if eip and eip in seen_final_ips:
+            continue
+        seen_final_hosts.add(h_norm)
         if eip:
             seen_final_ips.add(eip)
         entry = {
@@ -1559,6 +1598,8 @@ def main():
             entry["ip"] = eip
         by_cc.setdefault(res["cc"], []).append(entry)
 
+    if _rp_fast_pruned > 0:
+        print(f"[ZERO-OVERLAP] Pre-publish Fast-Prune dropped {_rp_fast_pruned} main-pool overlapping node(s) (main_hosts={len(main_hosts)}).")
     final_countries = {}
     for cc, items in sorted(by_cc.items()):
         cap = 10 if cc in ICHANCY_CC else (8 if cc in PRIORITY_CC else 6)

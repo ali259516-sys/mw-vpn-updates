@@ -4348,15 +4348,16 @@ def _decrypt_v1_ghost_pool(raw_text: str) -> str:
         return pt.decode("utf-8", errors="ignore").lstrip("\ufeff").strip()
 
 
-def load_ghost_route_exclusions() -> dict:
+# MW_PHASE1_ZERO_OVERLAP_V1
+def load_ghost_route_exclusions(prefer_live: bool = False) -> dict:
     """Bidirectional Zero-Overlap Link: loads & decrypts live route-pool/route_pool.enc so main feeds NEVER overlap."""
     import time as _time
     ex = {"uris": set(), "exact": set(), "direct_hosts": set(), "direct_ips": set(), "pool_count": 0}
     pool_obj = None
     last_err = ""
 
-    # 1) Local fresh encrypted cache (ONLY .enc; never let stale prev_route_pool.json shadow live .enc!)
-    if os.path.isfile("prev_route_pool.enc"):
+    # 1) Local fresh encrypted cache (skipped when prefer_live=True for Pre-Publish Fast-Prune)
+    if (not prefer_live) and os.path.isfile("prev_route_pool.enc"):
         try:
             with open("prev_route_pool.enc", "r", encoding="utf-8", errors="ignore") as lf:
                 dec_loc = _decrypt_v1_ghost_pool(lf.read(2_000_000))
@@ -4366,10 +4367,36 @@ def load_ghost_route_exclusions() -> dict:
         except Exception as ex_loc:
             last_err = str(ex_loc)
 
-    # 2) Live remote encrypted route_pool.enc (GitHub raw -> CF Mirror -> jsDelivr)
+    # 2a) Zero-cache GitHub Contents API when token is available (eliminates Fastly/raw CDN lag)
     if not isinstance(pool_obj, dict):
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
-        bust = int(_time.time() // 30)
+        _gh_tok = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+        if _gh_tok:
+            try:
+                _api_u = f"https://api.github.com/repos/{repo}/contents/route_pool.enc?ref=route-pool"
+                _api_req = urllib.request.Request(
+                    _api_u,
+                    headers={
+                        "Accept": "application/vnd.github.raw+json",
+                        "Authorization": f"Bearer {_gh_tok}",
+                        "X-GitHub-Api-Version": "2022-11-28",
+                        "User-Agent": "MW-CloudHunter/7.3",
+                        "Cache-Control": "no-cache",
+                    },
+                )
+                with urllib.request.urlopen(_api_req, timeout=14) as _ar:
+                    _raw_api = _ar.read(2_000_000).decode("utf-8", errors="ignore")
+                _dec_api = _decrypt_v1_ghost_pool(_raw_api)
+                _obj_api = json.loads(_dec_api) if _dec_api.startswith("{") else None
+                if isinstance(_obj_api, dict) and "countries" in _obj_api:
+                    pool_obj = _obj_api
+            except Exception as _ex_api:
+                last_err = str(_ex_api)
+
+    # 2b) Live remote encrypted route_pool.enc fallback (GitHub raw -> CF Mirror -> jsDelivr)
+    if not isinstance(pool_obj, dict):
+        repo = os.environ.get("GITHUB_REPOSITORY", "").strip() or "ali259516-sys/mw-vpn-updates"
+        bust = int(_time.time())
         for u in (
             f"https://raw.githubusercontent.com/{repo}/route-pool/route_pool.enc?t={bust}",
             f"https://mw-ctrl-mirror.ali259516.workers.dev/route_pool.enc?t={bust}",
@@ -4389,6 +4416,17 @@ def load_ghost_route_exclusions() -> dict:
             except Exception as ex_rem:
                 last_err = str(ex_rem)
                 continue
+
+    # 2c) Fallback to local prev_route_pool.enc if prefer_live remote fetch failed
+    if prefer_live and not isinstance(pool_obj, dict) and os.path.isfile("prev_route_pool.enc"):
+        try:
+            with open("prev_route_pool.enc", "r", encoding="utf-8", errors="ignore") as lf:
+                dec_fb = _decrypt_v1_ghost_pool(lf.read(2_000_000))
+            obj_fb = json.loads(dec_fb) if dec_fb.startswith("{") else None
+            if isinstance(obj_fb, dict) and "countries" in obj_fb:
+                pool_obj = obj_fb
+        except Exception as ex_fb:
+            last_err = str(ex_fb)
 
     # 3) Last-resort fallback to local legacy prev_route_pool.json ONLY if all live .enc mirrors failed
     if not isinstance(pool_obj, dict) and os.path.isfile(PREV_GHOST_POOL_FILE):
@@ -4441,15 +4479,20 @@ def load_ghost_route_exclusions() -> dict:
             return h, ""
 
     if hosts_to_res:
+        import ipaddress as _ipaddr
         with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
             for h, ip in pool.map(_res_ip, list(hosts_to_res)):
                 h_norm = h.strip().lower().rstrip(".")
-                if not ip:
-                    if h_norm:
-                        ex["direct_hosts"].add(h_norm)
-                elif not _is_cdn_ip_v7(ip):
-                    if h_norm:
-                        ex["direct_hosts"].add(h_norm)
+                is_ipv4_lit = False
+                if h_norm:
+                    try:
+                        is_ipv4_lit = (_ipaddr.ip_address(h_norm).version == 4)
+                    except ValueError:
+                        is_ipv4_lit = False
+                # Watchdog parity: always exclude domain hostnames, IPv6 & non-CDN direct IPv4s
+                if h_norm and (not is_ipv4_lit or not _is_cdn_ip_v7(h_norm)):
+                    ex["direct_hosts"].add(h_norm)
+                if ip and not _is_cdn_ip_v7(ip):
                     ex["direct_ips"].add(ip)
     return ex
 
@@ -4460,7 +4503,7 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     uri = str(node.get("uri", "")).strip()
     if uri and uri.split("#", 1)[0].strip() in ghost_ex["uris"]:
         return True
-    host = str(node.get("host", "")).strip().lower()
+    host = str(node.get("host", "")).strip().lower().rstrip(".")
     if host and host in ghost_ex["direct_hosts"]:
         return True
     exit_ip = str(node.get("exit_ip", "")).strip()
@@ -4470,9 +4513,10 @@ def is_node_overlapping_ghost(node: dict, ghost_ex: dict) -> bool:
     if ident:
         if ident in ghost_ex["exact"]:
             return True
-        if ident[1] in ghost_ex["direct_hosts"]:
+        _id_h = str(ident[1] or "").strip().lower().rstrip(".")
+        if _id_h in ghost_ex["direct_hosts"]:
             return True
-        if ident[1] in ghost_ex["direct_ips"]:
+        if _id_h in ghost_ex["direct_ips"]:
             return True
     return False
 
@@ -7300,13 +7344,29 @@ def main() -> int:
     if os.path.isfile(PREV_FEED_FILE):
         with open(PREV_FEED_FILE, "r", encoding="utf-8", errors="ignore") as _pf_cnt:
             prev_line_cnt = sum(1 for _ in _pf_cnt)
+    # MW_PHASE1_PRE_PUB_FAST_PRUNE: Refresh live route_pool.enc right before publish to eliminate cron race overlap
+    try:
+        _live_ghost_ex = load_ghost_route_exclusions(prefer_live=True)
+        if _live_ghost_ex.get("pool_count", 0) > 0:
+            for _gk in ("uris", "exact", "direct_hosts", "direct_ips"):
+                ghost_exclusions[_gk].update(_live_ghost_ex.get(_gk, set()))
+            ghost_exclusions["pool_count"] = max(
+                int(ghost_exclusions.get("pool_count", 0)),
+                int(_live_ghost_ex.get("pool_count", 0)),
+            )
+    except Exception as _ge_live:
+        print(f"[WARN] Pre-publish live ghost refresh failed (using initial snapshot): {_ge_live}")
     if ghost_exclusions.get('pool_count', 0) > 0:
         _clean_final = []
+        _pre_pub_drop = 0
         for _fn in final_nodes:
             if is_node_overlapping_ghost(_fn, ghost_exclusions):
                 ghost_overlap_excluded += 1
+                _pre_pub_drop += 1
             else:
                 _clean_final.append(_fn)
+        if _pre_pub_drop > 0:
+            print(f"[ZERO-OVERLAP] Pre-publish Fast-Prune removed {_pre_pub_drop} late-overlap node(s) (live ghost={ghost_exclusions.get('pool_count', 0)}).")
         final_nodes = _clean_final
         cc_counts = {}
         proto_counts = {}

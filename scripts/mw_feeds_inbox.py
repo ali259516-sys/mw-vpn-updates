@@ -505,6 +505,86 @@ def _ensure_inbox_branch(token: str) -> bool:
     return st_r in (200, 201, 422)
 
 
+# MW_INBOX_SEQ_LKG_V15: Monotonic Anti-Rollback Sequence + Last-Known-Good (LKG) Outage Guard
+LKG_MIN_LIVE_ITEMS = 3
+LKG_RESCUE_CAP = 12
+LKG_MAX_AGE_SEC = 7 * 24 * 3600
+
+
+def _safe_int(val, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        return int(val)
+    except Exception:
+        return default
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        f = float(val)
+        return f if (f == f and abs(f) != float("inf")) else default
+    except Exception:
+        return default
+
+
+def _next_monotonic_meta(prev_seq, prev_updated_at, now_ts: int, preserve_ts: bool = False) -> tuple:
+    p_seq = max(0, _safe_int(prev_seq, 0))
+    p_upd = max(0, _safe_int(prev_updated_at, 0))
+    cur_ts = max(0, _safe_int(now_ts, 0))
+    next_seq = p_seq + 1
+    mono_ts = p_upd if (preserve_ts and p_upd > 0) else max(cur_ts, p_upd)
+    return next_seq, mono_ts
+
+
+def _apply_lkg_guard(kept: list, lkg_candidates: list, max_cap: int = MAX_INBOX_FEEDS, now_ts: int | None = None) -> tuple:
+    """Preserve top non-blocked TTL-expired feeds (<=7d old) only during radar outage (<3 fresh items)."""
+    if len(kept) >= LKG_MIN_LIVE_ITEMS or not lkg_candidates:
+        return kept, False
+    cur_ts = _safe_int(now_ts, int(time.time())) if now_ts is not None else int(time.time())
+    have_cks = {canonical_feed_url(str(x.get('url') or '')) for x in kept if isinstance(x, dict)}
+    eligible = []
+    for it in lkg_candidates:
+        if not isinstance(it, dict):
+            continue
+        iu = str(it.get('url') or '').strip()
+        if not iu or not is_supported_feed_url(iu) or _is_excluded_feed(str(it.get('cc') or ''), iu):
+            continue
+        its = _safe_int(it.get('ts'), 0)
+        if its > 0 and cur_ts > 0 and (cur_ts - its) > LKG_MAX_AGE_SEC:
+            continue
+        eligible.append(it)
+    if not eligible:
+        return kept, False
+    ranked = sorted(
+        eligible,
+        key=lambda x: (
+            _safe_float(x.get('score'), 0.0),
+            _safe_float(x.get('alive'), 0.0),
+            _safe_int(x.get('nodes'), 0),
+            _safe_int(x.get('ts'), 0),
+        ),
+        reverse=True,
+    )
+    target = min(max_cap, max(LKG_RESCUE_CAP, LKG_MIN_LIVE_ITEMS))
+    merged = list(kept)
+    rescued = 0
+    for it in ranked:
+        if len(merged) >= target:
+            break
+        ck = canonical_feed_url(str(it.get('url') or ''))
+        if not ck or ck in have_cks:
+            continue
+        have_cks.add(ck)
+        copy_it = dict(it)
+        copy_it['lkg'] = True
+        merged.append(copy_it)
+        rescued += 1
+    return merged, (rescued > 0)
+
+
 def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
     """
     candidates: list of dicts {'url': str, 'cat': str, 'cc': str, 'score': float, 'alive': float, 'rtt': int, 'nodes': int}
@@ -537,6 +617,10 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
         existing_sha = fobj.get("sha") if st == 200 and isinstance(fobj, dict) else None
         inbox_items = []
         raw_blocked = {}
+        prev_seq = 0
+        prev_updated_at = 0
+        prev_lkg_active = False
+        prev_lkg_since = 0
         if st == 200 and isinstance(fobj, dict) and fobj.get("content"):
             try:
                 raw_enc = base64.b64decode(fobj["content"]).decode("utf-8", errors="ignore").strip()
@@ -547,6 +631,10 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                             inbox_items = dec_obj["items"]
                         if isinstance(dec_obj.get("blocked"), dict):
                             raw_blocked = dec_obj["blocked"]
+                        prev_seq = max(0, _safe_int(dec_obj.get("seq"), 0))
+                        prev_updated_at = max(0, _safe_int(dec_obj.get("updated_at"), 0))
+                        prev_lkg_active = bool(dec_obj.get("lkg_active"))
+                        prev_lkg_since = max(0, _safe_int(dec_obj.get("lkg_since"), 0))
             except Exception as ex:
                 print(f"[FEEDS-INBOX] WARN: reset corrupted inbox ({ex})", flush=True)
                 inbox_items = []
@@ -557,22 +645,35 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             blocked, pen_next, blk_esc, pen_dirty = _apply_adaptive_penalties(blocked, raw_pen, live_keys, now_ts)
         else:
             pen_next, blk_esc, pen_dirty = {}, False, False
-        dirty = (existing_sha is None) or (len(blocked) != len(raw_blocked)) or blk_esc
+        dirty = (existing_sha is None) or (prev_seq <= 0) or (len(blocked) != len(raw_blocked)) or blk_esc
+        prev_item_cks = {
+            canonical_feed_url(str(x.get("url") or ""))
+            for x in inbox_items
+            if isinstance(x, dict) and str(x.get("url") or "").strip()
+        }
 
         kept = []
         inbox_ck = {}
+        lkg_candidates = []
+        lkg_ck = set()
         for it in inbox_items:
             if not isinstance(it, dict):
                 dirty = True
                 continue
             iu = str(it.get("url") or "").strip()
-            ts = int(it.get("ts") or 0)
-            if not iu or not is_supported_feed_url(iu) or (now_ts - ts) > INBOX_TTL_SEC or _is_excluded_feed(str(it.get("cc") or ""), iu):
+            ts = _safe_int(it.get("ts"), 0)
+            if not iu or not is_supported_feed_url(iu) or _is_excluded_feed(str(it.get("cc") or ""), iu):
                 dirty = True
                 continue
             ck = canonical_feed_url(iu)
             if not ck or ck in live_keys or ck in blocked or ck in inbox_ck:
                 dirty = True
+                continue
+            if (now_ts - ts) > INBOX_TTL_SEC:
+                dirty = True
+                if ck not in lkg_ck:
+                    lkg_ck.add(ck)
+                    lkg_candidates.append(it)
                 continue
             inbox_ck[ck] = len(kept)
             kept.append(it)
@@ -602,12 +703,13 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                     old_ts = int(kept[idx].get("ts") or 0)
                     old_sc = float(kept[idx].get("score") or 0.0)
                     new_sc = round(float(c.get("score") or 0.0), 1)
-                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_sc > old_sc + 3.0:
+                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_sc > old_sc + 3.0 or kept[idx].get("lkg"):
                         kept[idx]["ts"] = now_ts
                         kept[idx]["score"] = new_sc
-                        kept[idx]["alive"] = round(float(c.get("alive") or 0.0), 3)
-                        kept[idx]["rtt"] = int(c.get("rtt") or 0)
-                        kept[idx]["nodes"] = int(c.get("nodes") or 0)
+                        kept[idx]["alive"] = round(_safe_float(c.get("alive"), 0.0), 3)
+                        kept[idx]["rtt"] = _safe_int(c.get("rtt"), 0)
+                        kept[idx]["nodes"] = _safe_int(c.get("nodes"), 0)
+                        kept[idx].pop("lkg", None)
                         dirty = True
                 badges[url] = "📥 بالمصادر التلقائية"
                 continue
@@ -641,25 +743,58 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             }
 
         kept = _select_balanced_inbox(kept, now_ts, MAX_INBOX_FEEDS)
+        fresh_count = len(kept)
+        kept, lkg_active = _apply_lkg_guard(kept, lkg_candidates, MAX_INBOX_FEEDS, now_ts=now_ts)
+        if lkg_active:
+            print(f"[FEEDS-INBOX] LKG Guard active: preserved {len(kept)} fallback feed(s) (fresh={fresh_count}) during low-yield cycle.", flush=True)
         final_cks = {canonical_feed_url(str(x.get("url") or "")) for x in kept}
         for u_add, ck_add in added_cks.items():
             if ck_add not in final_cks:
                 badges[u_add] = "⚠️ ممتلئ (تجاوز الحد)"
 
         added_count = sum(1 for v in badges.values() if v == "✅ مضاف للمصادر")
+        if (
+            lkg_active
+            and prev_lkg_active
+            and prev_seq > 0
+            and added_count == 0
+            and not blk_esc
+            and blocked == raw_blocked
+            and len(kept) == len(inbox_items)
+            and final_cks == prev_item_cks
+        ):
+            if pen_ok and pen_dirty:
+                _save_penalties(token, pen_next, pen_sha, now_ts)
+            return {
+                "synced": True,
+                "added": 0,
+                "total": len(kept),
+                "capacity": MAX_INBOX_FEEDS,
+                "blocked": len(blocked),
+                "badges": badges,
+            }
+
+        next_seq, mono_ts = _next_monotonic_meta(
+            prev_seq, prev_updated_at, now_ts, preserve_ts=(lkg_active and fresh_count == 0)
+        )
+        payload_obj = {
+            "v": 1,
+            "seq": next_seq,
+            "updated_at": mono_ts,
+            "items": kept,
+            "blocked": blocked,
+        }
+        if lkg_active:
+            payload_obj["lkg_active"] = True
+            payload_obj["lkg_since"] = prev_lkg_since if prev_lkg_since > 0 else now_ts
         payload_json = json.dumps(
-            {
-                "v": 1,
-                "updated_at": now_ts,
-                "items": kept,
-                "blocked": blocked,
-            },
+            payload_obj,
             ensure_ascii=False,
             separators=(",", ":"),
         )
         enc_str = _enc_v1(payload_json)
         put_body = {
-            "message": f"Dynamic Feeds Auto-Inbox ({source_tag}): +{added_count} new, {len(kept)} live",
+            "message": f"Dynamic Feeds Auto-Inbox ({source_tag}) seq#{next_seq}: +{added_count} new, {len(kept)} live" + (" [LKG]" if lkg_active else ""),
             "content": base64.b64encode((enc_str + "\n").encode("utf-8")).decode("ascii"),
             "branch": INBOX_BRANCH,
         }
@@ -669,7 +804,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
         st_p, resp_p = _gh_api("PUT", f"/contents/{INBOX_PATH}", token, payload=put_body, retries=2)
         if st_p in (200, 201):
             print(
-                f"[FEEDS-INBOX] Synced +{added_count} new feed(s) -> {INBOX_BRANCH}/{INBOX_PATH} (total={len(kept)}, blocked={len(blocked)})",
+                f"[FEEDS-INBOX] Synced +{added_count} new feed(s) -> {INBOX_BRANCH}/{INBOX_PATH} (seq={next_seq}, total={len(kept)}, blocked={len(blocked)}, lkg={lkg_active})",
                 flush=True,
             )
             if pen_ok and pen_dirty:

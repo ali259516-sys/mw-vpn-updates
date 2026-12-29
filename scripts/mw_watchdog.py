@@ -132,20 +132,72 @@ def gh_api_headers():
     return h
 
 
+# MW_WATCHDOG_CIRCUIT_BREAKER_V62: Stateless Cooldown (25m) + 3x Consecutive Failure Breaker (3h window)
+CB_COOLDOWN_SEC = 25 * 60
+CB_WINDOW_SEC = 3 * 3600
+CB_MAX_CONSEC_FAILS = 3
+
+
+def _parse_iso_epoch(ts_str: str) -> float:
+    try:
+        s = str(ts_str or "").strip()
+        if not s:
+            return 0.0
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _eval_dispatch_circuit(runs: list, now_ts: float | None = None) -> str | None:
+    if not runs:
+        return None
+    valid = [r for r in runs if isinstance(r, dict)]
+    if not valid:
+        return None
+    now = float(now_ts if now_ts is not None else time.time())
+    if any(r.get("status") in ("queued", "in_progress", "waiting") for r in valid):
+        return "already-running"
+    valid.sort(key=lambda r: _parse_iso_epoch(r.get("created_at") or r.get("updated_at") or ""), reverse=True)
+    # 1) Cooldown guard against rapid re-dispatching (tolerant of <=5m clock skew)
+    for r in valid:
+        if r.get("event") == "workflow_dispatch":
+            rts = _parse_iso_epoch(r.get("created_at") or r.get("updated_at") or "")
+            if rts > 0 and -300 <= (now - rts) < CB_COOLDOWN_SEC:
+                return f"cooldown({max(0, int((now - rts) // 60))}m<{CB_COOLDOWN_SEC // 60}m)"
+            break
+    # 2) Circuit breaker: stop burning Actions minutes after 3 consecutive failures within 3h
+    consec_fails = 0
+    for r in valid:
+        if r.get("status") != "completed":
+            continue
+        rts = _parse_iso_epoch(r.get("updated_at") or r.get("created_at") or "")
+        if rts > 0 and (now - rts) > CB_WINDOW_SEC:
+            break
+        conc = str(r.get("conclusion") or "").lower()
+        if conc in ("failure", "timed_out", "startup_failure"):
+            consec_fails += 1
+            if consec_fails >= CB_MAX_CONSEC_FAILS:
+                return f"circuit-open({consec_fails}x-fail/3h)"
+        elif conc == "success":
+            break
+    return None
+
+
 def auto_dispatch_workflow(wf_file: str, inputs: dict | None = None) -> str:
-    """Self-healing: trigger workflow_dispatch unless already queued/in_progress."""
+    """Self-healing: trigger workflow_dispatch with active-run, cooldown & 3x-fail circuit breaker."""
     tok = os.environ.get("GITHUB_TOKEN", "").strip()
     if not tok:
         return "skipped(no-token)"
     hdrs = gh_api_headers()
     try:
         r_raw = http_get(
-            f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wf_file}/runs?per_page=5",
+            f"https://api.github.com/repos/{OWNER}/{REPO}/actions/workflows/{wf_file}/runs?per_page=10",
             extra_headers=hdrs,
         )
         runs = (json.loads(r_raw).get("workflow_runs") or [])
-        if any(r.get("status") in ("queued", "in_progress") for r in runs):
-            return "already-running"
+        guard_msg = _eval_dispatch_circuit(runs)
+        if guard_msg:
+            return guard_msg
     except Exception:
         pass
 
@@ -524,7 +576,8 @@ def check_auto_inboxes_health(alerts: list, mirror_bases: list, bust: int, heal_
                     alerts.append(f"⚠️ {ar_label} ({fn}) لم يتحدّث منذ {age_h:.1f} ساعة (الحد: {max_age_h:.0f}h).")
                     if heal_wf:
                         heal_set.add(heal_wf)
-            print(f"[WATCHDOG] {fn} OK: items={len(items)}, blocked={len(obj.get('blocked') or {})}", flush=True)
+            _ib_seq = int(obj.get("seq") or 0)
+            print(f"[WATCHDOG] {fn} OK: items={len(items)}, blocked={len(obj.get('blocked') or {})}, seq={_ib_seq}", flush=True)
         except Exception as ex:
             alerts.append(f"❌ تلف أو فشل فك تشفير {ar_label} ({fn}): {ex}")
             if heal_wf:
@@ -869,12 +922,12 @@ def main():
         heal_notes.append(f"• {wf}: {res}")
 
     if alerts:
-        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v6.1):\n\n" + "\n".join(alerts)
+        body = "🚨 تنبيه مراقبة منظومة MW VPN (Watchdog v6.2):\n\n" + "\n".join(alerts)
         if heal_notes:
             body += "\n\n🛠️ إصلاح ذاتي تلقائي (Auto-Heal):\n" + "\n".join(heal_notes)
         send_tg(body)
         sys.exit(1)
-    print(f"[✓] Watchdog v6.1: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.3), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
+    print(f"[✓] Watchdog v6.2: All 4 channels, ECDSA sigs, jsDelivr, Dual Mirrors ({len(mirror_bases)}× v4.3), Beacon D1, CronTrigger, Pages, GitLab, Feeds, Route-Pool, AdShield & Workflows healthy.")
 
 
 if __name__ == "__main__":
