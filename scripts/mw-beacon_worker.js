@@ -159,6 +159,69 @@ function jsonResp(obj, status = 200) {
   });
 }
 
+// MW_PHASE2_BEACON_TELEMETRY_V1: Anonymized Regional RTT/Success Telemetry (KV-Coalesced every 5m)
+const TEL_KV_KEY = 'tel:summary:v1';
+const TEL_FLUSH_INTERVAL_MS = 5 * 60 * 1000;
+const TEL_CACHE_TTL_MS = 60 * 1000;
+const TEL_TTL_SEC = 72 * 3600;
+const TEL_MAX_BODY = 4096;
+const TEL_MAX_ITEMS = 25;
+const TEL_MAX_CCS = 80;
+const TEL_MAX_HOSTS = 400;
+const TEL_EMA_ALPHA = 0.22;
+let _telCache = null;
+let _telLoadedAt = 0;
+let _telLastFlush = 0;
+let _telDirty = false;
+
+async function loadTelState(env, nowMs) {
+  if (_telCache && typeof _telCache === 'object' && (_telDirty || (nowMs - _telLoadedAt) < TEL_CACHE_TTL_MS)) {
+    return _telCache;
+  }
+  try {
+    const stored = await env.DEVICES_KV.get(TEL_KV_KEY, 'json');
+    if (stored && typeof stored === 'object' && stored.cc && stored.hosts) {
+      _telCache = { v: 1, updated_at: Number(stored.updated_at || 0), samples: Number(stored.samples || 0), cc: stored.cc, hosts: stored.hosts };
+      _telLoadedAt = nowMs;
+      return _telCache;
+    }
+  } catch (_) {}
+  if (!_telCache) {
+    _telCache = { v: 1, updated_at: 0, samples: 0, cc: {}, hosts: {} };
+  }
+  _telLoadedAt = nowMs;
+  return _telCache;
+}
+
+function pruneTelMap(mapObj, maxEntries, nowSec) {
+  for (const [k, v] of Object.entries(mapObj)) {
+    const ts = Number(v?.ts || 0);
+    if (!v || typeof v !== 'object' || (ts > 0 && nowSec > 0 && (nowSec - ts) > TEL_TTL_SEC)) {
+      delete mapObj[k];
+    }
+  }
+  const entries = Object.entries(mapObj);
+  if (entries.length <= maxEntries) return;
+  entries.sort((a, b) => (Number(a[1]?.ts || 0) - Number(b[1]?.ts || 0)) || (Number(a[1]?.n || 0) - Number(b[1]?.n || 0)));
+  const drop = entries.length - maxEntries;
+  for (let i = 0; i < drop; i++) delete mapObj[entries[i][0]];
+}
+
+function updateEmaBucket(mapObj, key, rtt, okVal, nowSec) {
+  const cur = mapObj[key];
+  const validRtt = (okVal === 1 && rtt > 0) ? rtt : 0;
+  if (!cur || typeof cur !== 'object') {
+    mapObj[key] = { n: 1, rtt: Math.round(validRtt), ok: Number(okVal.toFixed(3)), ts: nowSec };
+    return;
+  }
+  const n = Math.min(100000, Number(cur.n || 0) + 1);
+  const a = n <= 4 ? (1 / n) : TEL_EMA_ALPHA;
+  const prevRtt = Number(cur.rtt || 0);
+  const newRtt = validRtt > 0 ? Math.round(prevRtt > 0 ? ((prevRtt * (1 - a)) + (validRtt * a)) : validRtt) : Math.round(prevRtt);
+  const newOk = Number(((Number(cur.ok || 0) * (1 - a)) + (okVal * a)).toFixed(3));
+  mapObj[key] = { n, rtt: newRtt, ok: newOk, ts: nowSec };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -384,6 +447,78 @@ export default {
       if (!CODE_RE.test(code)) return jsonResp({ ok: false, err: 'bad_code' }, 400);
       await env.DEVICES_KV.delete('dev:' + code);
       return jsonResp({ ok: true, deleted: code });
+    }
+
+    if (request.method === 'POST' && path === '/v1/telemetry') {
+      if (hitWindowLimit(ipReqMap, clientIp, MAX_REQ_PER_IP_MIN, now)) {
+        return jsonResp({ ok: false, err: 'rate_limited' }, 429);
+      }
+      let body;
+      try {
+        const txt = await request.text();
+        if (txt.length > TEL_MAX_BODY) return jsonResp({ ok: false, err: 'too_large' }, 413);
+        body = JSON.parse(txt);
+      } catch (_) {
+        return jsonResp({ ok: false, err: 'bad_json' }, 400);
+      }
+      if (!body || typeof body !== 'object' || !Array.isArray(body.items) || body.items.length === 0) {
+        return jsonResp({ ok: false, err: 'bad_items' }, 400);
+      }
+      const code = cleanStr(body.code, 24).toUpperCase();
+      if (!CODE_RE.test(code)) return jsonResp({ ok: false, err: 'bad_code' }, 400);
+      const tsStr = String(body.ts || '').trim();
+      const tsNum = Number(tsStr);
+      if (!/^\d{13}$/.test(tsStr) || !Number.isFinite(tsNum) || Math.abs(now - tsNum) > MAX_TS_SKEW_MS) {
+        return jsonResp({ ok: false, err: 'bad_ts' }, 403);
+      }
+      const sig = String(body.sig || '').trim().toLowerCase();
+      const canonical = `MW_TEL_V1|${code}|${body.items.length}|${tsStr}`;
+      const valid = await verifyHmac(env.APP_HMAC_SECRET, canonical, sig);
+      if (!valid) return jsonResp({ ok: false, err: 'bad_sig' }, 403);
+      const st = await loadTelState(env, now);
+      const nowSec = Math.floor(now / 1000);
+      let accepted = 0;
+      for (const rawIt of body.items.slice(0, TEL_MAX_ITEMS)) {
+        if (!rawIt || typeof rawIt !== 'object') continue;
+        const cc = String(rawIt.cc || '').trim().toUpperCase();
+        const hh = String(rawIt.hh || '').trim().toLowerCase();
+        const okVal = rawIt.ok ? 1 : 0;
+        const rttRaw = Number(rawIt.rtt || 0);
+        const rtt = (Number.isFinite(rttRaw) && rttRaw > 0 && rttRaw <= 10000) ? rttRaw : 0;
+        if (!/^[A-Z]{2}$/.test(cc) || cc === 'IL') continue;
+        updateEmaBucket(st.cc, cc, rtt, okVal, nowSec);
+        if (/^[0-9a-f]{12}$/.test(hh)) {
+          updateEmaBucket(st.hosts, hh, rtt, okVal, nowSec);
+        }
+        accepted += 1;
+      }
+      if (accepted > 0) {
+        st.samples = Number(st.samples || 0) + accepted;
+        st.updated_at = nowSec;
+        pruneTelMap(st.cc, TEL_MAX_CCS, nowSec);
+        pruneTelMap(st.hosts, TEL_MAX_HOSTS, nowSec);
+        _telDirty = true;
+        if ((now - _telLastFlush) >= TEL_FLUSH_INTERVAL_MS) {
+          _telLastFlush = now;
+          _telDirty = false;
+          ctx.waitUntil(env.DEVICES_KV.put(TEL_KV_KEY, JSON.stringify(st), { expirationTtl: TEL_TTL_SEC }).catch(() => { _telDirty = true; }));
+        }
+      }
+      return jsonResp({ ok: true, accepted });
+    }
+
+    if (request.method === 'GET' && path === '/v1/telemetry/summary') {
+      if (hitWindowLimit(ipReqMap, clientIp, MAX_REQ_PER_IP_MIN, now)) {
+        return jsonResp({ ok: false, err: 'rate_limited' }, 429);
+      }
+      const st = await loadTelState(env, now);
+      const nowSec = Math.floor(now / 1000);
+      pruneTelMap(st.cc, TEL_MAX_CCS, nowSec);
+      pruneTelMap(st.hosts, TEL_MAX_HOSTS, nowSec);
+      return new Response(JSON.stringify({ ok: true, v: 1, updated_at: st.updated_at, samples: st.samples, cc: st.cc, hosts: st.hosts }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' }
+      });
     }
 
     return new Response('Welcome to nginx!', {

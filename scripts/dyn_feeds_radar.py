@@ -1569,12 +1569,17 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
     else:
         s_vol = max(7.0, 15.0 - 2.5 * math.log10(unique_compat / 1400.0))
 
+    # MW_PHASE2_GEO_CORRIDOR_V216: Prioritize Levant/MENA & Core EU Submarine Corridor feeds over US-biased RTT
+    _CORR_T0 = {"TR", "CY", "LB", "JO", "GR", "BG", "RO", "AE", "EG", "SA", "QA", "KW", "BH", "OM", "GE", "AM", "AZ"}
+    _CORR_T1 = {"DE", "NL", "FR", "IT", "CH", "AT", "GB", "BE", "LU", "CZ", "HU", "PL", "SI", "HR"}
     reality_share = proto_counts.get("reality", 0) / max(1, unique_compat)
     if country_hint:
-        geo_pts = 5.5
-        proto_pts = min(9.5, len(proto_counts) * 1.5 + reality_share * 5.0)
+        _ch_u = str(country_hint).strip().upper()
+        geo_pts = 7.5 if _ch_u in _CORR_T0 else (6.8 if _ch_u in _CORR_T1 else 5.2)
+        proto_pts = min(9.0, len(proto_counts) * 1.5 + reality_share * 5.0)
     else:
-        geo_pts = min(8.0, len(countries) * 0.55)
+        _corr_hits = sum(1 for _c in countries if str(_c).upper() in _CORR_T0 or str(_c).upper() in _CORR_T1)
+        geo_pts = min(9.0, len(countries) * 0.50 + min(2.2, _corr_hits * 0.30))
         proto_pts = min(7.0, len(proto_counts) * 1.5 + reality_share * 4.5)
     s_div = min(15.0, geo_pts + proto_pts)
 

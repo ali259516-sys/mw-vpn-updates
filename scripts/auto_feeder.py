@@ -5297,11 +5297,125 @@ def _mw_tg_record_result(url: str, parsed_cnt: int, raw_len: int) -> None:
         _MW_TG_RUN_RESULTS[url] = (int(parsed_cnt), int(raw_len))
 
 
+# MW_PHASE2_GEO_ASN_TELEMETRY_V10
+BEACON_TELEMETRY_URL = os.environ.get("MW_BEACON_TELEMETRY_URL", "https://mw-beacon.syria148421.workers.dev/v1/telemetry/summary").strip()
+ASN_MAX_SHARE_RATIO = 0.15
+ASN_CACHE_BACKFILL_BATCH = 100
+BEACON_TEL_MAX_AGE_SEC = 72 * 3600
+GEO_CORRIDOR_T0_CCS = frozenset({"TR", "CY", "LB", "JO", "GR", "BG", "RO", "AE", "EG", "SA", "QA", "KW", "BH", "OM", "GE", "AM", "AZ"})
+GEO_CORRIDOR_T1_CCS = frozenset({"DE", "NL", "FR", "IT", "CH", "AT", "GB", "BE", "LU", "CZ", "HU", "PL", "SI", "HR", "SK"})
+GEO_FAR_AMERICAS_OCEANIA_CCS = frozenset({"US", "CA", "MX", "BR", "AR", "CL", "CO", "PE", "AU", "NZ", "JP", "KR"})
+_ASN_TOKEN_RE = re.compile(r"\b(AS\d{1,10})\b", re.I)
+
+
+def _mw_safe_int(val, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        return int(val)
+    except Exception:
+        return default
+
+
+def _mw_safe_float(val, default: float = 0.0) -> float:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        f = float(val)
+        return f if (f == f and abs(f) != float("inf")) else default
+    except Exception:
+        return default
+
+
+def _mw_extract_asn(as_field: str) -> str:
+    m = _ASN_TOKEN_RE.search(str(as_field or ""))
+    return m.group(1).upper() if m else ""
+
+
+def _mw_parse_ip_cache_asn(val) -> str:
+    if isinstance(val, str) and ":" in val:
+        parts = val.split(":")
+        if len(parts) >= 3:
+            return _mw_extract_asn(parts[2])
+    return ""
+
+
+def _mw_load_beacon_telemetry() -> dict:
+    """Fetch anonymized regional RTT/success aggregates from Beacon Worker (safe silent fallback)."""
+    empty = {"cc": {}, "hosts": {}, "samples": 0}
+    if not BEACON_TELEMETRY_URL:
+        return empty
+    try:
+        import urllib.request as _ureq
+        req = _ureq.Request(BEACON_TELEMETRY_URL, headers={"User-Agent": "MW-CloudHunter/7.4", "Accept": "application/json", "Cache-Control": "no-cache"})
+        with _ureq.urlopen(req, timeout=6) as r:
+            obj = json.loads(r.read(512_000).decode("utf-8", errors="ignore"))
+        if isinstance(obj, dict) and obj.get("ok"):
+            cc_map = obj.get("cc") if isinstance(obj.get("cc"), dict) else {}
+            h_map = obj.get("hosts") if isinstance(obj.get("hosts"), dict) else {}
+            tot = max(0, _mw_safe_int(obj.get("samples"), 0))
+            return {"cc": cc_map, "hosts": h_map, "samples": tot}
+    except Exception:
+        pass
+    return empty
+
+
+def _mw_geo_telemetry_adjust(cc: str, host: str, ai_ok: bool, telemetry: dict, now_sec: int | None = None) -> int:
+    """Return clamped effective_ms delta (negative = preferred for Levant/MENA users, positive = penalty)."""
+    import hashlib as _hl, time as _tm
+    cc_u = str(cc or "").strip().upper()
+    # 1) Submarine Geo-Corridor calibration countering US-runner RTT bias
+    if cc_u in GEO_CORRIDOR_T0_CCS:
+        delta = -95
+    elif cc_u in GEO_CORRIDOR_T1_CCS:
+        delta = -65
+    elif cc_u in EU_LOW_PING_COUNTRIES:
+        delta = -40
+    elif (cc_u in GEO_FAR_AMERICAS_OCEANIA_CCS) and (not ai_ok):
+        delta = 25
+    else:
+        delta = 0
+    # 2) Real-world client telemetry loop from Beacon (safe parsing + <=72h freshness + clamp)
+    if isinstance(telemetry, dict):
+        cur_s = _mw_safe_int(now_sec, int(_tm.time())) if now_sec is not None else int(_tm.time())
+        h_clean = str(host or "").strip().lower().rstrip(".")
+        h_rec = None
+        if h_clean:
+            hh = _hl.sha256(h_clean.encode("utf-8", errors="ignore")).hexdigest()[:12]
+            h_map = telemetry.get("hosts")
+            if isinstance(h_map, dict):
+                h_rec = h_map.get(hh)
+        cc_map = telemetry.get("cc")
+        cc_rec = cc_map.get(cc_u) if (cc_u and isinstance(cc_map, dict)) else None
+        for rec, weight in ((h_rec, 1.0), (cc_rec, 0.55)):
+            if not isinstance(rec, dict):
+                continue
+            rts = _mw_safe_int(rec.get("ts"), 0)
+            if rts > 0 and cur_s > 0 and (cur_s - rts) > BEACON_TEL_MAX_AGE_SEC:
+                continue
+            cnt = _mw_safe_int(rec.get("n"), 0)
+            if cnt < 3:
+                continue
+            ok_r = _mw_safe_float(rec.get("ok"), -1.0)
+            avg_rtt = _mw_safe_float(rec.get("rtt"), 0.0)
+            if ok_r < 0.0 or ok_r > 1.0:
+                continue
+            if ok_r >= 0.75 and 0.0 < avg_rtt <= 180.0:
+                delta -= int(round(55 * weight))
+            elif ok_r >= 0.65 and 0.0 < avg_rtt <= 280.0:
+                delta -= int(round(25 * weight))
+            elif ok_r < 0.35 and cnt >= 5:
+                delta += int(round(120 * weight))
+            elif avg_rtt >= 450.0 and cnt >= 5:
+                delta += int(round(50 * weight))
+    return max(-180, min(180, int(delta)))
+
+
 def _mw_parse_ip_cache_val(val):
     if isinstance(val, str) and ":" in val:
-        p0, p1 = val.split(":", 1)
-        if p0 in ("0", "1", "2") and p1.isdigit():
-            return int(p0), int(p1)
+        parts = val.split(":")
+        if len(parts) >= 2 and parts[0] in ("0", "1", "2") and parts[1].isdigit():
+            return int(parts[0]), int(parts[1])
     elif isinstance(val, (list, tuple)) and len(val) == 2:
         if not isinstance(val[0], bool) and not isinstance(val[1], bool):
             try:
@@ -7081,14 +7195,25 @@ def main() -> int:
 
     _ip_rep_cache = _mw_prune_ip_rep_cache(sources_state.get("ip_rep_cache", {}), now_ts)
     _ip_rep_map = {}
+    _ip_asn_map = {}
     _uncached_exit_ips = []
+    _legacy_no_asn_ips = []
     for _ip_chk in _unique_exit_ips:
-        _hit = _mw_parse_ip_cache_val(_ip_rep_cache.get(_ip_chk))
+        _raw_cv = _ip_rep_cache.get(_ip_chk)
+        _hit = _mw_parse_ip_cache_val(_raw_cv)
         if _hit is not None:
             _ip_rep_map[_ip_chk] = _hit[0]
+            _c_asn = _mw_parse_ip_cache_asn(_raw_cv)
+            if _c_asn:
+                _ip_asn_map[_ip_chk] = _c_asn
+            else:
+                _legacy_no_asn_ips.append(_ip_chk)
         else:
             _uncached_exit_ips.append(_ip_chk)
     _ip_cache_hits = len(_ip_rep_map)
+    if _legacy_no_asn_ips and len(_uncached_exit_ips) < 500:
+        _bf_slots = min(ASN_CACHE_BACKFILL_BATCH, 500 - len(_uncached_exit_ips))
+        _uncached_exit_ips.extend(_legacy_no_asn_ips[:_bf_slots])
 
     if _uncached_exit_ips:
         import json as _json, urllib.request as _ureq
@@ -7115,25 +7240,42 @@ def main() -> int:
                                 _t_val = 0
                             else:
                                 _t_val = 1
+                            _asn_code = _mw_extract_asn(_row.get("as", ""))
                             _ip_rep_map[_q] = _t_val
-                            _ip_rep_cache[_q] = f"{_t_val}:{now_ts}"
+                            if _asn_code:
+                                _ip_asn_map[_q] = _asn_code
+                                _ip_rep_cache[_q] = f"{_t_val}:{now_ts}:{_asn_code}"
+                            else:
+                                _ip_rep_cache[_q] = f"{_t_val}:{now_ts}"
             except Exception:
                 break
 
-    sources_state["ip_rep_cache"] = _mw_prune_ip_rep_cache(_ip_rep_cache, now_ts)
+    _pruned_rep_cache = _mw_prune_ip_rep_cache(_ip_rep_cache, now_ts)
+    for _pk in list(_pruned_rep_cache.keys()):
+        _orig_cv = _ip_rep_cache.get(_pk)
+        if isinstance(_orig_cv, str) and _mw_parse_ip_cache_asn(_orig_cv) and not _mw_parse_ip_cache_asn(_pruned_rep_cache[_pk]):
+            _pruned_rep_cache[_pk] = _orig_cv
+    sources_state["ip_rep_cache"] = _pruned_rep_cache
     print(f"[IP-CACHE] Exit-IP Reputation Cache: Hits={_ip_cache_hits}/{len(_unique_exit_ips)} | API-Queried={len(_uncached_exit_ips)} | Stored={len(sources_state['ip_rep_cache'])}")
 
+    _beacon_telemetry = _mw_load_beacon_telemetry()
     _cnt_isp = _cnt_cloud = _cnt_dc = 0
+    _seen_asns_verified = set()
     for _n in verified:
         _eip = (_n.get("exit_ip") or "").strip()
         _tier = _ip_rep_map.get(_eip, 1)
         _n["cf_rep_tier"] = _tier
+        _asn = _ip_asn_map.get(_eip, "")
+        _n["asn"] = _asn
+        if _asn:
+            _seen_asns_verified.add(_asn)
         if _tier == 0:
             _cnt_isp += 1
         elif _tier == 2:
             _cnt_dc += 1
         else:
             _cnt_cloud += 1
+    print(f"[GEO-TELEMETRY] Unique ASNs={len(_seen_asns_verified)} | Beacon samples={_beacon_telemetry.get('samples', 0)} (cc={len(_beacon_telemetry.get('cc', {}))}, hosts={len(_beacon_telemetry.get('hosts', {}))})")
 
     proto_priority = {"VLESS-REALITY": 0, "SS-2022": 0, "SS-AEAD": 1, "TROJAN-TLS": 2, "VMESS-AEAD": 3, "VLESS-TLS": 4, "VMESS-TLS": 4}
 
@@ -7171,12 +7313,8 @@ def main() -> int:
         mtbf_bonus = min(115, int(round(mtbf * 1.15)))
         speed_bonus = min(90, eff_kbps // 45)
         cc = str(n.get("real_cc", "") or "").upper()
-        geo_bonus = (
-            28 if cc in ("TR", "CY", "LB", "JO", "GR", "BG", "RO", "AE", "EG") else
-            (18 if cc in NEAR_LOW_PING_COUNTRIES else
-            (12 if cc in ("DE", "IT", "AT", "NL", "CH", "FR") else 0))
-        )
-        effective_ms = 1000 + eff_rtt + direct_pen - mtbf_bonus - speed_bonus - geo_bonus
+        geo_tel_delta = _mw_geo_telemetry_adjust(cc, n.get("host", ""), bool(n.get("ai_ok")), _beacon_telemetry, now_sec=now_ts)
+        effective_ms = 1000 + eff_rtt + direct_pen - mtbf_bonus - speed_bonus + geo_tel_delta
         return (
             0 if n.get("cf_ok") else 1,
             cf_rep,
@@ -7224,14 +7362,17 @@ def main() -> int:
     added_ids = set()
     host_counts = {}
     subnet_counts = {}
+    asn_counts = {}
+    ASN_MAX_CAP = max(25, int(MAX_FINAL_NODES * ASN_MAX_SHARE_RATIO))
+    asn_cap_dropped = 0
     proto_counts = {}
     cc_counts = {}
     ai_published = 0
     cf_published = 0
     reality_published = 0
 
-    def try_add(n, max_per_host, max_per_subnet):
-        nonlocal ai_published, cf_published, reality_published
+    def try_add(n, max_per_host, max_per_subnet, ignore_asn_cap=False):
+        nonlocal ai_published, cf_published, reality_published, asn_cap_dropped
         nid = id(n)
         if nid in added_ids or len(final_nodes) >= MAX_FINAL_NODES:
             return False
@@ -7243,9 +7384,15 @@ def main() -> int:
         subk = subnet24_key(hk)
         if subnet_counts.get(subk, 0) >= max_per_subnet:
             return False
+        asnk = str(n.get("asn") or "").strip().upper()
+        if asnk and (not ignore_asn_cap) and asn_counts.get(asnk, 0) >= ASN_MAX_CAP:
+            asn_cap_dropped += 1
+            return False
         added_ids.add(nid)
         host_counts[hk] = host_counts.get(hk, 0) + 1
         subnet_counts[subk] = subnet_counts.get(subk, 0) + 1
+        if asnk:
+            asn_counts[asnk] = asn_counts.get(asnk, 0) + 1
         final_nodes.append(n)
         if n.get("ai_ok"):
             ai_published += 1
@@ -7274,8 +7421,8 @@ def main() -> int:
         for n in by_cc[cc]:
             if seated >= seat_quota:
                 break
-            # Relax host/subnet caps for guaranteed diversity seats (prevents shared-CDN drops)
-            if try_add(n, 12, 24):
+            # Relax host/subnet/ASN caps for guaranteed diversity seats (prevents shared-CDN drops)
+            if try_add(n, 12, 24, ignore_asn_cap=True):
                 seated += 1
     # Seat Block 0.5 (Smart-Route Priority): guarantee up to 14 top CF-Clean Direct nodes per routed country!
     for rcc in sorted(routed_ccs):
@@ -7339,6 +7486,10 @@ def main() -> int:
         is_near = cc in NEAR_LOW_PING_COUNTRIES
         try_add(n, MAX_PER_HOST_NEAR if is_near else MAX_PER_HOST_GLOBAL,
                 MAX_PER_SUBNET_NEAR if is_near else MAX_PER_SUBNET_GLOBAL)
+
+    _top_asns = sorted(asn_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    _top_asn_str = ", ".join(f"{k}={v}" for k, v in _top_asns) or "None"
+    print(f"[ASN-DIVERSITY] UniqueFinalASNs={len(asn_counts)} | Cap={ASN_MAX_CAP} (15%) | CapDropped={asn_cap_dropped} | Top3={_top_asn_str}")
 
     prev_line_cnt = 0
     if os.path.isfile(PREV_FEED_FILE):
