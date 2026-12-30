@@ -661,6 +661,85 @@ def infer_country_from_url(url: str):
     return None
 
 
+# MW_DYN_RADAR_V216_CLEAN60: Pure Reality/VLESS gate + censored-country parity with mw_feeds_inbox.py
+EXCLUDED_COUNTRY_FEED_CCS = frozenset({"IL", "CN", "IR", "RU", "BY", "KP", "CU", "SY"})
+EXCLUDED_COUNTRY_NAMES = frozenset({"israel", "china", "iran", "russia", "belarus", "north_korea", "north-korea", "northkorea", "cuba", "syria"})
+_COUNTRY_DIR_HINTS_V216 = frozenset({"country", "countries", "region", "regions", "location", "locations", "configs", "geo", "splitted-by-country", "by-country"})
+_STRICT_BY_DIR_HINTS_V216 = frozenset({"country", "countries", "region", "regions", "location", "locations", "configs", "geo", "splitted-by-country", "by-country"})
+_EXCLUDED_IL_PATH_RE_V216 = re.compile(
+    r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))",
+    re.I,
+)
+_EXCLUDED_NK_RE_V216 = re.compile(r'(?:^|[^a-z])north[^a-z]?korea(?:$|[^a-z])', re.I)
+
+
+def _is_excluded_country_feed(cc: str, url: str) -> bool:
+    c = (cc or "").strip().upper()
+    if c in EXCLUDED_COUNTRY_FEED_CCS:
+        return True
+    u = (url or "").strip()
+    if not u:
+        return False
+    try:
+        sp = urllib.parse.urlsplit(u)
+        host = (sp.hostname or '').lower()
+        full_path = urllib.parse.unquote(sp.path or '')
+    except Exception:
+        host = ''
+        full_path = u.split("?", 1)[0].split("#", 1)[0]
+    if _EXCLUDED_IL_PATH_RE_V216.search(full_path):
+        return True
+    low = full_path.lower()
+    if host.endswith(".jsdelivr.net"):
+        m_js = re.match(r"^/gh/[^/]+/[^/]+/(.*)$", low)
+        subpath = m_js.group(1) if m_js else low.lstrip("/")
+    elif host == "raw.githubusercontent.com":
+        m_raw = re.match(r"^/[^/]+/[^/]+/(?:refs/heads/[^/]+/|[^/]+/)(.*)$", low)
+        subpath = m_raw.group(1) if m_raw else low.lstrip("/")
+    elif host == "gitlab.com":
+        m_gl = re.match(r"^/[^/]+/[^/]+/-/raw/[^/]+/(.*)$", low)
+        subpath = m_gl.group(1) if m_gl else low.lstrip("/")
+    elif host == "codeberg.org":
+        m_cb = re.match(r"^/[^/]+/[^/]+/raw/(?:branch|tag|commit)/[^/]+/(.*)$", low)
+        subpath = m_cb.group(1) if m_cb else low.lstrip("/")
+    else:
+        subpath = low.lstrip("/")
+    segs = [seg for seg in subpath.split("/") if seg]
+    if not segs:
+        return False
+    fname = segs[-1]
+    stem = fname.rsplit(".", 1)[0] if "." in fname else fname
+    parent = segs[-2] if len(segs) >= 2 else ''
+    for seg in segs:
+        s_stem = seg.rsplit(".", 1)[0] if "." in seg else seg
+        if s_stem in EXCLUDED_COUNTRY_NAMES or _EXCLUDED_NK_RE_V216.search(s_stem):
+            return True
+        for tok in re.split(r"[^a-z]+", s_stem):
+            if tok in EXCLUDED_COUNTRY_NAMES:
+                return True
+    excl_low = {x.lower() for x in EXCLUDED_COUNTRY_FEED_CCS}
+    if stem in excl_low:
+        return True
+    in_cc_ctx = (parent in _COUNTRY_DIR_HINTS_V216) or any(h in subpath for h in ('country', 'location', 'region', 'geo'))
+    if in_cc_ctx:
+        m_suf = re.search(r"(?:^|[_-])([a-z]{2})$", stem)
+        if m_suf and m_suf.group(1) in excl_low:
+            if m_suf.group(1) != "by" or parent in _STRICT_BY_DIR_HINTS_V216:
+                return True
+        m_pre = re.match(r"^([a-z]{2})[_-]", stem)
+        if m_pre and m_pre.group(1) in excl_low:
+            if m_pre.group(1) != "by" or parent in _STRICT_BY_DIR_HINTS_V216:
+                return True
+    for idx_s, seg in enumerate(segs[:-1]):
+        if seg in excl_low:
+            if seg != "by":
+                return True
+            prev_seg = segs[idx_s - 1] if idx_s > 0 else ''
+            if prev_seg in _STRICT_BY_DIR_HINTS_V216:
+                return True
+    return False
+
+
 def infer_feed_category(url: str, proto_counts: dict, country_hint: str) -> str:
     low = url.lower()
     total = max(1, sum(proto_counts.values()))
@@ -669,7 +748,7 @@ def infer_feed_category(url: str, proto_counts: dict, country_hint: str) -> str:
     vless_ratio = (proto_counts.get("vless", 0) + reality_cnt) / total
     if country_hint and country_hint in ALL_ISO_COUNTRIES:
         return "country"
-    if reality_ratio >= 0.35 or (vless_ratio >= 0.85 and ("vless" in low or "reality" in low or reality_cnt >= 5)):
+    if (vless_ratio >= 0.75 and (reality_ratio >= 0.25 or "vless" in low or "reality" in low or reality_cnt >= 5)) or reality_ratio >= 0.60:
         return "reality_vless"
     return "global"
 
@@ -1945,22 +2024,18 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
         rr = rc / max(1, x["unique_compat"])
         return x["score"] + min(9.0, rr * 6.0 + math.log10(max(1, rc)) * 2.2)
     reality_cands.sort(key=lambda x: (-_reality_rank_score(x), -x["alive_ratio"], x["median_rtt"]))
-    reality_list = _pick_diverse(reality_cands, limit=5, max_per_repo=1)
+    _tg_g_repos = {extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) for x in globals_list}
+    _tg_r_indep = [x for x in reality_cands if extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) not in _tg_g_repos]
+    _tg_r_same = [x for x in reality_cands if extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) in _tg_g_repos]
+    reality_list = _pick_diverse(_tg_r_indep + _tg_r_same, limit=5, max_per_repo=1)
     reality_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -int((x.get("proto_counts") or {}).get("reality", 0)), int(x.get("median_rtt") or 0)))
 
-    # 3) MW_DYN_RADAR_V215_BALANCED60: Country pool (exact IL exclude, >=12 nodes priority, 16 displayed cleanly in 1 msg, strict score sort)
-    _excl_cc = {"IL"}
-    _excl_path_re = re.compile(r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))", re.I)
+    # 3) MW_DYN_RADAR_V216_CLEAN60: Country pool (excludes IL/CN/IR/RU/BY/KP/CU/SY, >=12 nodes priority, max 2/repo)
     def _is_excl_country(x: dict) -> bool:
-        cc = str(x.get("country_hint") or "").strip().upper()
-        if cc in _excl_cc:
-            return True
-        eu = str(x.get("effective_url") or x.get("url") or "").split("?", 1)[0].split("#", 1)[0]
-        path = re.sub(r"^https?://[^/]+", "", eu)
-        return bool(_excl_path_re.search(path))
+        return _is_excluded_country_feed(str(x.get("country_hint") or ""), str(x.get("effective_url") or x.get("url") or ""))
     country_cands = [x for x in selected if x["category"] == "country" and not _is_excl_country(x)]
     country_cands.sort(key=lambda x: (0 if int(x.get("unique_compat") or 0) >= 12 else 1, -float(x.get("score") or 0.0), -int(x.get("unique_compat") or 0), int(x.get("median_rtt") or 0)))
-    country_list = _pick_diverse(country_cands, limit=16, max_per_repo=3, unique_cc=True)
+    country_list = _pick_diverse(country_cands, limit=16, max_per_repo=2, unique_cc=True)
     country_list.sort(key=lambda x: (-float(x.get("score") or 0.0), -int(x.get("unique_compat") or 0), int(x.get("median_rtt") or 0)))
 
     feeds_state = state.get("feeds", {})
@@ -2014,7 +2089,7 @@ def build_telegram_messages(selected: list, all_passed: list, state: dict, stats
     # --- Message 1: Header + Newly Added Spotlight + Global + Reality & VLESS ---
     msg1 = [
         "\n".join([
-            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.15 — MW Dynamic Feeds</b>",
+            "🛰️ <b>راصد الروابط الديناميكية العالمي v2.16 — MW Dynamic Feeds</b>",
             f"🕒 <code>{ts_str}</code> • جولة #{state.get('run_count', 1)} • ⏱️ <b>{int(elapsed_sec())}ث</b>",
             (
                 f"📊 فُحص: <b>{stats['scanned']}</b> • نجح: <b>{stats['passed']}</b> • "
@@ -2295,20 +2370,19 @@ def main() -> int:
             _g_c.sort(key=lambda x: (-(x["score"] + (2.0 if len(x.get("proto_counts") or {}) >= 3 else (-2.5 if len(x.get("proto_counts") or {}) == 1 else 0.0))), -x["alive_ratio"], x["median_rtt"]))
             _r_c = [x for x in selected if x.get("category") == "reality_vless"]
             _r_c.sort(key=lambda x: (-(x["score"] + min(9.0, ((x.get("proto_counts") or {}).get("reality", 0) / max(1, x["unique_compat"])) * 6.0 + math.log10(max(1, (x.get("proto_counts") or {}).get("reality", 0))) * 2.2)), -x["alive_ratio"], x["median_rtt"]))
-            _excl_cc_m = {"IL"}
-            _excl_path_m = re.compile(r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))", re.I)
             _c_c = [
                 x for x in selected
                 if x.get("category") == "country"
-                and str(x.get("country_hint") or "").strip().upper() not in _excl_cc_m
-                and not _excl_path_m.search(re.sub(r"^https?://[^/]+", "", str(x.get("effective_url") or x.get("url") or "").split("?", 1)[0].split("#", 1)[0]))
+                and not _is_excluded_country_feed(str(x.get("country_hint") or ""), str(x.get("effective_url") or x.get("url") or ""))
             ]
             _c_c.sort(key=lambda x: (0 if int(x.get("unique_compat") or 0) >= 12 else 1, -x["score"], -x["unique_compat"], x["median_rtt"]))
-            _curated = (
-                _pick_diverse(_g_c, limit=8, max_per_repo=1)
-                + _pick_diverse(_r_c, limit=6, max_per_repo=1)
-                + _pick_diverse(_c_c, limit=20, max_per_repo=3, unique_cc=True)
-            )
+            _g_picked = _pick_diverse(_g_c, limit=8, max_per_repo=1)
+            _g_repos = {extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) for x in _g_picked}
+            _r_c_indep = [x for x in _r_c if extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) not in _g_repos]
+            _r_c_same = [x for x in _r_c if extract_repo_source_key(str(x.get("effective_url") or x.get("url") or "")) in _g_repos]
+            _r_picked = _pick_diverse(_r_c_indep + _r_c_same, limit=6, max_per_repo=1)
+            _c_picked = _pick_diverse(_c_c, limit=24, max_per_repo=2, unique_cc=True)
+            _curated = _g_picked + _r_picked + _c_picked
             _seen_eu = set()
             _inbox_cands = []
             for _it in _curated:

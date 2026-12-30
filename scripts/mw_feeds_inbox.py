@@ -41,12 +41,20 @@ INBOX_PATH = "feeds_inbox.enc"
 PENALTIES_PATH = "feeds_penalties.json"  # MW_ADAPTIVE_PENALTY_V2 (survives Admin Suite rewrites)
 # MW_INBOX_CAPACITY_60_V14 (matches CoreTunnelService.MAX_AUTO_FEEDS_INBOX = 60)
 MAX_INBOX_FEEDS = 60
-EXCLUDED_FEED_CCS = frozenset({"IL"})
+# MW_INBOX_CLEAN60_V17: Exclude censored/sanctioned country feeds + strong-global subset & anti-monopoly guards
+EXCLUDED_FEED_CCS = frozenset({"IL", "CN", "IR", "RU", "BY", "KP", "CU", "SY"})
+EXCLUDED_COUNTRY_NAMES = frozenset({"israel", "china", "iran", "russia", "belarus", "north_korea", "north-korea", "northkorea", "cuba", "syria"})
+_COUNTRY_DIR_HINTS = frozenset({"country", "countries", "region", "regions", "location", "locations", "configs", "geo", "splitted-by-country", "by-country"})
+_STRICT_BY_DIR_HINTS = frozenset({"country", "countries", "region", "regions", "location", "locations", "configs", "geo", "splitted-by-country", "by-country"})
 MIN_COUNTRY_FEED_NODES = 12
-_EXCLUDED_PATH_RE = re.compile(
+MAX_INBOX_NON_COUNTRY_PER_REPO = 1
+MAX_INBOX_COUNTRY_PER_REPO = 2
+_EXCLUDED_IL_PATH_RE = re.compile(
     r"(?:^|[/._-])israel(?:$|[/._-])|/il(?:$|/|\.(?:txt|yaml|yml|json|sub|list|base64|b64|conf)|[_-](?:vless|vmess|trojan|ss|all|sub|nodes|configs))",
     re.I,
 )
+_EXCLUDED_PATH_RE = _EXCLUDED_IL_PATH_RE
+_EXCLUDED_NK_RE = re.compile(r'(?:^|[^a-z])north[^a-z]?korea(?:$|[^a-z])', re.I)
 MAX_BLOCKED_ENTRIES = 500
 PENALTY_TTL_DAYS = (7, 14, 30, 60)
 PENALTY_MEMORY_SEC = 180 * 86400
@@ -176,6 +184,59 @@ def canonical_feed_url(url: str) -> str:
         return ""
 
 
+def _extract_repo_key(url: str) -> str:
+    """Canonical parent repo/host key to prevent single-repo slot monopoly & subset duplication."""
+    low = (url or "").strip().lower()
+    m = re.match(r"^https://(?:cdn|fastly|gcore|testingcf|quantil|originfastly)\.jsdelivr\.net/gh/([^/]+/[^/@]+)", low)
+    if m:
+        return m.group(1)
+    m2 = re.match(r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)", low)
+    if m2:
+        return m2.group(1)
+    m_g = re.match(r"^https://gist\.githubusercontent\.com/([^/]+)", low)
+    if m_g:
+        return "gist:" + m_g.group(1)
+    m3 = re.match(r"^https://gitlab\.com/([^/]+/[^/]+)", low)
+    if m3:
+        return "gl:" + m3.group(1)
+    m4 = re.match(r"^https://codeberg\.org/([^/]+/[^/]+)", low)
+    if m4:
+        return "cb:" + m4.group(1)
+    try:
+        return (urllib.parse.urlsplit(low).hostname or low)
+    except Exception:
+        return low
+
+
+def _strip_repo_prefix_path(url: str) -> str:
+    """Returns the file subpath inside a repo (excluding owner/repo/branch) so developer repo names never false-trigger."""
+    try:
+        sp = urllib.parse.urlsplit(url)
+        host = (sp.hostname or '').lower()
+        path = urllib.parse.unquote(sp.path or '')
+    except Exception:
+        host = ''
+        path = url.split("?", 1)[0].split("#", 1)[0]
+    low = path.lower()
+    if host in _JSDELIVR_HOSTS or host.endswith(".jsdelivr.net"):
+        m_js = re.match(r"^/gh/[^/]+/[^/]+/(.*)$", low)
+        if m_js:
+            return m_js.group(1)
+    elif host == "raw.githubusercontent.com":
+        m_raw = re.match(r"^/[^/]+/[^/]+/(?:refs/heads/[^/]+/|[^/]+/)(.*)$", low)
+        if m_raw:
+            return m_raw.group(1)
+    elif host == "gitlab.com":
+        m_gl = re.match(r"^/[^/]+/[^/]+/-/raw/[^/]+/(.*)$", low)
+        if m_gl:
+            return m_gl.group(1)
+    elif host == "codeberg.org":
+        m_cb = re.match(r"^/[^/]+/[^/]+/raw/(?:branch|tag|commit)/[^/]+/(.*)$", low)
+        if m_cb:
+            return m_cb.group(1)
+    return low.lstrip("/")
+
+
 def _is_excluded_feed(cc: str, url: str) -> bool:
     c = (cc or "").strip().upper()
     if c in EXCLUDED_FEED_CCS:
@@ -184,10 +245,50 @@ def _is_excluded_feed(cc: str, url: str) -> bool:
     if not u:
         return False
     try:
-        path = urllib.parse.unquote(urllib.parse.urlsplit(u).path or '')
+        full_path = urllib.parse.unquote(urllib.parse.urlsplit(u).path or '')
     except Exception:
-        path = u.split("?", 1)[0].split("#", 1)[0]
-    return bool(_EXCLUDED_PATH_RE.search(path))
+        full_path = u.split("?", 1)[0].split("#", 1)[0]
+    if _EXCLUDED_IL_PATH_RE.search(full_path):
+        return True
+    subpath = _strip_repo_prefix_path(u)
+    if not subpath:
+        return False
+    segs = [seg for seg in subpath.split("/") if seg]
+    if not segs:
+        return False
+    fname = segs[-1]
+    stem = fname.rsplit(".", 1)[0] if "." in fname else fname
+    parent = segs[-2] if len(segs) >= 2 else ''
+    # 1) Full country name in subpath tokens (never repo owner)
+    for seg in segs:
+        s_stem = seg.rsplit(".", 1)[0] if "." in seg else seg
+        if s_stem in EXCLUDED_COUNTRY_NAMES or _EXCLUDED_NK_RE.search(s_stem):
+            return True
+        for tok in re.split(r"[^a-z]+", s_stem):
+            if tok in EXCLUDED_COUNTRY_NAMES:
+                return True
+    # 2) Exact 2-letter excluded CC in filename stem, prefix/suffix in country dir, or subpath segment
+    excl_low = {x.lower() for x in EXCLUDED_FEED_CCS}
+    if stem in excl_low:
+        return True
+    in_cc_ctx = (parent in _COUNTRY_DIR_HINTS) or any(h in subpath for h in ('country', 'location', 'region', 'geo'))
+    if in_cc_ctx:
+        m_suf = re.search(r"(?:^|[_-])([a-z]{2})$", stem)
+        if m_suf and m_suf.group(1) in excl_low:
+            if m_suf.group(1) != "by" or parent in _STRICT_BY_DIR_HINTS:
+                return True
+        m_pre = re.match(r"^([a-z]{2})[_-]", stem)
+        if m_pre and m_pre.group(1) in excl_low:
+            if m_pre.group(1) != "by" or parent in _STRICT_BY_DIR_HINTS:
+                return True
+    for idx_s, seg in enumerate(segs[:-1]):
+        if seg in excl_low:
+            if seg != "by":
+                return True
+            prev_seg = segs[idx_s - 1] if idx_s > 0 else ''
+            if prev_seg in _STRICT_BY_DIR_HINTS:
+                return True
+    return False
 
 
 # MW_PHASE3_INBOX_EMA72_V16: 72h EMA Survival-Weighted Ranking (60% live score + 40% 72h EMA survival)
@@ -207,48 +308,109 @@ def _rank_inbox_feed(item: dict, now_ts: int) -> tuple:
     return (active_tier, eff_sc, _safe_float(item.get("alive"), 0.0), nodes, ts)
 
 
-def _select_balanced_inbox(items: list, now_ts: int, max_total: int) -> list:
-    """Protected quotas: 18 global + 12 reality_vless + 30 unique countries (auto overflow up to 60, final rank-ordered)."""
+def _prune_same_repo_protocol_subsets(ranked: list, now_ts: int, global_quota: int = 18) -> tuple:
+    """Drops redundant reality_vless slices ONLY when the same repo holds a top-quota global aggregator of comparable score."""
+    strong_global = {}
+    for it in ranked:
+        cat = str(it.get("cat") or "global").strip().lower()
+        if cat != "global":
+            continue
+        rk = _extract_repo_key(str(it.get("url") or ""))
+        if not rk or rk in strong_global:
+            continue
+        r_tup = _rank_inbox_feed(it, now_ts)
+        strong_global[rk] = (_safe_int(it.get("nodes"), 0), r_tup[1])
+        if len(strong_global) >= global_quota:
+            break
+    kept_out = []
+    subset_dropped_cks = set()
+    for it in ranked:
+        cat = str(it.get("cat") or "global").strip().lower()
+        u = str(it.get("url") or "")
+        rk = _extract_repo_key(u)
+        nd = _safe_int(it.get("nodes"), 0)
+        if cat == "reality_vless" and rk in strong_global:
+            g_nd, g_eff = strong_global[rk]
+            r_eff = _rank_inbox_feed(it, now_ts)[1]
+            if (g_nd == 0 or g_nd >= nd) and g_eff >= (r_eff - 6.0):
+                ck = canonical_feed_url(u)
+                if ck:
+                    subset_dropped_cks.add(ck)
+                continue
+        kept_out.append(it)
+    return kept_out, subset_dropped_cks
+
+
+def _select_balanced_inbox(items: list, now_ts: int, max_total: int, subset_out: set | None = None) -> list:
+    """Protected quotas: 18 global + 12 reality_vless + 30 unique countries + strong-global subset dedup & repo anti-monopoly."""
+    cat_quota = {"global": 18, "reality_vless": 12, "country": 30}
     ranked = sorted(items, key=lambda x: _rank_inbox_feed(x, now_ts), reverse=True)
+    ranked, sub_cks = _prune_same_repo_protocol_subsets(ranked, now_ts, global_quota=cat_quota["global"])
+    if subset_out is not None:
+        subset_out.update(sub_cks)
     if len(ranked) <= max_total:
         return ranked
     selected = []
     used_idx = set()
-    cat_quota = {"global": 18, "reality_vless": 12, "country": 30}
     cat_cnt = {"global": 0, "reality_vless": 0, "country": 0}
     cc_cnt = {}
+    repo_non_cc = {}
+    repo_cc = {}
+    # Pass 1: Strict category quotas + unique countries + per-repo anti-monopoly
     for idx, it in enumerate(ranked):
         cat = str(it.get("cat") or "global").strip().lower()
         if cat not in cat_quota:
             cat = "global"
         if cat_cnt[cat] >= cat_quota[cat]:
             continue
+        rk = _extract_repo_key(str(it.get("url") or ""))
         if cat == "country":
             cc = str(it.get("cc") or "").strip().upper()
             if cc and cc_cnt.get(cc, 0) >= 1:
                 continue
+            if rk and repo_cc.get(rk, 0) >= MAX_INBOX_COUNTRY_PER_REPO:
+                continue
             if cc:
                 cc_cnt[cc] = cc_cnt.get(cc, 0) + 1
+            if rk:
+                repo_cc[rk] = repo_cc.get(rk, 0) + 1
+        else:
+            if rk and repo_non_cc.get(rk, 0) >= MAX_INBOX_NON_COUNTRY_PER_REPO:
+                continue
+            if rk:
+                repo_non_cc[rk] = repo_non_cc.get(rk, 0) + 1
         selected.append(it)
         used_idx.add(idx)
         cat_cnt[cat] += 1
         if len(selected) >= max_total:
             break
+    # Pass 2: Overflow remaining capacity (preferring fresh countries & capped per-repo)
     if len(selected) < max_total:
         for idx, it in enumerate(ranked):
             if idx in used_idx:
                 continue
             cat = str(it.get("cat") or "global").strip().lower()
+            rk = _extract_repo_key(str(it.get("url") or ""))
             if cat == "country":
                 cc = str(it.get("cc") or "").strip().upper()
                 if cc and cc_cnt.get(cc, 0) >= 2:
                     continue
+                if rk and repo_cc.get(rk, 0) >= (MAX_INBOX_COUNTRY_PER_REPO + 1):
+                    continue
                 if cc:
                     cc_cnt[cc] = cc_cnt.get(cc, 0) + 1
+                if rk:
+                    repo_cc[rk] = repo_cc.get(rk, 0) + 1
+            else:
+                if rk and repo_non_cc.get(rk, 0) >= MAX_INBOX_NON_COUNTRY_PER_REPO:
+                    continue
+                if rk:
+                    repo_non_cc[rk] = repo_non_cc.get(rk, 0) + 1
             selected.append(it)
             used_idx.add(idx)
             if len(selected) >= max_total:
                 break
+    # Pass 3: Emergency fill only if still below max_total
     if len(selected) < max_total:
         for idx, it in enumerate(ranked):
             if idx in used_idx:
@@ -685,6 +847,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             kept.append(it)
 
         added_cks = {}
+        existing_cks = {}
 
         for c in candidates:
             url = str(c.get("url") or "").strip()
@@ -709,8 +872,11 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                     old_ts = int(kept[idx].get("ts") or 0)
                     old_sc = float(kept[idx].get("score") or 0.0)
                     new_sc = round(float(c.get("score") or 0.0), 1)
-                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or new_sc > old_sc + 3.0 or kept[idx].get("lkg"):
+                    old_cat = str(kept[idx].get("cat") or "global").strip().lower()
+                    new_cat = str(c.get("cat") or old_cat).strip().lower()
+                    if (now_ts - old_ts) >= TOUCH_REFRESH_SEC or abs(new_sc - old_sc) >= 3.0 or new_cat != old_cat or kept[idx].get("lkg"):
                         kept[idx]["ts"] = now_ts
+                        kept[idx]["cat"] = new_cat
                         kept[idx]["score"] = new_sc
                         _raw_e72 = _safe_float(c.get("ema72"), 0.0)
                         kept[idx]["ema72"] = round(_raw_e72 if _raw_e72 > 0.0 else new_sc, 1)
@@ -719,6 +885,7 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                         kept[idx]["nodes"] = _safe_int(c.get("nodes"), 0)
                         kept[idx].pop("lkg", None)
                         dirty = True
+                existing_cks[url] = ck
                 badges[url] = "📥 بالمصادر التلقائية"
                 continue
 
@@ -739,6 +906,13 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
             badges[url] = "✅ مضاف للمصادر"
             dirty = True
 
+        subset_dropped_cks = set()
+        kept_sel = _select_balanced_inbox(kept, now_ts, MAX_INBOX_FEEDS, subset_out=subset_dropped_cks)
+        sel_cks = {canonical_feed_url(str(x.get("url") or "")) for x in kept_sel}
+        if sel_cks != prev_item_cks or len(kept_sel) != len(kept):
+            dirty = True
+        kept = kept_sel
+
         if not dirty:
             if pen_ok and pen_dirty:
                 _save_penalties(token, pen_next, pen_sha, now_ts)
@@ -751,7 +925,6 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
                 "badges": badges,
             }
 
-        kept = _select_balanced_inbox(kept, now_ts, MAX_INBOX_FEEDS)
         fresh_count = len(kept)
         kept, lkg_active = _apply_lkg_guard(kept, lkg_candidates, MAX_INBOX_FEEDS, now_ts=now_ts)
         if lkg_active:
@@ -759,7 +932,10 @@ def sync_dynamic_feeds(candidates: list, source_tag: str = "dyn_radar") -> dict:
         final_cks = {canonical_feed_url(str(x.get("url") or "")) for x in kept}
         for u_add, ck_add in added_cks.items():
             if ck_add not in final_cks:
-                badges[u_add] = "⚠️ ممتلئ (تجاوز الحد)"
+                badges[u_add] = "♻️ مغطّى بالشامل" if ck_add in subset_dropped_cks else "⚠️ ممتلئ (تجاوز الحد)"
+        for u_ex, ck_ex in existing_cks.items():
+            if ck_ex not in final_cks:
+                badges[u_ex] = "♻️ مغطّى بالشامل" if ck_ex in subset_dropped_cks else "🔄 أُبدل بأقوى"
 
         added_count = sum(1 for v in badges.values() if v == "✅ مضاف للمصادر")
         if (
