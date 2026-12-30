@@ -5,8 +5,9 @@ on:
     - cron: '11 */6 * * *'
   workflow_dispatch:
 
+# MW_SERIAL_HUNTERS_LOCK_V1: Shared lock with auto_feeder.yml to eliminate concurrent overlap races
 concurrency:
-  group: mw-route-hunter
+  group: mw-vpn-hunters-serial
   cancel-in-progress: false
 
 permissions:

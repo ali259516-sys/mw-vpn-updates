@@ -401,7 +401,7 @@ def host_of(uri: str) -> str:
         try:
             b = u[8:].split("#", 1)[0].strip()
             j = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)).decode("utf-8", "ignore"))
-            return str(j.get("add", "")).strip().lower()
+            return str(j.get("add", "")).strip().lower().rstrip(".")
         except Exception:
             return ""
     if lo.startswith("ss://"):
@@ -412,14 +412,15 @@ def host_of(uri: str) -> str:
             except Exception:
                 return ""
         if "@" in body:
-            hp = body.rsplit("@", 1)[1].strip().rstrip("/")
+            hp = body.rsplit("@", 1)[1].strip().split("/", 1)[0]
             if hp.startswith("[") and "]" in hp:
-                return hp[1:hp.index("]")].lower()
+                return hp[1:hp.index("]")].lower().rstrip(".")
             if ":" in hp:
-                return hp.rsplit(":", 1)[0].strip().lower()
+                return hp.rsplit(":", 1)[0].strip().lower().rstrip(".")
         return ""
-    m = re.search(r"@(\[[^\]]+\]|[^:/?#]+):", u)
-    return m.group(1).strip("[]").lower() if m else ""
+    u_clean = u.split("#", 1)[0].split("?", 1)[0]
+    m = re.search(r"@(\[[^\]]+\]|[^:/?#]+):", u_clean)
+    return m.group(1).strip("[]").lower().rstrip(".") if m else ""
 
 
 def send_tg(msg):
@@ -789,9 +790,27 @@ def main():
             else:
                 alerts.append(f"⚠️ كاش jsDelivr متأخر في {_ch_cdn} حتى بعد Auto-Purge (cdn={_cdn_seq} < main={_main_seq}).")
 
+    # MW_WD_ZERO_CACHE_ENC_V1: Prefer 0s-cache GitHub Contents API (validated payload) to avoid raw CDN false-positive overlaps
+    def _fetch_enc_fresh(br_name: str, fn_name: str) -> str:
+        if (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip():
+            try:
+                _h = dict(gh_api_headers())
+                _h["Accept"] = "application/vnd.github.raw+json"
+                _h["Cache-Control"] = "no-cache"
+                _res = http_get(
+                    f"https://api.github.com/repos/{OWNER}/{REPO}/contents/{fn_name}?ref={br_name}",
+                    extra_headers=_h,
+                )
+                _s = (_res or "").strip()
+                if _s.startswith(("V1:", "S1:")) or "://" in _s:
+                    return _res
+            except Exception:
+                pass
+        return http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{br_name}/{fn_name}?t={bust}")
+
     main_hosts = set()
     try:
-        raw_enc = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/feeds/vip_clean.enc?t={bust}")
+        raw_enc = _fetch_enc_fresh("feeds", "vip_clean.enc")
         dec = decode_if_v1(raw_enc)
         if "://" not in dec:
             alerts.append("❌ تلف أو فشل فك تشفير feeds/vip_clean.enc!")
@@ -812,7 +831,7 @@ def main():
         alerts.append(f"❌ خطأ بفحص فرع feeds / vip_clean.enc: {e}")
 
     try:
-        raw_rp = http_get(f"https://raw.githubusercontent.com/{OWNER}/{REPO}/route-pool/route_pool.enc?t={bust}")
+        raw_rp = _fetch_enc_fresh("route-pool", "route_pool.enc")
         rp = json.loads(decode_if_v1(raw_rp))
         ccs = rp.get("countries", {}) if isinstance(rp, dict) else {}
         active_ccs = [k for k, v in ccs.items() if isinstance(v, list) and len(v) > 0]

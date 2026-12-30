@@ -687,14 +687,17 @@ def load_main_pool_hosts() -> set:
                         hosts.add(hp[1:hp.index("]")].strip().lower())
                     elif ":" in hp:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
-            elif low.startswith(("vless://", "trojan://")):
+            elif "://" in low:
+                # MW_RP_ALL_PROTO_HOSTS_V1: 100% Watchdog parity across all protocols (vless/trojan/hy2/tuic/wg/etc.)
                 body = s.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
                 if "@" in body:
-                    hp = body.rsplit("@", 1)[1].strip().rstrip("/")
+                    hp = body.rsplit("@", 1)[1].strip().split("/", 1)[0]
                     if hp.startswith("[") and "]" in hp:
-                        hosts.add(hp[1:hp.index("]")].strip().lower())
+                        hosts.add(hp[1:hp.index("]")].strip().lower().rstrip("."))
                     elif ":" in hp:
                         hosts.add(hp.rsplit(":", 1)[0].strip().lower().rstrip("."))
+                    elif hp:
+                        hosts.add(hp.strip().lower().rstrip("."))
         except Exception:
             continue
     # MW_RP_CDN_STRIP_V1: Never poison main_hosts exclusion set with shared CDN/Anycast IPs
