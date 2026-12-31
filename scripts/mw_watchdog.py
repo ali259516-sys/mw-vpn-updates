@@ -339,7 +339,7 @@ def decode_if_v1(raw):
         c2 = s.find(":", 3)
         if c2 > 3:
             s = s[c2 + 1:].strip()
-    if s.startswith("V1:") and mfc is not None:
+    if s.startswith(("V1:", "V2:")) and mfc is not None:
         return mfc.decrypt_text(s)
     return s
 
@@ -545,7 +545,7 @@ def check_auto_inboxes_health(alerts: list, mirror_bases: list, bust: int, heal_
         for u in urls:
             try:
                 txt = http_get(u, timeout=18, retries=2).strip()
-                if txt.startswith(("V1:", "S1:")):
+                if txt.startswith(("V1:", "V2:", "S1:")):
                     raw_enc = txt
                     break
                 last_err = "تغليف غير صالح"
@@ -802,7 +802,7 @@ def main():
                     extra_headers=_h,
                 )
                 _s = (_res or "").strip()
-                if _s.startswith(("V1:", "S1:")) or "://" in _s:
+                if _s.startswith(("V1:", "V2:", "S1:")) or "://" in _s:
                     return _res
             except Exception:
                 pass
@@ -901,7 +901,7 @@ def main():
         for enc_f in ("route_pool.enc", "vip_clean.enc", "vip_inbox.enc", "feeds_inbox.enc"):
             try:
                 m_enc = http_get(f"{base_m}{enc_f}?t={bust}")
-                if not m_enc.strip().startswith(("V1:", "S1:")):
+                if not m_enc.strip().startswith(("V1:", "V2:", "S1:")):
                     alerts.append(f"⚠️ {m_tag} أعادت محتوى غير صالح لـ {enc_f}.")
                     heal_set.add("sync_ctrl_mirror.yml")
             except Exception as e:

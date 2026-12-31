@@ -1580,7 +1580,155 @@ def _compute_ema72_survival(prev_meta: dict | None, cur_score: float, is_ok: boo
     return new_sc, new_up, survival
 
 
-def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.ThreadPoolExecutor) -> dict:
+# MW_FIELD_TELEMETRY_RADAR_V4: Closed-Loop Beacon Field Telemetry (Bayesian + AI-Corridor Fair + IPv6 Safe)
+BEACON_FIELD_TEL_URL = os.environ.get("MW_BEACON_TELEMETRY_URL", "https://mw-beacon.syria148421.workers.dev/v1/telemetry/summary").strip()
+BEACON_FIELD_TEL_MAX_AGE_SEC = 72 * 3600
+
+
+def _load_beacon_field_telemetry() -> dict:
+    empty = {"cc": {}, "hosts": {}, "samples": 0}
+    if not BEACON_FIELD_TEL_URL:
+        return empty
+    try:
+        import urllib.request as _ureq
+        req = _ureq.Request(
+            BEACON_FIELD_TEL_URL,
+            headers={"User-Agent": "MW-DynFeedsRadar/2.17", "Accept": "application/json", "Cache-Control": "no-cache"},
+        )
+        with _ureq.urlopen(req, timeout=6) as resp:
+            obj = json.loads(resp.read(512_000).decode("utf-8", errors="ignore"))
+        if isinstance(obj, dict) and obj.get("ok"):
+            cc_map = obj.get("cc") if isinstance(obj.get("cc"), dict) else {}
+            h_map = obj.get("hosts") if isinstance(obj.get("hosts"), dict) else {}
+            try:
+                tot = max(0, int(float(obj.get("samples") or 0)))
+            except Exception:
+                tot = len(cc_map) + len(h_map)
+            return {"cc": cc_map, "hosts": h_map, "samples": tot}
+    except Exception:
+        pass
+    return empty
+
+
+def _extract_host_from_compat_node(node: dict) -> str:
+    if not isinstance(node, dict):
+        return ""
+    for k in ("host", "server", "addr", "ip"):
+        val = str(node.get(k) or "").strip().lower().strip("[]").rstrip(".")
+        if val:
+            return val
+    bk = node.get("backend_key")
+    if isinstance(bk, (tuple, list)) and bk:
+        return str(bk[0] or "").strip().lower().strip("[]").rstrip(".")
+    bks = str(bk or "").strip().lower()
+    if not bks:
+        return ""
+    if "|" in bks:
+        parts = [p.strip() for p in bks.split("|") if p.strip()]
+        for p in parts:
+            if p.startswith(("vless", "vmess", "trojan", "ss", "hy")):
+                continue
+            if ":" in p or "." in p:
+                bks = p
+                break
+    if bks.startswith("[") and "]" in bks:
+        return bks[1:bks.index("]")].strip().rstrip(".")
+    if bks.count(":") == 1:
+        return bks.rsplit(":", 1)[0].strip().rstrip(".")
+    return bks.rstrip(".")
+
+
+def _score_field_rec(rec: dict, now_sec: int) -> float | None:
+    if not isinstance(rec, dict):
+        return None
+    try:
+        import math as _m
+        rts = int(rec.get("ts") or 0)
+        if rts > 10_000_000_000:
+            rts //= 1000
+        if rts > 0 and now_sec > 0 and (now_sec - rts) > BEACON_FIELD_TEL_MAX_AGE_SEC:
+            return None
+        cnt = int(rec.get("n") or 0)
+        if cnt < 3:
+            return None
+        ok_r = float(rec.get("ok", -1.0))
+        avg_rtt = float(rec.get("rtt") or 0.0)
+        if not (_m.isfinite(ok_r) and _m.isfinite(avg_rtt)):
+            return None
+    except Exception:
+        return None
+    if ok_r < 0.0 or ok_r > 1.0:
+        return None
+    if ok_r >= 0.78 and 0.0 < avg_rtt <= 220.0:
+        return 3.6
+    if ok_r >= 0.75 and (avg_rtt <= 420.0 or avg_rtt == 0.0):
+        return 2.2
+    if ok_r >= 0.65 and (avg_rtt <= 350.0 or avg_rtt == 0.0):
+        return 1.5
+    if ok_r < 0.30 and cnt >= 5:
+        return -3.8
+    if ok_r < 0.45 and cnt >= 5:
+        return -1.8
+    if ok_r < 0.65 and avg_rtt >= 550.0 and cnt >= 5:
+        return -1.2
+    return 0.0
+
+
+def _compute_field_telemetry_bonus(compat_nodes: list, countries: set, country_hint: str | None, field_telemetry: dict | None, now_sec: int | None = None) -> float:
+    if not isinstance(field_telemetry, dict) or int(field_telemetry.get("samples") or 0) <= 0:
+        return 0.0
+    import hashlib as _hl, time as _tm
+    cur_s = int(now_sec) if now_sec is not None else int(_tm.time())
+    h_map = field_telemetry.get("hosts") if isinstance(field_telemetry.get("hosts"), dict) else {}
+    cc_map = field_telemetry.get("cc") if isinstance(field_telemetry.get("cc"), dict) else {}
+    host_deltas = []
+    if h_map and compat_nodes:
+        seen_h = set()
+        n_nodes = len(compat_nodes)
+        step = (n_nodes + 799) // 800 if n_nodes > 800 else 1
+        for nd in compat_nodes[::step][:800]:
+            h = _extract_host_from_compat_node(nd)
+            if not h or h in seen_h:
+                continue
+            seen_h.add(h)
+            hh = _hl.sha256(h.encode("utf-8", errors="ignore")).hexdigest()[:12]
+            rec = h_map.get(hh)
+            if rec is not None:
+                d = _score_field_rec(rec, cur_s)
+                if d is not None:
+                    host_deltas.append(d)
+    cc_deltas = []
+    if cc_map:
+        if country_hint:
+            rec = cc_map.get(str(country_hint).strip().upper())
+            if rec is not None:
+                d = _score_field_rec(rec, cur_s)
+                if d is not None:
+                    cc_deltas.append(d)
+        elif countries:
+            for c in sorted(countries)[:32]:
+                rec = cc_map.get(str(c).strip().upper())
+                if rec is not None:
+                    d = _score_field_rec(rec, cur_s)
+                    if d is not None:
+                        cc_deltas.append(d)
+    h_conf = min(1.0, len(host_deltas) / 3.0) if host_deltas else 0.0
+    h_raw = (sum(host_deltas) / len(host_deltas)) if host_deltas else None
+    c_avg = (sum(cc_deltas) / len(cc_deltas)) if cc_deltas else None
+    if h_raw is not None and c_avg is not None:
+        w_h = 0.65 * h_conf
+        c_eff = c_avg * (1.0 if country_hint else 0.75)
+        adj = w_h * h_raw + (1.0 - w_h) * c_eff
+    elif h_raw is not None:
+        adj = h_raw * h_conf
+    elif c_avg is not None:
+        adj = c_avg * (0.75 if country_hint else 0.50)
+    else:
+        return 0.0
+    return round(max(-4.0, min(4.0, adj)), 2)
+
+
+def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.ThreadPoolExecutor, field_telemetry: dict | None = None) -> dict:
     if budget_remaining() < 35.0:
         return {"url": url, "effective_url": url, "ok": False, "skipped": True}
 
@@ -1735,7 +1883,8 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
     _ema_sc, _ema_up, ema72_survival = _compute_ema72_survival(prev_meta, raw_score, True, time.time())
     # Blend 72h survival bonus (-2.5..+2.5, neutral at 0.70 cold-start) so multi-day feeds outrank spikes
     _surv_adj = max(-2.5, min(2.5, (_ema_up - 0.70) * 8.0))
-    total_score = round(max(1.0, min(100.0, raw_score + _surv_adj)), 1)
+    _field_adj = _compute_field_telemetry_bonus(compat_nodes, countries, country_hint, field_telemetry)
+    total_score = round(max(1.0, min(100.0, raw_score + _surv_adj + _field_adj)), 1)
 
     cat = infer_feed_category(effective_url, proto_counts, country_hint)
     origin = (prev_meta or {}).get("origin") or detect_url_origin(effective_url, "web")
@@ -1746,6 +1895,7 @@ def audit_single_feed(url: str, prev_meta: dict, probe_pool: concurrent.futures.
         "origin": origin,
         "ok": True,
         "score": total_score,
+        "field_adj": _field_adj,
         "alive_ratio": alive_ratio,
         "smoothed_alive": smoothed_alive,
         "alive_count": alive_count,
@@ -2289,13 +2439,18 @@ def main() -> int:
     to_scan = [u for _, u in eligible[:MAX_CANDIDATES_PER_RUN]]
 
     # 4) Parallel Audit + Semaphore-Gated Bounded Live IPv4 TCP/TLS Probe Pool (4x22=88 zero-queue workers)
+    field_telemetry = _load_beacon_field_telemetry()
+    _ft_s = field_telemetry.get("samples", 0)
+    _ft_c = len(field_telemetry.get("cc", {}))
+    _ft_h = len(field_telemetry.get("hosts", {}))
+    print(f"[FIELD] Beacon telemetry: samples={_ft_s} ccs={_ft_c} hosts={_ft_h}", flush=True)
     passed = []
     scanned = 0
     feed_pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
     probe_pool = concurrent.futures.ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PROBING_FEEDS * PROBE_SAMPLE_PER_FEED)
     try:
         fut_map = {
-            feed_pool.submit(audit_single_feed, u, dict(feeds_state.get(u, {})), probe_pool): u
+            feed_pool.submit(audit_single_feed, u, dict(feeds_state.get(u, {})), probe_pool, field_telemetry): u
             for u in to_scan
         }
         audit_cap = max(15.0, budget_remaining() - 40.0)

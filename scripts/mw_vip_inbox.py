@@ -15,6 +15,7 @@ import base64
 import ipaddress
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -43,6 +44,172 @@ MAX_BLOCKED_ENTRIES = 500
 INBOX_TTL_SEC = 72 * 3600
 TOUCH_REFRESH_SEC = 12 * 3600
 SUPPORTED_VIP_SCHEMES = ("vless", "vmess", "trojan", "ss")
+# MW_VIP_GEO_SNI_HYGIENE_V6: Blocked CC + Bogon + SS-2022/Legacy + Trojan-Slash + Fail-Closed Reality + /24 /64 Domain Caps
+BLOCKED_VIP_CCS = frozenset({"IL", "CN", "IR", "RU", "BY", "KP", "CU", "SY"})
+MAX_VIP_PER_SUBNET24 = 4
+MAX_VIP_PER_SNI = 24
+_BAD_REALITY_SNIS = frozenset({"localhost", "localhost.localdomain", "example.com", "example.org", "example.net", "test.com", "invalid", "local"})
+_FQDN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*\.(?:[a-z]{2,24}|xn--[a-z0-9\-]{2,59})$")
+_PBK_RE = re.compile(r"^[A-Za-z0-9_\-+/=]{32,64}$")
+
+
+def _is_bogon_vip_host(host: str) -> bool:
+    h = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not h:
+        return True
+    if h in ("localhost", "localhost.localdomain") or h.endswith((".local", ".internal", ".lan", ".invalid")):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        return not ip.is_global
+    except ValueError:
+        return False
+
+
+def _vip_subnet24_key(host: str) -> str:
+    h = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not h or _is_shared_cdn_host(h):
+        return ""
+    try:
+        ip = ipaddress.ip_address(h)
+        if isinstance(ip, ipaddress.IPv4Address):
+            parts = str(ip).split(".")
+            return f"{parts[0]}.{parts[1]}.{parts[2]}"
+        if isinstance(ip, ipaddress.IPv6Address):
+            return f"v6:{ipaddress.IPv6Network((ip, 64), strict=False).network_address.compressed}"
+    except ValueError:
+        if "." in h:
+            return f"dom:{h}"
+    return ""
+
+
+def _norm_vip_sni(raw_sni: str) -> str:
+    s = (raw_sni or "").strip().lower().rstrip(".")
+    if not s or s.startswith("["):
+        return ""
+    if ":" in s:
+        s = s.split(":", 1)[0].strip().rstrip(".")
+    if s.startswith("www.") and s.count(".") >= 2:
+        s = s[4:]
+    return s
+
+
+def _extract_host_from_hp(hp: str) -> str:
+    s = (hp or "").strip().split("/", 1)[0].strip()
+    if not s:
+        return ""
+    if s.startswith("[") and "]" in s:
+        return s[1:s.index("]")].strip().lower()
+    if s.count(":") == 1:
+        return s.rsplit(":", 1)[0].strip().lower()
+    return s.lower()
+
+
+def _inspect_vip_hygiene(uri: str) -> tuple:
+    """Return (ok, reason, host, sni, is_reality). Fail-closed, SS-2022/Legacy & Trojan-slash safe."""
+    u = (uri or "").strip()
+    if not u or "://" not in u:
+        return (False, "empty", "", "", False)
+    core = u.split("#", 1)[0].strip()
+    scheme = core.split("://", 1)[0].lower()
+    if scheme == "vmess":
+        try:
+            obj = json.loads(_b64_flex(core[8:]).decode("utf-8", errors="ignore"))
+            host = str(obj.get("add") or "").strip().lower().strip("[]")
+            if _is_bogon_vip_host(host):
+                return (False, "bogon_host", host, "", False)
+            sni = _norm_vip_sni(str(obj.get("sni") or obj.get("host") or ""))
+            return (True, "", host, sni, False)
+        except Exception:
+            return (False, "bad_vmess", "", "", False)
+    try:
+        if scheme == "ss":
+            auth_part = core[5:].split("?", 1)[0].strip()
+            if "@" in auth_part:
+                hp = auth_part.rsplit("@", 1)[1].strip()
+                host = _extract_host_from_hp(hp)
+            else:
+                try:
+                    b64_token = auth_part.split("/", 1)[0].strip()
+                    dec_ss = _b64_flex(b64_token).decode("utf-8", errors="ignore")
+                    if "@" not in dec_ss:
+                        return (False, "bad_ss", "", "", False)
+                    host = _extract_host_from_hp(dec_ss.rsplit("@", 1)[1])
+                except Exception:
+                    return (False, "bad_ss", "", "", False)
+            if not host or _is_bogon_vip_host(host):
+                return (False, "bogon_ss_host", host, "", False)
+            return (True, "", host, "", False)
+        rest = core.split("://", 1)[1]
+        before_q, query_s = (rest.split("?", 1) + [""])[:2]
+        p = urllib.parse.urlsplit(core)
+        if p.username is None and "@" in before_q:
+            host = _extract_host_from_hp(before_q.rsplit("@", 1)[1])
+        else:
+            host = (p.hostname or "").strip().lower().strip("[]")
+        if _is_bogon_vip_host(host):
+            return (False, "bogon_host", host, "", False)
+        q_raw = urllib.parse.parse_qs(query_s, keep_blank_values=False)
+        q = {k.lower(): v for k, v in q_raw.items()}
+        sec = (q.get("security", [""])[0] or "").strip().lower()
+        raw_sni = (q.get("sni", [""])[0] or q.get("peer", [""])[0] or "").strip()
+        sni = _norm_vip_sni(raw_sni)
+        is_reality = (scheme == "vless" and sec == "reality")
+        if is_reality:
+            pbk = (q.get("pbk", [""])[0] or "").strip().replace(" ", "+")
+            if not _PBK_RE.match(pbk):
+                return (False, "bad_reality_pbk", host, sni, True)
+            if not sni or len(sni) > 253 or not _FQDN_RE.match(sni) or sni in _BAD_REALITY_SNIS or sni.endswith((".local", ".internal", ".lan", ".invalid")):
+                return (False, "bad_reality_sni", host, sni, True)
+            try:
+                ipaddress.ip_address(sni)
+                return (False, "ip_reality_sni", host, sni, True)
+            except ValueError:
+                pass
+        return (True, "", host, sni, is_reality)
+    except Exception:
+        return (False, "parse_err", "", "", False)
+
+
+def _select_diverse_vip_items(items: list, max_items: int) -> list:
+    if not items or max_items <= 0:
+        return []
+    annotated = []
+    for it in items:
+        icc = str(it.get("cc") or "").strip().upper()
+        if icc in BLOCKED_VIP_CCS:
+            continue
+        u = str(it.get("uri") or "")
+        ok_h, _, host, sni, is_real = _inspect_vip_hygiene(u)
+        if not ok_h:
+            continue
+        sub24 = _vip_subnet24_key(host)
+        ts_v = int(it.get("ts") or 0)
+        kb_v = int(it.get("kbps") or 0)
+        sort_k = (ts_v // 21600, 1 if is_real else 0, kb_v, ts_v)
+        annotated.append((sort_k, sub24, sni, it))
+    annotated.sort(key=lambda x: x[0], reverse=True)
+    picked = []
+    overflow = []
+    sub_cnt = {}
+    sni_cnt = {}
+    for _, sub24, sni, it in annotated:
+        if len(picked) >= max_items:
+            break
+        if sub24 and sub_cnt.get(sub24, 0) >= MAX_VIP_PER_SUBNET24:
+            overflow.append(it)
+            continue
+        if sni and sni_cnt.get(sni, 0) >= MAX_VIP_PER_SNI:
+            overflow.append(it)
+            continue
+        picked.append(it)
+        if sub24:
+            sub_cnt[sub24] = sub_cnt.get(sub24, 0) + 1
+        if sni:
+            sni_cnt[sni] = sni_cnt.get(sni, 0) + 1
+    if len(picked) < max_items and overflow:
+        picked.extend(overflow[: max_items - len(picked)])
+    return picked
 
 _CDN_NETS = tuple(
     ipaddress.ip_network(c)
@@ -400,7 +567,9 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
                 continue
             iu = str(it.get("uri") or "").strip()
             ts = int(it.get("ts") or 0)
-            if not iu or not is_supported_vip_uri(iu) or (now_ts - ts) > INBOX_TTL_SEC:
+            icc = str(it.get("cc") or "").strip().upper()
+            ok_hyg, _, _, _, _ = _inspect_vip_hygiene(iu)
+            if not iu or not is_supported_vip_uri(iu) or (now_ts - ts) > INBOX_TTL_SEC or (icc in BLOCKED_VIP_CCS) or (not ok_hyg):
                 dirty = True
                 continue
             fp, ep = canonical_vip_keys(iu)
@@ -429,6 +598,14 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
                 badges[uri] = "⏭️ Hy2 (تليجرام فقط)"
                 continue
             if not is_supported_vip_uri(uri):
+                continue
+            c_cc = str(c.get("cc") or "").strip().upper()
+            if c_cc in BLOCKED_VIP_CCS:
+                badges[uri] = "🚫 دولة مستبعدة"
+                continue
+            ok_hyg, _, _, _, _ = _inspect_vip_hygiene(uri)
+            if not ok_hyg:
+                badges[uri] = "🚫 Reality/SNI تالف"
                 continue
             fp, ep = canonical_vip_keys(uri)
             if not fp:
@@ -472,8 +649,7 @@ def sync_arab_candidates(candidates: list, source_tag: str = "radar") -> dict:
         if not dirty:
             return badges
 
-        kept.sort(key=lambda x: (int(x.get("ts") or 0), int(x.get("kbps") or 0)), reverse=True)
-        kept = kept[:MAX_INBOX_ITEMS]
+        kept = _select_diverse_vip_items(kept, MAX_INBOX_ITEMS)
         final_fps = {canonical_vip_keys(str(x.get("uri") or ""))[0] for x in kept}
         for u_add, fp_add in added_fps.items():
             if fp_add not in final_fps:
