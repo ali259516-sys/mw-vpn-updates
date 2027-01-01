@@ -4,6 +4,8 @@ import base64, datetime, gzip, hashlib, json, os, sys, time, urllib.error, urlli
 EVENT_BRANCH = os.environ.get("EVENT_BRANCH", "main").strip()
 GL_PROJECT = os.environ.get("GITLAB_PROJECT", "").strip()
 GL_TOKEN = os.environ.get("GITLAB_TOKEN", "").strip()
+GL_SSH_KEY = os.environ.get("GITLAB_SSH_KEY", "").strip()
+GL_SSH_URL = os.environ.get("GITLAB_SSH_URL", "").strip()
 TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TG_CHAT_ID", "").strip()
 GH_REPO = os.environ.get("GITHUB_REPOSITORY", "mw-vpn-updates")
@@ -54,6 +56,240 @@ def send_telegram_document(file_path: str, caption: str) -> str:
 
 def is_mirror_failure(res: str) -> bool:
     return any(k in res for k in ("ERR", "FAILED", "MISSING"))
+
+
+# MW_GITLAB_SSH_ETERNAL_V2: Permanent Zero-Expiry GitLab SSH Deploy Key Engine (with Zero-Downtime REST fallback)
+def _normalize_ssh_private_key(raw_key: str) -> str:
+    k = (raw_key or "").strip()
+    if len(k) >= 2 and ((k[0] == '"' and k[-1] == '"') or (k[0] == "'" and k[-1] == "'")):
+        k = k[1:-1].strip()
+    if not k:
+        return ""
+    if "\\n" in k and "\n" not in k:
+        k = k.replace("\\n", "\n")
+    if "BEGIN " not in k or "PRIVATE KEY" not in k:
+        try:
+            compact = "".join(k.split())
+            dec = base64.b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8", errors="ignore").strip()
+            if "BEGIN " in dec and "PRIVATE KEY" in dec:
+                k = dec
+        except Exception:
+            pass
+    if "BEGIN " not in k or "PRIVATE KEY" not in k:
+        return ""
+    k = k.replace("\r\n", "\n").replace("\r", "\n")
+    return k if k.endswith("\n") else (k + "\n")
+
+
+def _coerce_gitlab_ssh_url(val: str) -> str:
+    p = (val or "").strip()
+    if not p:
+        return ""
+    if p.startswith(("git@", "ssh://", "file://")):
+        return p
+    if p.startswith(("http://", "https://")):
+        parsed = urllib.parse.urlsplit(p)
+        host = (parsed.hostname or "gitlab.com").strip()
+        path = parsed.path.strip("/")
+        if path:
+            return f"git@{host}:{path if path.endswith('.git') else path + '.git'}"
+        return ""
+    if "%2f" in p.lower():
+        p = urllib.parse.unquote(p)
+    if "/" in p and " " not in p:
+        path = p.strip("/")
+        return f"git@gitlab.com:{path if path.endswith('.git') else path + '.git'}"
+    return ""
+
+
+def _resolve_gitlab_ssh_url(ssh_url: str, gl_project: str) -> str:
+    return _coerce_gitlab_ssh_url(ssh_url) or _coerce_gitlab_ssh_url(gl_project)
+
+
+def _write_secure_key(key_path: str, norm_key: str) -> None:
+    fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as kf:
+        kf.write(norm_key)
+    os.chmod(key_path, 0o600)
+
+
+def _wipe_file_quietly(path: str) -> None:
+    try:
+        if path and os.path.isfile(path):
+            sz = os.path.getsize(path)
+            with open(path, "r+b") as wf:
+                wf.write(b"\x00" * max(sz, 64))
+                wf.flush()
+            os.unlink(path)
+    except Exception:
+        pass
+
+
+def _build_ssh_git_env(tmp_dir: str, raw_key: str) -> tuple:
+    import shlex
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    key_path = ""
+    norm_key = _normalize_ssh_private_key(raw_key)
+    if norm_key:
+        key_path = os.path.join(tmp_dir, "id_gitlab_deploy")
+        kh_path = os.path.join(tmp_dir, "known_hosts")
+        _write_secure_key(key_path, norm_key)
+        env["GIT_SSH_COMMAND"] = (
+            f"ssh -i {shlex.quote(key_path)} "
+            "-o IdentitiesOnly=yes -o BatchMode=yes "
+            "-o StrictHostKeyChecking=accept-new "
+            "-o GlobalKnownHostsFile=/dev/null "
+            f"-o UserKnownHostsFile={shlex.quote(kh_path)} "
+            "-o ConnectTimeout=15 -o ServerAliveInterval=10"
+        )
+    return env, key_path
+
+
+def mirror_files_via_gitlab_ssh(
+    files_spec: list,
+    target_branch: str,
+    commit_msg: str,
+    ssh_key=None,
+    ssh_url=None,
+    gl_project=None,
+) -> dict:
+    import shutil, subprocess, tempfile
+    key_val = GL_SSH_KEY if ssh_key is None else ssh_key
+    url_val = _resolve_gitlab_ssh_url(
+        GL_SSH_URL if ssh_url is None else ssh_url,
+        GL_PROJECT if gl_project is None else gl_project,
+    )
+    if not url_val:
+        return {lp: "SSH_URL_ERR (set GITLAB_SSH_URL or group/repo in GITLAB_PROJECT)" for lp, _ in files_spec}
+    if not url_val.startswith("file://") and not _normalize_ssh_private_key(key_val):
+        return {lp: "SSH_KEY_ERR (invalid private key; paste private key, not .pub)" for lp, _ in files_spec}
+
+    last_err = "SSH_ERR_UNKNOWN"
+    for attempt in range(1, 4):
+        tmp_dir = tempfile.mkdtemp(prefix="mw_gl_ssh_")
+        key_path = ""
+        try:
+            git_env, key_path = _build_ssh_git_env(tmp_dir, key_val)
+            repo_dir = os.path.join(tmp_dir, "repo")
+            ls = subprocess.run(
+                ["git", "ls-remote", "--heads", url_val, f"refs/heads/{target_branch}"],
+                env=git_env, capture_output=True, text=True, timeout=30,
+            )
+            if ls.returncode != 0:
+                err_s = (ls.stderr or ls.stdout or "").strip().splitlines()
+                tail = err_s[-1][:140] if err_s else f"rc={ls.returncode}"
+                last_err = f"SSH_NET_ERR ({tail})"
+                if attempt < 3:
+                    time.sleep(attempt * 2)
+                    continue
+                return {lp: last_err for lp, _ in files_spec}
+
+            branch_exists = bool((ls.stdout or '').strip())
+            if branch_exists:
+                cl = subprocess.run(
+                    ["git", "clone", "--depth", "1", "--single-branch", "--branch", target_branch, "--no-tags", url_val, repo_dir],
+                    env=git_env, capture_output=True, text=True, timeout=45,
+                )
+                if cl.returncode != 0:
+                    err_s = (cl.stderr or cl.stdout or "").strip().splitlines()
+                    last_err = f"SSH_CLONE_ERR ({err_s[-1][:120] if err_s else cl.returncode})"
+                    if attempt < 3:
+                        time.sleep(attempt * 2)
+                        continue
+                    return {lp: last_err for lp, _ in files_spec}
+            else:
+                os.makedirs(repo_dir, exist_ok=True)
+                subprocess.run(["git", "init", "-q"], cwd=repo_dir, env=git_env, check=True, timeout=15)
+                subprocess.run(["git", "remote", "add", "origin", url_val], cwd=repo_dir, env=git_env, check=True, timeout=15)
+                subprocess.run(["git", "checkout", "--orphan", target_branch], cwd=repo_dir, env=git_env, check=True, capture_output=True, timeout=15)
+
+            subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=repo_dir, env=git_env, check=True, timeout=10)
+            results = {}
+            pending = []
+            for local_path, remote_path in files_spec:
+                if not os.path.isfile(local_path):
+                    results[local_path] = f"MISSING ({local_path})"
+                    continue
+                with open(local_path, "rb") as fin:
+                    raw = fin.read()
+                local_sha = hashlib.sha256(raw).hexdigest()
+                dst_path = os.path.join(repo_dir, remote_path)
+                existed = os.path.isfile(dst_path)
+                if existed:
+                    with open(dst_path, "rb") as fcur:
+                        rem_sha = hashlib.sha256(fcur.read()).hexdigest()
+                    if rem_sha == local_sha:
+                        results[local_path] = f"UNCHANGED ✓ [SSH] ({len(raw)} B)"
+                        continue
+                dst_parent = os.path.dirname(dst_path)
+                if dst_parent:
+                    os.makedirs(dst_parent, exist_ok=True)
+                with open(dst_path, "wb") as fout:
+                    fout.write(raw)
+                subprocess.run(["git", "add", "--", remote_path], cwd=repo_dir, env=git_env, check=True, timeout=15)
+                pending.append((local_path, "UPDATED" if existed else "CREATED", len(raw)))
+
+            if not pending:
+                return results
+
+            diff_chk = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo_dir, env=git_env, timeout=15)
+            if diff_chk.returncode == 0:
+                for lp, _, sz in pending:
+                    results[lp] = f"UNCHANGED ✓ [SSH] ({sz} B)"
+                return results
+
+            subprocess.run(["git", "config", "user.name", "mw-mirror-bot"], cwd=repo_dir, env=git_env, check=True, timeout=10)
+            subprocess.run(["git", "config", "user.email", "bot@maintenanceworld.local"], cwd=repo_dir, env=git_env, check=True, timeout=10)
+            cm = subprocess.run(["git", "commit", "-m", commit_msg], cwd=repo_dir, env=git_env, capture_output=True, text=True, timeout=20)
+            if cm.returncode != 0:
+                err_s = (cm.stderr or cm.stdout or "").strip().splitlines()
+                last_err = f"SSH_COMMIT_ERR ({err_s[-1][:120] if err_s else cm.returncode})"
+                if attempt < 3:
+                    time.sleep(attempt * 2)
+                    continue
+                for lp, _, _ in pending:
+                    results[lp] = last_err
+                return results
+
+            ps = subprocess.run(
+                ["git", "push", "origin", f"HEAD:refs/heads/{target_branch}"],
+                cwd=repo_dir, env=git_env, capture_output=True, text=True, timeout=45,
+            )
+            if ps.returncode != 0:
+                err_s = (ps.stderr or ps.stdout or "").strip().splitlines()
+                last_err = f"SSH_PUSH_ERR ({err_s[-1][:120] if err_s else ps.returncode})"
+                if attempt < 3:
+                    time.sleep(attempt * 2)
+                    continue
+                for lp, _, _ in pending:
+                    results[lp] = last_err
+                return results
+
+            for lp, kind, sz in pending:
+                results[lp] = f"{kind} ✓ [SSH] ({sz} B)"
+            return results
+        except Exception as ex:
+            last_err = f"SSH_EXC_ERR ({ex})"
+            if attempt < 3:
+                time.sleep(attempt * 2)
+                continue
+            return {lp: last_err for lp, _ in files_spec}
+        finally:
+            _wipe_file_quietly(key_path)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+    return {lp: last_err for lp, _ in files_spec}
+
+
+def _should_use_gitlab_ssh() -> bool:
+    if not GL_SSH_KEY:
+        return False
+    if _resolve_gitlab_ssh_url(GL_SSH_URL, GL_PROJECT):
+        return True
+    if GL_TOKEN:
+        print("  ! [WARN] GITLAB_SSH_KEY set but GITLAB_SSH_URL missing for numeric GITLAB_PROJECT — falling back to REST token.")
+        return False
+    return True
 
 
 def mirror_file_to_gitlab(local_path: str, remote_path: str, target_branch: str, commit_msg: str) -> str:
@@ -143,7 +379,10 @@ def main():
     print(f"=== MW Mirror & Telegram Alert v3.2 ({EVENT_BRANCH} @ {now_utc}) ===")
 
     if EVENT_BRANCH == "admin-vault":
-        gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
+        if _should_use_gitlab_ssh():
+            gl_res = mirror_files_via_gitlab_ssh([("admin_vault.enc", "admin_vault.enc")], "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})").get("admin_vault.enc", "SSH_ERR")
+        else:
+            gl_res = mirror_file_to_gitlab("admin_vault.enc", "admin_vault.enc", "admin-vault", f"Mirror encrypted admin_vault.enc ({now_utc})")
         print(f"  * GitLab Vault Mirror : {gl_res}")
         changed = gl_res.startswith(("UPDATED", "CREATED"))
         failed = is_mirror_failure(gl_res)
@@ -163,11 +402,17 @@ def main():
             sys.exit(1)
         return
 
-    channel_results = {}
-    for fn in ("update.json", "push.json", "ads.json", "network.json"):
-        res = mirror_file_to_gitlab(fn, fn, "main", f"Mirror signed {fn} ({now_utc})")
-        channel_results[fn] = res
-        print(f"  * GitLab {fn:<12}: {res}")
+    _policy_files = ("update.json", "push.json", "ads.json", "network.json")
+    if _should_use_gitlab_ssh():
+        channel_results = mirror_files_via_gitlab_ssh([(fn, fn) for fn in _policy_files], "main", f"Mirror signed policy channels ({now_utc})")
+        for fn in _policy_files:
+            print(f"  * GitLab {fn:<12}: {channel_results.get(fn, 'SSH_ERR')}")
+    else:
+        channel_results = {}
+        for fn in _policy_files:
+            res = mirror_file_to_gitlab(fn, fn, "main", f"Mirror signed {fn} ({now_utc})")
+            channel_results[fn] = res
+            print(f"  * GitLab {fn:<12}: {res}")
 
     failed_ch = [f"{k}:{v}" for k, v in channel_results.items() if is_mirror_failure(v)]
     gl_summary = ("الكل متزامن ✓ (" + str(len(channel_results)) + "/4)") if not failed_ch else ("فشل: " + ", ".join(failed_ch))

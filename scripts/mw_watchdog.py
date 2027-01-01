@@ -437,14 +437,143 @@ def send_tg(msg):
         print(f"[TG] Delivery warning: {e}", flush=True)
 
 
+# MW_WATCHDOG_GITLAB_SSH_V2: Permanent Zero-Expiry SSH check (retry + secure key + Zero-Downtime REST fallback)
+def _wd_normalize_ssh_key(raw_key: str) -> str:
+    import base64
+    k = (raw_key or "").strip()
+    if len(k) >= 2 and ((k[0] == '"' and k[-1] == '"') or (k[0] == "'" and k[-1] == "'")):
+        k = k[1:-1].strip()
+    if not k:
+        return ""
+    if "\\n" in k and "\n" not in k:
+        k = k.replace("\\n", "\n")
+    if "BEGIN " not in k or "PRIVATE KEY" not in k:
+        try:
+            compact = "".join(k.split())
+            dec = base64.b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8", errors="ignore").strip()
+            if "BEGIN " in dec and "PRIVATE KEY" in dec:
+                k = dec
+        except Exception:
+            pass
+    if "BEGIN " not in k or "PRIVATE KEY" not in k:
+        return ""
+    k = k.replace("\r\n", "\n").replace("\r", "\n")
+    return k if k.endswith("\n") else (k + "\n")
+
+
+def _wd_coerce_gitlab_ssh_url(val: str) -> str:
+    p = (val or "").strip()
+    if not p:
+        return ""
+    if p.startswith(("git@", "ssh://", "file://")):
+        return p
+    if p.startswith(("http://", "https://")):
+        parsed = urllib.parse.urlsplit(p)
+        host = (parsed.hostname or "gitlab.com").strip()
+        path = parsed.path.strip("/")
+        if path:
+            return f"git@{host}:{path if path.endswith('.git') else path + '.git'}"
+        return ""
+    if "%2f" in p.lower():
+        p = urllib.parse.unquote(p)
+    if "/" in p and " " not in p:
+        path = p.strip("/")
+        return f"git@gitlab.com:{path if path.endswith('.git') else path + '.git'}"
+    return ""
+
+
+def _wd_resolve_gitlab_ssh_url(ssh_url: str, gl_proj: str) -> str:
+    return _wd_coerce_gitlab_ssh_url(ssh_url) or _wd_coerce_gitlab_ssh_url(gl_proj)
+
+
 def check_gitlab_mirror(alerts: list, ch_seqs: dict, heal_set: set):
     gl_proj = os.environ.get("GITLAB_PROJECT", "").strip()
     gl_tok = os.environ.get("GITLAB_TOKEN", "").strip()
+    gl_ssh_key = os.environ.get("GITLAB_SSH_KEY", "").strip()
+    gl_ssh_url = os.environ.get("GITLAB_SSH_URL", "").strip()
+    lagged = False
+    target_url = _wd_resolve_gitlab_ssh_url(gl_ssh_url, gl_proj)
+    use_ssh = bool(gl_ssh_key and (target_url or not gl_tok))
+
+    if use_ssh:
+        import shlex, shutil, subprocess, tempfile
+        norm_key = _wd_normalize_ssh_key(gl_ssh_key)
+        if not target_url or (not target_url.startswith("file://") and not norm_key):
+            alerts.append("⚠️ إعداد SSH لمرآة GitLab ناقص (تحقق من GITLAB_SSH_KEY و GITLAB_SSH_URL/GITLAB_PROJECT).")
+            return
+        last_clone_err = ""
+        for attempt in range(1, 3):
+            tmp_dir = tempfile.mkdtemp(prefix="mw_wd_gl_")
+            key_path = ""
+            try:
+                repo_dir = os.path.join(tmp_dir, "repo")
+                env = dict(os.environ)
+                env["GIT_TERMINAL_PROMPT"] = "0"
+                if norm_key:
+                    key_path = os.path.join(tmp_dir, "id_gl")
+                    kh_path = os.path.join(tmp_dir, "known_hosts")
+                    fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as kf:
+                        kf.write(norm_key)
+                    os.chmod(key_path, 0o600)
+                    env["GIT_SSH_COMMAND"] = (
+                        f"ssh -i {shlex.quote(key_path)} -o IdentitiesOnly=yes -o BatchMode=yes "
+                        "-o StrictHostKeyChecking=accept-new -o GlobalKnownHostsFile=/dev/null "
+                        f"-o UserKnownHostsFile={shlex.quote(kh_path)} -o ConnectTimeout=15"
+                    )
+                cl = subprocess.run(
+                    ["git", "clone", "--depth", "1", "--single-branch", "--branch", "main", "--no-tags", target_url, repo_dir],
+                    env=env, capture_output=True, text=True, timeout=40,
+                )
+                if cl.returncode != 0:
+                    err_lns = (cl.stderr or cl.stdout or "").strip().splitlines()
+                    last_clone_err = err_lns[-1][:140] if err_lns else f"rc={cl.returncode}"
+                    if attempt < 2:
+                        time.sleep(2)
+                        continue
+                    alerts.append(f"⚠️ تعذّر فحص مرآة GitLab عبر SSH: {last_clone_err}")
+                    return
+                for ch in ("update.json", "push.json", "ads.json", "network.json"):
+                    gh_seq = int(ch_seqs.get(ch) or 0)
+                    if gh_seq <= 0:
+                        continue
+                    ch_fp = os.path.join(repo_dir, ch)
+                    if not os.path.isfile(ch_fp):
+                        alerts.append(f"⚠️ ملف {ch} مفقود في مرآة GitLab (SSH).")
+                        lagged = True
+                        continue
+                    try:
+                        with open(ch_fp, "r", encoding="utf-8") as cf:
+                            gl_seq = int(json.load(cf).get("seq") or 0)
+                        if gl_seq < gh_seq:
+                            alerts.append(f"⚠️ مرآة GitLab متأخرة في {ch} (gitlab={gl_seq} < main={gh_seq}).")
+                            lagged = True
+                    except Exception as e:
+                        alerts.append(f"⚠️ تعذّر قراءة {ch} في مرآة GitLab (SSH): {e}")
+                break
+            except Exception as e:
+                last_clone_err = str(e)
+                if attempt < 2:
+                    time.sleep(2)
+                    continue
+                alerts.append(f"⚠️ خطأ أثناء فحص مرآة GitLab عبر SSH: {e}")
+            finally:
+                try:
+                    if key_path and os.path.isfile(key_path):
+                        with open(key_path, "r+b") as wf:
+                            wf.write(b"\x00" * max(os.path.getsize(key_path), 64))
+                        os.unlink(key_path)
+                except Exception:
+                    pass
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+        if lagged:
+            heal_set.add("mirror_vault_guard.yml")
+        return
+
     if not gl_proj or not gl_tok:
         return
     enc_proj = urllib.parse.quote(gl_proj, safe="")
     gl_hdrs = {"PRIVATE-TOKEN": gl_tok}
-    lagged = False
     for ch in ("update.json", "push.json", "ads.json", "network.json"):
         gh_seq = int(ch_seqs.get(ch) or 0)
         if gh_seq <= 0:
