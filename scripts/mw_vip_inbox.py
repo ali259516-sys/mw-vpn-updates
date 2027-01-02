@@ -13,6 +13,7 @@ MW VPN Smart VIP Auto-Inbox Engine (v3.2 — Integrated Long-Term Architecture)
 """
 import base64
 import ipaddress
+import hashlib
 import json
 import os
 import re
@@ -46,8 +47,9 @@ TOUCH_REFRESH_SEC = 12 * 3600
 SUPPORTED_VIP_SCHEMES = ("vless", "vmess", "trojan", "ss")
 # MW_VIP_GEO_SNI_HYGIENE_V6: Blocked CC + Bogon + SS-2022/Legacy + Trojan-Slash + Fail-Closed Reality + /24 /64 Domain Caps
 BLOCKED_VIP_CCS = frozenset({"IL", "CN", "IR", "RU", "BY", "KP", "CU", "SY"})
-MAX_VIP_PER_SUBNET24 = 4
-MAX_VIP_PER_SNI = 24
+MAX_VIP_PER_SUBNET24 = 2
+MAX_VIP_PER_CLUSTER = 3
+MAX_VIP_PER_SNI = 20
 _BAD_REALITY_SNIS = frozenset({"localhost", "localhost.localdomain", "example.com", "example.org", "example.net", "test.com", "invalid", "local"})
 _FQDN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*\.(?:[a-z]{2,24}|xn--[a-z0-9\-]{2,59})$")
 _PBK_RE = re.compile(r"^[A-Za-z0-9_\-+/=]{32,64}$")
@@ -171,6 +173,65 @@ def _inspect_vip_hygiene(uri: str) -> tuple:
         return (False, "parse_err", "", "", False)
 
 
+# MW_VIP_HARD_CLUSTER_V42
+def _vip_operator_cluster_key(uri: str) -> str:
+    """Cluster fingerprint sha1(proto:cred:port) to enforce hard anti-monopoly in VIP Inbox."""
+    core = str(uri or "").strip().split("#", 1)[0]
+    low = core.lower()
+    proto, cred, port = "", "", ""
+    try:
+        if low.startswith("ss://"):
+            proto = "ss"
+            body = core[5:]
+            if "@" in body:
+                userinfo, hp = body.split("@", 1)
+                dec = (_b64_flex(userinfo) or b"").decode("utf-8", errors="ignore") if ":" not in userinfo else urllib.parse.unquote(userinfo)
+                hp_clean = hp.split("/", 1)[0].split("?", 1)[0]
+            else:
+                full = (_b64_flex(body.split("?", 1)[0]) or b"").decode("utf-8", errors="ignore")
+                dec, hp_clean = full.rsplit("@", 1) if "@" in full else ("", "")
+            if ":" in dec:
+                _, cred = dec.split(":", 1)
+            if ":" in hp_clean:
+                port = hp_clean.rsplit(":", 1)[-1]
+        elif low.startswith("vmess://"):
+            proto = "vmess"
+            raw_j = (_b64_flex(core[8:]) or b"").decode("utf-8", errors="ignore")
+            obj = json.loads(raw_j) if raw_j.strip().startswith("{") else {}
+            cred = str(obj.get("id") or "")
+            port = str(obj.get("port") or "")
+        elif "://" in core:
+            p = urllib.parse.urlsplit(core)
+            proto = p.scheme.lower()
+            if proto == "hy2":
+                proto = "hysteria2"
+            cred = urllib.parse.unquote(p.username or "").strip()
+            port = str(p.port or 443)
+    except Exception:
+        return ""
+    if not cred:
+        return ""
+    return hashlib.sha1(f"{proto}:{cred}:{port}".encode("utf-8")).hexdigest()[:12]
+
+
+def _vip_proto_stealth_tier(uri: str) -> int:
+    low = str(uri or "").strip().lower()
+    if low.startswith("vless://"):
+        return 4 if ("security=reality" in low or "pbk=" in low) else 3
+    if low.startswith("trojan://"):
+        return 3
+    if low.startswith("ss://"):
+        if "2022-" in low:
+            return 3
+        core = str(uri or "").strip().split("#", 1)[0][5:]
+        uinfo = core.split("@", 1)[0] if "@" in core else core.split("?", 1)[0]
+        dec = (_b64_flex(uinfo) or b"").decode("utf-8", errors="ignore").lower()
+        return 3 if dec.startswith("2022-") else 1
+    if low.startswith("vmess://"):
+        return 2
+    return 1
+
+
 def _select_diverse_vip_items(items: list, max_items: int) -> list:
     if not items or max_items <= 0:
         return []
@@ -184,31 +245,39 @@ def _select_diverse_vip_items(items: list, max_items: int) -> list:
         if not ok_h:
             continue
         sub24 = _vip_subnet24_key(host)
+        clus = _vip_operator_cluster_key(u)
         ts_v = int(it.get("ts") or 0)
         kb_v = int(it.get("kbps") or 0)
-        sort_k = (ts_v // 21600, 1 if is_real else 0, kb_v, ts_v)
-        annotated.append((sort_k, sub24, sni, it))
+        sc_v = float(it.get("score") or 0.0)
+        rtt_v = int(it.get("rtt") or 9999)
+        sort_k = (ts_v // 21600, 1 if is_real else 0, _vip_proto_stealth_tier(u), round(sc_v, 1), kb_v, -rtt_v, ts_v)
+        annotated.append((sort_k, sub24, clus, sni, it))
     annotated.sort(key=lambda x: x[0], reverse=True)
     picked = []
-    overflow = []
+    sni_overflow = []
     sub_cnt = {}
+    clus_cnt = {}
     sni_cnt = {}
-    for _, sub24, sni, it in annotated:
+    for _, sub24, clus, sni, it in annotated:
         if len(picked) >= max_items:
             break
+        # Hard caps on /24 subnet & operator cluster (never re-injected via overflow)
         if sub24 and sub_cnt.get(sub24, 0) >= MAX_VIP_PER_SUBNET24:
-            overflow.append(it)
+            continue
+        if clus and clus_cnt.get(clus, 0) >= MAX_VIP_PER_CLUSTER:
             continue
         if sni and sni_cnt.get(sni, 0) >= MAX_VIP_PER_SNI:
-            overflow.append(it)
+            sni_overflow.append(it)
             continue
         picked.append(it)
         if sub24:
             sub_cnt[sub24] = sub_cnt.get(sub24, 0) + 1
+        if clus:
+            clus_cnt[clus] = clus_cnt.get(clus, 0) + 1
         if sni:
             sni_cnt[sni] = sni_cnt.get(sni, 0) + 1
-    if len(picked) < max_items and overflow:
-        picked.extend(overflow[: max_items - len(picked)])
+    if len(picked) < max_items and sni_overflow:
+        picked.extend(sni_overflow[: max_items - len(picked)])
     return picked
 
 _CDN_NETS = tuple(

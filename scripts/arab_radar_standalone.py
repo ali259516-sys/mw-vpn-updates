@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""MW MENA & Near-East Radar v2.5 — Arab + Fast Near-East (TR/CY/GR/RO/BG) + Hy2 + Multi-Year Auto-Heal."""
+"""MW MENA & Near-East Radar v4.2 (MW_ARAB_RADAR_GEO_V42) — Differential Geo-Topology + UCB1/Bayesian ASN Brain + Anti-Cluster."""
 import base64
 import concurrent.futures
+import gzip
+import hashlib
 import html
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -19,12 +22,47 @@ import urllib.request
 
 PING_BUDGET_SEC = 180
 SCAN_BUDGET_SEC = 780
-MAX_VERIFY_NODES = 2500
+MAX_VERIFY_NODES = 2200
+MAX_GENERAL_PER_SRC = 350
 STATE_FILE = "arab_sources_state.json"
+BRAIN_REPO = os.environ.get("GITHUB_REPOSITORY", "ali259516-sys/mw-vpn-updates")
+BRAIN_BRANCH = "route-pool"
+BRAIN_PATH = "arab_geo_brain.json.gz"
+BRAIN_SYNC_INTERVAL_SEC = 86400
 DISCOVERY_INTERVAL_SEC = 86400
 DISCOVERY_BUDGET_SEC = 12.0
 MAX_DISC_FEEDS = 15
 MAX_DISC_TG = 12
+UCB_DECAY = 0.94
+UCB_EXPLORE_C = 1.15
+EXPLORE_RATIO = 0.20
+
+# Cloudflare Edge PoP (Colo) Affinity relative to Levant/Gulf submarine cables
+_MENA_CORE_COLOS = frozenset({
+    "DXB", "AUH", "RUH", "JED", "DMM", "BAH", "DOH", "KWI", "MCT",
+    "AMM", "CAI", "BGW", "BEY", "IST", "ANK", "ADB", "LCA", "ATH",
+    "SKG", "SOF", "OTP", "MRS", "PMO", "TUN", "ALG", "CMN", "KBP", "KIV",
+})
+_NEAR_EU_COLOS = frozenset({
+    "VIE", "BUD", "MXP", "FCO", "FRA", "ZRH", "PRG", "WAW", "BEG", "ZAG", "SKP", "TIA",
+})
+_HAIRPIN_COLOS = frozenset({
+    "IAD", "EWR", "ORD", "LAX", "SJC", "DFW", "MIA", "ATL", "SEA", "BOS",
+    "DEN", "YYZ", "YVR", "NRT", "KIX", "SIN", "HKG", "SYD", "MEL", "GRU",
+})
+
+_PROTO_STEALTH_WEIGHT = {
+    "VLESS-REALITY": 100,
+    "HYSTERIA2": 92,
+    "SS-2022": 82,
+    "TROJAN": 76,
+    "VLESS-TLS": 74,
+    "VLESS": 68,
+    "VMESS-TLS": 62,
+    "VMESS": 52,
+    "SHADOWSOCKS": 45,
+}
+_HIGH_STEALTH_PROTOS = frozenset({"VLESS-REALITY", "HYSTERIA2", "SS-2022", "TROJAN", "VLESS-TLS"})
 
 ARAB_CC_FLAGS = {
     "AE": "🇦🇪 الإمارات",
@@ -218,25 +256,136 @@ def fetch_url(url: str, timeout: int = 8) -> str:
         return ""
 
 
-# === Full Auto-Heal State Engine (persisted via actions/cache, zero repo writes) ===
+# === Full Auto-Heal & UCB1 Self-Learning Geo-Brain (actions/cache + 24h route-pool gzip backup) ===
+def _gh_brain_api(method: str, path: str, token: str, payload: dict = None, timeout: int = 12):
+    url = f"https://api.github.com/repos/{BRAIN_REPO}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    hdrs = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "MW-ArabRadar-GeoBrain/4.2",
+    }
+    if data is not None:
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", errors="ignore")
+            return r.status, (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except Exception:
+        return 0, {}
+
+
+def _restore_brain_from_repo() -> dict:
+    tok = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if not tok:
+        return {}
+    st, obj = _gh_brain_api("GET", f"/contents/{BRAIN_PATH}?ref={BRAIN_BRANCH}", tok)
+    if st != 200 or not isinstance(obj, dict) or not obj.get("content"):
+        return {}
+    try:
+        raw_gz = base64.b64decode(obj["content"])
+        data = json.loads(gzip.decompress(raw_gz).decode("utf-8"))
+        if isinstance(data, dict):
+            print("[GEO-BRAIN] Restored persistent brain snapshot from route-pool.", flush=True)
+            return data
+    except Exception:
+        pass
+    return {}
+
+
+def _backup_brain_to_repo(state: dict, now_ep: int) -> None:
+    tok = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if not tok:
+        return
+    last_sync = int(state.get("last_brain_sync", 0) or 0)
+    if now_ep - last_sync < BRAIN_SYNC_INTERVAL_SEC:
+        return
+    try:
+        snap = dict(state)
+        snap["last_brain_sync"] = now_ep
+        payload_bytes = gzip.compress(json.dumps(snap, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), compresslevel=9)
+        b64_content = base64.b64encode(payload_bytes).decode("ascii")
+        for attempt in range(2):
+            st_g, obj_g = _gh_brain_api("GET", f"/contents/{BRAIN_PATH}?ref={BRAIN_BRANCH}", tok)
+            sha = obj_g.get("sha") if (st_g == 200 and isinstance(obj_g, dict)) else None
+            body = {
+                "message": f"chore(geo-brain): daily snapshot (rounds={state.get('brain_rounds', 0)})",
+                "content": b64_content,
+                "branch": BRAIN_BRANCH,
+            }
+            if sha:
+                body["sha"] = sha
+            st_p, _ = _gh_brain_api("PUT", f"/contents/{BRAIN_PATH}", tok, payload=body)
+            if st_p in (200, 201):
+                state["last_brain_sync"] = now_ep
+                print(f"[GEO-BRAIN] Synced compressed brain ({len(payload_bytes)}B) -> {BRAIN_BRANCH}/{BRAIN_PATH}", flush=True)
+                return
+            if st_p == 409 and attempt == 0:
+                time.sleep(1.0)
+                continue
+            return
+    except Exception:
+        pass
+
+
+def _ensure_state_schema(d: dict) -> dict:
+    d.setdefault("feed_stats", {})
+    d.setdefault("tg_stats", {})
+    d.setdefault("disc_feeds", [])
+    d.setdefault("disc_tg", [])
+    d.setdefault("prev_nodes", [])
+    d.setdefault("last_discovery", 0)
+    d.setdefault("last_brain_sync", 0)
+    d.setdefault("brain_rounds", 0)
+    d.setdefault("src_ucb", {})
+    d.setdefault("asn_brain", {})
+    d.setdefault("node_brain", {})
+    d.setdefault("node_streaks", {})
+    return d
+
+
 def load_state(path: str = STATE_FILE) -> dict:
     try:
         if os.path.isfile(path):
             d = json.loads(open(path, "r", encoding="utf-8").read())
             if isinstance(d, dict):
-                d.setdefault("feed_stats", {})
-                d.setdefault("tg_stats", {})
-                d.setdefault("disc_feeds", [])
-                d.setdefault("disc_tg", [])
-                d.setdefault("prev_nodes", [])
-                d.setdefault("last_discovery", 0)
-                return d
+                return _ensure_state_schema(d)
     except Exception:
         pass
-    return {"feed_stats": {}, "tg_stats": {}, "disc_feeds": [], "disc_tg": [], "prev_nodes": [], "last_discovery": 0}
+    restored = _restore_brain_from_repo()
+    if restored:
+        return _ensure_state_schema(restored)
+    return _ensure_state_schema({})
 
 
-def save_state(state: dict, path: str = STATE_FILE):
+def _prune_brain(state: dict, now_ep: int) -> None:
+    # Keep state compact (<80KB) over multi-year autonomous operation
+    nb = state.get("node_brain")
+    if isinstance(nb, dict) and len(nb) > 400:
+        ranked = sorted(nb.items(), key=lambda kv: (int(kv[1].get("last", 0)), float(kv[1].get("ema_score", 0.0))), reverse=True)
+        state["node_brain"] = dict(ranked[:400])
+    ab = state.get("asn_brain")
+    if isinstance(ab, dict) and len(ab) > 250:
+        ranked = sorted(
+            ab.items(),
+            key=lambda kv: (float(kv[1].get("r", 0.0)) / (float(kv[1].get("n", 0.0)) + 2.0), int(kv[1].get("last", 0))),
+            reverse=True,
+        )
+        state["asn_brain"] = dict(ranked[:250])
+    sb = state.get("src_ucb")
+    if isinstance(sb, dict) and len(sb) > 180:
+        ranked = sorted(sb.items(), key=lambda kv: (float(kv[1].get("r", 0.0)), int(kv[1].get("last", 0))), reverse=True)
+        state["src_ucb"] = dict(ranked[:180])
+
+
+def save_state(state: dict, path: str = STATE_FILE, now_ep: int = 0):
+    now_v = now_ep or int(time.time())
+    _prune_brain(state, now_v)
+    _backup_brain_to_repo(state, now_v)
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
@@ -244,8 +393,100 @@ def save_state(state: dict, path: str = STATE_FILE):
         pass
 
 
+def ucb1_score(src_ucb: dict, key: str, total_rounds: int) -> float:
+    st = src_ucb.get(key)
+    if not isinstance(st, dict):
+        return 1.85  # Optimistic prior for unseen sources (auto-exploration)
+    n = max(0.0, float(st.get("n", 0.0)))
+    r = max(0.0, float(st.get("r", 0.0)))
+    mean_r = r / (n + 1.0)
+    explore = UCB_EXPLORE_C * math.sqrt(math.log(max(2, total_rounds) + 2.0) / (n + 1.0))
+    return mean_r + explore
+
+
+def update_ucb_and_asn_brain(state: dict, active_src_keys: list, verified: list, now_ep: int, tested_asns: dict = None) -> None:
+    rounds = int(state.get("brain_rounds", 0) or 0) + 1
+    state["brain_rounds"] = rounds
+
+    src_ucb = state.setdefault("src_ucb", {})
+    # Time-decay historical counts so the brain adapts continuously to shifting feeds
+    for sk, rec in list(src_ucb.items()):
+        if isinstance(rec, dict):
+            rec["n"] = round(float(rec.get("n", 0.0)) * UCB_DECAY, 4)
+            rec["r"] = round(float(rec.get("r", 0.0)) * UCB_DECAY, 4)
+
+    src_rewards = {}
+    for v in verified:
+        real_srcs = [s for s in (v.get("real_srcs") or []) if s and s != "carry:prev"]
+        if not real_srcs:
+            sk0 = v.get("src_id") or ""
+            if sk0 and sk0 != "carry:prev":
+                real_srcs = [sk0]
+        if not real_srcs:
+            continue
+        share = (float(v.get("score", 50.0)) / 100.0) / float(min(len(real_srcs), 3))
+        for sk in real_srcs[:3]:
+            src_rewards[sk] = src_rewards.get(sk, 0.0) + share
+
+    for sk in set(active_src_keys) | set(src_rewards.keys()):
+        if not sk or sk == "carry:prev":
+            continue
+        rec = src_ucb.get(sk)
+        if not isinstance(rec, dict):
+            rec = {"n": 0.0, "r": 0.0, "z": 0, "last": now_ep}
+        rew = float(src_rewards.get(sk, 0.0))
+        rec["n"] = round(float(rec.get("n", 0.0)) + 1.0, 4)
+        rec["r"] = round(float(rec.get("r", 0.0)) + min(rew, 5.0), 4)
+        rec["z"] = 0 if rew > 0.0 else (int(rec.get("z", 0) or 0) + 1)
+        rec["last"] = now_ep
+        src_ucb[sk] = rec
+
+    # Bayesian ASN Hit-Rate Brain: tracks both attempts (tested_asns) and verified MENA wins
+    asn_brain = state.setdefault("asn_brain", {})
+    for ak, rec in list(asn_brain.items()):
+        if isinstance(rec, dict):
+            rec["n"] = round(float(rec.get("n", 0.0)) * UCB_DECAY, 4)
+            rec["r"] = round(float(rec.get("r", 0.0)) * UCB_DECAY, 4)
+
+    tested_asns = tested_asns or {}
+    asn_wins = {}
+    asn_meta = {}
+    for v in verified:
+        asn = str(v.get("entry_asn") or "").strip()
+        if not asn:
+            continue
+        asn_wins[asn] = asn_wins.get(asn, 0.0) + (float(v.get("score", 50.0)) / 100.0)
+        asn_meta[asn] = (float(v.get("diff_rtt", 180)), v.get("cc", ""))
+
+    for asn in set(tested_asns.keys()) | set(asn_wins.keys()):
+        if not asn:
+            continue
+        tried_cnt = max(float(tested_asns.get(asn, 0)), 1.0 if asn in asn_wins else 0.0)
+        if tried_cnt <= 0.0:
+            continue
+        tried_capped = min(tried_cnt, 15.0)
+        win_r = float(asn_wins.get(asn, 0.0))
+        rec = asn_brain.get(asn)
+        if not isinstance(rec, dict):
+            if win_r <= 0.0 and tried_cnt < 3:
+                continue  # Don't bloat brain with one-off dead ASNs
+            d_rtt, cc_v = asn_meta.get(asn, (180.0, ""))
+            rec = {"n": 0.0, "r": 0.0, "ema_rtt": d_rtt, "cc": cc_v, "last": now_ep}
+        rec["n"] = round(float(rec.get("n", 0.0)) + tried_capped, 4)
+        rec["r"] = round(float(rec.get("r", 0.0)) + min(win_r, tried_capped), 4)
+        if asn in asn_meta:
+            d_rtt, cc_v = asn_meta[asn]
+            rec["ema_rtt"] = round(0.65 * d_rtt + 0.35 * float(rec.get("ema_rtt", 180.0)), 1)
+            if cc_v:
+                rec["cc"] = cc_v
+        rec["last"] = now_ep
+        asn_brain[asn] = rec
+
+
 def select_active_feeds(base_feeds: list, state: dict, now_ep: int):
     stats = state.get("feed_stats") or {}
+    src_ucb = state.get("src_ucb") or {}
+    rounds = int(state.get("brain_rounds", 0) or 0)
     active, skipped, seen = [], 0, set()
     all_f = list(base_feeds) + [
         (it["url"], it.get("hint"))
@@ -260,11 +501,16 @@ def select_active_feeds(base_feeds: list, state: dict, now_ep: int):
             skipped += 1
             continue
         active.append((u, hint))
-    return (list(base_feeds), 0) if len(active) < 10 else (active, skipped)
+    if len(active) < 10:
+        active, skipped = list(base_feeds), 0
+    active.sort(key=lambda uh: (-ucb1_score(src_ucb, f"f:{uh[0]}", rounds), uh[1] is None))
+    return active, skipped
 
 
 def select_active_tg(base_tg: list, state: dict, now_ep: int):
     stats = state.get("tg_stats") or {}
+    src_ucb = state.get("src_ucb") or {}
+    rounds = int(state.get("brain_rounds", 0) or 0)
     active, skipped, seen = [], 0, set()
     for ch in list(base_tg) + list(state.get("disc_tg") or []):
         c = str(ch).strip()
@@ -275,7 +521,10 @@ def select_active_tg(base_tg: list, state: dict, now_ep: int):
             skipped += 1
             continue
         active.append(c)
-    return (list(base_tg), 0) if len(active) < 6 else (active, skipped)
+    if len(active) < 6:
+        active, skipped = list(base_tg), 0
+    active.sort(key=lambda c: -ucb1_score(src_ucb, f"tg:{c.lower()}", rounds))
+    return active, skipped
 
 
 def update_health(state: dict, feed_res: dict, tg_res: dict, base_urls: set, base_tg: set, now_ep: int):
@@ -604,8 +853,267 @@ def wait_port(port: int, proc, timeout: float = 2.5) -> bool:
 # MW_ARAB_GEO_PRERANK_V23
 _DEMOTE_CC = {"US", "DE", "NL", "FR", "GB", "CA", "JP", "SG", "AU"}
 
-def geo_pre_rank(reachable: list) -> list:
-    """Batch-lookup entry IPs via ip-api.com (15s cap) to prioritize Arab entry IPs & demote US/EU."""
+
+def subnet24_key(ip_s: str) -> str:
+    try:
+        ip_obj = ipaddress.ip_address(str(ip_s or "").strip().strip("[]"))
+        if ip_obj.version == 4:
+            p = str(ip_obj).split(".")
+            return f"{p[0]}.{p[1]}.{p[2]}.0/24"
+        return str(ipaddress.ip_network(f"{ip_obj}/48", strict=False))
+    except Exception:
+        return ""
+
+
+def extract_operator_cluster(uri: str, outbound: dict = None) -> str:
+    """Deterministic operator fingerprint: sha1(proto:credential:port) catching SIP002, legacy SS & hy2 clones."""
+    core = str(uri or "").strip().split("#", 1)[0]
+    low = core.lower()
+    proto = ""
+    cred = ""
+    port = ""
+    try:
+        if low.startswith("ss://"):
+            proto = "ss"
+            body = core[5:]
+            if "@" in body:
+                userinfo, hp = body.split("@", 1)
+                dec = (b64_flex_decode(userinfo) or b"").decode("utf-8", errors="ignore") if ":" not in userinfo else urllib.parse.unquote(userinfo)
+                hp_clean = hp.split("/", 1)[0].split("?", 1)[0]
+            else:
+                full = (b64_flex_decode(body.split("?", 1)[0]) or b"").decode("utf-8", errors="ignore")
+                if "@" in full:
+                    dec, hp_clean = full.rsplit("@", 1)
+                else:
+                    dec, hp_clean = "", ""
+            if ":" in dec:
+                _, cred = dec.split(":", 1)
+            if ":" in hp_clean:
+                port = hp_clean.rsplit(":", 1)[-1]
+        elif low.startswith("vmess://"):
+            proto = "vmess"
+            raw_j = (b64_flex_decode(core[8:]) or b"").decode("utf-8", errors="ignore")
+            obj = json.loads(raw_j) if raw_j.strip().startswith("{") else {}
+            cred = str(obj.get("id") or "")
+            port = str(obj.get("port") or "")
+        elif "://" in core:
+            p = urllib.parse.urlsplit(core)
+            proto = p.scheme.lower()
+            if proto == "hy2":
+                proto = "hysteria2"
+            cred = urllib.parse.unquote(p.username or "").strip()
+            port = str(p.port or 443)
+    except Exception:
+        pass
+    if not cred and isinstance(outbound, dict):
+        proto = str(outbound.get("protocol") or proto).lower()
+        if proto == "hy2":
+            proto = "hysteria2"
+        st = outbound.get("settings") or {}
+        cred = str(st.get("id") or st.get("password") or "")
+        port = str(st.get("port") or port or "")
+    if not cred:
+        return ""
+    return hashlib.sha1(f"{proto}:{cred}:{port}".encode("utf-8")).hexdigest()[:12]
+
+
+def detect_proto_detail(uri: str, outbound: dict) -> str:
+    low = str(uri or "").strip().lower()
+    if low.startswith(("hy2://", "hysteria2://")):
+        return "HYSTERIA2"
+    proto = str((outbound or {}).get("protocol") or "").upper()
+    st = (outbound or {}).get("settings") or {}
+    ss = (outbound or {}).get("streamSettings") or {}
+    sec = str(ss.get("security") or "").lower()
+    if proto == "VLESS":
+        if sec == "reality":
+            return "VLESS-REALITY"
+        return "VLESS-TLS" if sec == "tls" else "VLESS"
+    if proto == "SHADOWSOCKS":
+        meth = str(st.get("method") or "").lower()
+        return "SS-2022" if meth.startswith("2022-") else "SHADOWSOCKS"
+    if proto == "VMESS":
+        return "VMESS-TLS" if sec == "tls" else "VMESS"
+    if proto == "TROJAN":
+        return "TROJAN"
+    return proto or "UNKNOWN"
+
+
+def _parse_speed_probe_output(stdout_txt: str, tcp_ms: int, fallback_ttfb: int):
+    """Parse multi-URL curl Keep-Alive metrics using pure HTTP RTT (starttransfer - pretransfer)."""
+    warm_rtts = []
+    speed_kbps = 0
+    m_lines = [ln.strip() for ln in (stdout_txt or "").splitlines() if ln.startswith("MWM:")]
+    for idx, mln in enumerate(m_lines):
+        parts = mln.split(":")
+        if len(parts) < 6:
+            continue
+        try:
+            sc_s = parts[1]
+            pre_s = float(parts[2] or 0.0)
+            ttfb_s = float(parts[3] or 0.0)
+            tot_s = float(parts[4] or 0.0)
+            sz_s = float(parts[5] or 0.0)
+        except ValueError:
+            continue
+        http_rtt_s = max(0.0, ttfb_s - pre_s) if ttfb_s >= pre_s else ttfb_s
+        if idx >= 1 and sz_s <= 64 and sc_s == "200" and http_rtt_s > 0.0:
+            warm_rtts.append(int(round(http_rtt_s * 1000.0)))
+        elif sz_s >= 16384 and (sc_s == "200" or sz_s >= 32768):
+            xfer_s = max(0.05, tot_s - ttfb_s)
+            speed_kbps = max(speed_kbps, int(round((sz_s / 1024.0) / xfer_s)))
+
+    if warm_rtts:
+        warm_sorted = sorted(warm_rtts)
+        warm_rtt_ms = warm_sorted[len(warm_sorted) // 2]
+        jitter_ms = (warm_sorted[-1] - warm_sorted[0]) if len(warm_sorted) >= 2 else 0
+        diff_rtt = max(5, warm_rtt_ms - max(1, int(tcp_ms)))
+    else:
+        warm_rtt_ms = fallback_ttfb
+        jitter_ms = 0
+        diff_rtt = max(10, int((fallback_ttfb - max(1, int(tcp_ms))) * 0.5))
+    return warm_rtt_ms, diff_rtt, jitter_ms, speed_kbps
+
+
+def compute_geo_score(
+    diff_rtt: int,
+    speed_kbps: int,
+    jitter_ms: int,
+    proto_detail: str,
+    colo: str,
+    entry_cc: str,
+    exit_cc: str,
+    is_warp: bool,
+    streak: int,
+    prev_ema_score: float = None,
+) -> float:
+    # 1) Differential MENA Geo-Topology Score (0..100)
+    g_mena = max(0.0, min(100.0, 100.0 - max(0, diff_rtt - 20) * 0.32))
+    c_up = str(colo or "").strip().upper()
+    if c_up in _MENA_CORE_COLOS:
+        g_mena += 15.0
+    elif c_up in _NEAR_EU_COLOS:
+        g_mena += 5.0
+    elif c_up in _HAIRPIN_COLOS:
+        g_mena -= 25.0
+    if entry_cc and exit_cc and entry_cc == exit_cc:
+        g_mena += 8.0
+    elif entry_cc in ARAB_CC:
+        g_mena += 4.0
+    if is_warp:
+        g_mena -= 20.0
+    g_mena = max(0.0, min(100.0, g_mena))
+
+    # 2) Sustained Throughput Score (0..100, log-scaled)
+    t_sustained = min(100.0, 28.0 * math.log1p(max(0, speed_kbps) / 25.0))
+
+    # 3) EWMA Survival Maturity (0..100, smooth saturation so legacy clusters don't monopolize)
+    s_ewma = min(100.0, 20.0 + 80.0 * (1.0 - math.exp(-max(1, streak) / 6.0)))
+
+    # 4) DPI Resistance / Stealth Weight (0..100)
+    p_stealth = float(_PROTO_STEALTH_WEIGHT.get(proto_detail, 50))
+
+    # 5) Jitter Stability (0..100)
+    j_stab = max(0.0, min(100.0, 100.0 - max(0, jitter_ms) * 0.8))
+
+    cur = 0.30 * g_mena + 0.25 * t_sustained + 0.18 * s_ewma + 0.17 * p_stealth + 0.10 * j_stab
+    if prev_ema_score is not None and prev_ema_score > 0.0:
+        blended = 0.65 * cur + 0.35 * float(prev_ema_score)
+    else:
+        blended = cur
+    return round(max(0.0, min(100.0, blended)), 1)
+
+
+def select_diverse_mena_nodes(
+    verified: list,
+    max_per_sub24: int = 1,
+    max_per_cluster_cc: int = 1,
+    max_per_cluster: int = 3,
+    max_per_asn: int = 5,
+) -> list:
+    """Hard /24 + country-aware operator cluster + ASN diversity caps with DPI-stealth priority."""
+    if not verified:
+        return []
+    best_by_ep = {}
+    for v in verified:
+        ek = (v["cc"], v["exit_ip"], v.get("proto_detail") or v["proto"])
+        prev = best_by_ep.get(ek)
+        if prev is None or v.get("score", 0.0) > prev.get("score", 0.0):
+            best_by_ep[ek] = v
+    pool = sorted(best_by_ep.values(), key=lambda x: (-float(x.get("score", 0.0)), int(x.get("diff_rtt", 999)), -int(x.get("speed_kbps", 0))))
+
+    picked = []
+    sub_cnt = {}
+    clus_cnt = {}
+    clus_cc_cnt = {}
+    asn_cnt = {}
+    cc_cnt = {}
+    used_uris = set()
+
+    def _try_add(v, allow_rare_cc: bool = False) -> bool:
+        uk = v["uri"].split("#", 1)[0]
+        if uk in used_uris:
+            return False
+        s_en = v.get("entry_sub24") or ""
+        s_ex = v.get("exit_sub24") or ""
+        cid = v.get("cluster_id") or ""
+        asn = v.get("entry_asn") or ""
+        cc = v.get("cc") or ""
+        if s_en and sub_cnt.get(s_en, 0) >= max_per_sub24:
+            return False
+        if s_ex and s_ex != s_en and sub_cnt.get(s_ex, 0) >= max_per_sub24:
+            return False
+        if cid:
+            if clus_cc_cnt.get((cid, cc), 0) >= max_per_cluster_cc:
+                return False
+            is_unrepresented_cc = allow_rare_cc and cc and cc_cnt.get(cc, 0) == 0
+            eff_clus_cap = (max_per_cluster + 1) if is_unrepresented_cc else max_per_cluster
+            if clus_cnt.get(cid, 0) >= eff_clus_cap:
+                return False
+        if asn and asn_cnt.get(asn, 0) >= max_per_asn:
+            return False
+        picked.append(v)
+        used_uris.add(uk)
+        if s_en:
+            sub_cnt[s_en] = sub_cnt.get(s_en, 0) + 1
+        if s_ex and s_ex != s_en:
+            sub_cnt[s_ex] = sub_cnt.get(s_ex, 0) + 1
+        if cid:
+            clus_cnt[cid] = clus_cnt.get(cid, 0) + 1
+            clus_cc_cnt[(cid, cc)] = clus_cc_cnt.get((cid, cc), 0) + 1
+        if asn:
+            asn_cnt[asn] = asn_cnt.get(asn, 0) + 1
+        if cc:
+            cc_cnt[cc] = cc_cnt.get(cc, 0) + 1
+        return True
+
+    # Pass A: Priority seats for DPI-resistant protocols (VLESS-REALITY / HY2 / SS-2022 / TROJAN / VLESS-TLS)
+    for v in pool:
+        if (v.get("proto_detail") or v["proto"]) in _HIGH_STEALTH_PROTOS:
+            _try_add(v, allow_rare_cc=False)
+
+    # Pass B: Fill remaining seats under strict diversity caps
+    for v in pool:
+        _try_add(v, allow_rare_cc=False)
+
+    # Pass C: Ensure unrepresented Arab countries aren't left empty while still respecting /24 & 1-per-CC
+    for v in pool:
+        if cc_cnt.get(v.get("cc") or "", 0) == 0:
+            _try_add(v, allow_rare_cc=True)
+
+    picked.sort(key=lambda x: (-float(x.get("score", 0.0)), int(x.get("diff_rtt", 999)), -int(x.get("speed_kbps", 0))))
+    return picked
+
+
+def geo_pre_rank(reachable: list, state: dict = None, hp_src: dict = None, hp_real_srcs: dict = None) -> list:
+    """Batch-lookup entry IPs (CC + ASN) via ip-api.com + UCB1/Bayesian-ASN ranking + pre-verify anti-cluster throttle."""
+    state = state or {}
+    hp_src = hp_src or {}
+    hp_real_srcs = hp_real_srcs or {}
+    asn_brain = state.get("asn_brain") or {}
+    src_ucb = state.get("src_ucb") or {}
+    rounds = int(state.get("brain_rounds", 0) or 0)
+
     reachable.sort(key=lambda x: (not x[4], x[5]))
     uniq_ips = []
     seen = set()
@@ -616,7 +1124,8 @@ def geo_pre_rank(reachable: list) -> list:
             uniq_ips.append(ip)
         if len(uniq_ips) >= 1400:
             break
-    ip_cc = {}
+
+    ip_meta = {}
     geo_dl = time.monotonic() + 15.0
     for i in range(0, len(uniq_ips), 100):
         if time.monotonic() >= geo_dl:
@@ -624,40 +1133,100 @@ def geo_pre_rank(reachable: list) -> list:
         batch = uniq_ips[i:i + 100]
         try:
             req = urllib.request.Request(
-                "http://ip-api.com/batch?fields=query,countryCode",
+                "http://ip-api.com/batch?fields=query,countryCode,as",
                 data=json.dumps(batch).encode("utf-8"),
-                headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/2.3"},
+                headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/4.2"},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=3.5) as r:
-                arr = json.loads(r.read(200_000).decode("utf-8", errors="ignore"))
+                arr = json.loads(r.read(300_000).decode("utf-8", errors="ignore"))
                 if isinstance(arr, list):
                     for row in arr:
-                        if isinstance(row, dict) and row.get("query") and row.get("countryCode"):
-                            ip_cc[row["query"]] = str(row["countryCode"]).upper()
+                        if isinstance(row, dict) and row.get("query"):
+                            cc_v = str(row.get("countryCode") or "").upper()
+                            as_raw = str(row.get("as") or "").strip()
+                            asn_v = as_raw.split()[0].upper() if as_raw.upper().startswith("AS") else ""
+                            ip_meta[row["query"]] = (cc_v, asn_v)
         except Exception:
             break
+
+    enriched = []
+    for x in reachable:
+        cc_v, asn_v = ip_meta.get(x[6], ("", ""))
+        hp_k = (x[0], x[1])
+        src_id = hp_src.get(hp_k, "")
+        r_srcs = sorted(hp_real_srcs.get(hp_k) or ())
+        enriched.append((x[0], x[1], x[2], x[3], x[4], x[5], x[6], cc_v, asn_v, src_id, r_srcs))
+
     def _rank(x):
-        cc = ip_cc.get(x[6], "")
-        if cc in ARAB_CC:
-            tier = 0
-        elif x[4]:
-            tier = 1
-        elif cc and cc not in _DEMOTE_CC:
-            tier = 2
-        elif not cc:
-            tier = 2
+        cc = x[7]
+        asn = x[8]
+        src_id = x[9]
+        r_srcs = x[10]
+        asn_rec = asn_brain.get(asn) if asn else None
+        asn_yield = (float(asn_rec.get("r", 0.0)) / (float(asn_rec.get("n", 0.0)) + 2.0)) if isinstance(asn_rec, dict) else 0.0
+        if src_id == "carry:prev":
+            s_ucb = 3.0
+        elif r_srcs:
+            s_ucb = max(ucb1_score(src_ucb, sk, rounds) for sk in r_srcs)
+        elif src_id:
+            s_ucb = ucb1_score(src_ucb, src_id, rounds)
         else:
+            s_ucb = 1.0
+        p_det = detect_proto_detail(x[2], x[3])
+        stealth_bonus = 0 if p_det in _HIGH_STEALTH_PROTOS else 1
+
+        if src_id == "carry:prev":
+            tier = 0
+        elif cc in ARAB_CC or asn_yield >= 0.25:
+            tier = 1
+        elif x[4]:
+            tier = 2
+        elif (not cc) or (cc not in _DEMOTE_CC):
             tier = 3
-        return (tier, x[5])
-    reachable.sort(key=_rank)
-    return reachable
+        else:
+            tier = 4
+        return (tier, -round(asn_yield, 2), stealth_bonus, -round(s_ucb, 2), x[5])
+
+    enriched.sort(key=_rank)
+
+    # Pre-verify Anti-Cluster throttle: don't burn Xray budget verifying 30 clones of the same cluster/subnet
+    primary = []
+    deferred = []
+    clus_pre = {}
+    sub_pre = {}
+    for it in enriched:
+        cid = extract_operator_cluster(it[2], it[3])
+        s24 = subnet24_key(it[6])
+        if (cid and clus_pre.get(cid, 0) >= 4) or (s24 and sub_pre.get(s24, 0) >= 2):
+            deferred.append(it)
+            continue
+        primary.append(it)
+        if cid:
+            clus_pre[cid] = clus_pre.get(cid, 0) + 1
+        if s24:
+            sub_pre[s24] = sub_pre.get(s24, 0) + 1
+
+    # Inject 20% Exploration slice from unseen/deferred candidates so the brain stays adaptive
+    exp_cap = max(20, int(MAX_VERIFY_NODES * EXPLORE_RATIO))
+    main_cap = max(100, MAX_VERIFY_NODES - exp_cap)
+    head = primary[:main_cap]
+    tail_pool = primary[main_cap:] + deferred
+    return head + tail_pool[:exp_cap]
 
 
 def verify_arab_node(item, deadline: float):
     if time.monotonic() >= deadline:
         return None
-    host, port, uri, outbound, arab_hint, tcp_ms, ipv4 = item
+    if len(item) >= 11:
+        host, port, uri, outbound, arab_hint, tcp_ms, ipv4, entry_cc, entry_asn, src_id, real_srcs = item[:11]
+    elif len(item) >= 10:
+        host, port, uri, outbound, arab_hint, tcp_ms, ipv4, entry_cc, entry_asn, src_id = item[:10]
+        real_srcs = [src_id] if (src_id and src_id != "carry:prev") else []
+    else:
+        host, port, uri, outbound, arab_hint, tcp_ms, ipv4 = item[:7]
+        entry_cc, entry_asn, src_id, real_srcs = "", "", "", []
+
     socks_port = alloc_port()
     ob = json.loads(json.dumps(outbound))
     ob["settings"]["address"] = ipv4
@@ -670,7 +1239,7 @@ def verify_arab_node(item, deadline: float):
     cfg_path = None
     err_path = None
     err_f = None
-    base_curl = ["curl", "-sS", "--http1.1", "--max-filesize", "131072", "--socks5-hostname", f"127.0.0.1:{socks_port}"]
+    trace_curl = ["curl", "-sS", "--http1.1", "--connect-timeout", "5", "--max-filesize", "65536", "--socks5-hostname", f"127.0.0.1:{socks_port}"]
     try:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(cfg, tf)
@@ -700,7 +1269,7 @@ def verify_arab_node(item, deadline: float):
 
         t0 = time.monotonic()
         r1 = subprocess.run(
-            base_curl + ["-m", "7", "https://www.cloudflare.com/cdn-cgi/trace"],
+            trace_curl + ["-m", "7", "https://www.cloudflare.com/cdn-cgi/trace"],
             capture_output=True, encoding="utf-8", errors="replace", timeout=9,
         )
         ttfb = max(30, int((time.monotonic() - t0) * 1000))
@@ -719,22 +1288,55 @@ def verify_arab_node(item, deadline: float):
         exit_ip = m_ip.group(1).strip().lower() if m_ip else ipv4
         m_warp = re.search(r"^warp=([^\s]+)", r1.stdout, re.M)
         is_warp = bool(m_warp and m_warp.group(1).strip().lower() != "off")
+        m_colo = re.search(r"^colo=([A-Z]{3})\b", r1.stdout, re.M)
+        colo = m_colo.group(1).upper() if m_colo else ""
 
-        speed_kbps = 0
-        r_spd = subprocess.run(
-            base_curl + ["-m", "6", "-o", os.devnull, "-w", "%{http_code}:%{speed_download}", "https://speed.cloudflare.com/__down?bytes=32768"],
-            capture_output=True, encoding="utf-8", errors="replace", timeout=8,
-        )
-        if r_spd.returncode == 0 and ":" in (r_spd.stdout or ""):
-            sc_s, sp_s = r_spd.stdout.strip().split(":", 1)
-            if sc_s == "200":
-                speed_kbps = int(float(sp_s) / 1024.0)
+        # Stage 2: Unbuffered Keep-Alive Warm Pure-HTTP RTT + Jitter + Real 384KB Sustained Throughput
+        speed_curl = [
+            "curl", "-sS", "-N", "--http1.1", "--connect-timeout", "4", "--max-filesize", "524288",
+            "--socks5-hostname", f"127.0.0.1:{socks_port}",
+            "-m", "5",
+            "-w", "MWM:%{http_code}:%{time_pretransfer}:%{time_starttransfer}:%{time_total}:%{size_download}\n",
+            "-o", os.devnull, "https://speed.cloudflare.com/__down?bytes=1",
+            "-o", os.devnull, "https://speed.cloudflare.com/__down?bytes=1",
+            "-o", os.devnull, "https://speed.cloudflare.com/__down?bytes=1",
+            "-o", os.devnull, "https://speed.cloudflare.com/__down?bytes=393216",
+        ]
+        spd_out = ""
+        try:
+            r_spd = subprocess.run(speed_curl, capture_output=True, encoding="utf-8", errors="replace", timeout=18)
+            spd_out = r_spd.stdout or ""
+        except subprocess.TimeoutExpired as te:
+            raw_o = te.stdout
+            if isinstance(raw_o, bytes):
+                spd_out = raw_o.decode("utf-8", errors="replace")
+            elif isinstance(raw_o, str):
+                spd_out = raw_o
+        except Exception:
+            pass
+
+        warm_rtt_ms, diff_rtt, jitter_ms, speed_kbps = _parse_speed_probe_output(spd_out, tcp_ms, ttfb)
+        proto_detail = detect_proto_detail(uri, ob)
+        cluster_id = extract_operator_cluster(uri, ob)
 
         return {
             "cc": cc,
             "proto": ob["protocol"].upper(),
+            "proto_detail": proto_detail,
             "exit_ip": exit_ip,
+            "entry_ip": ipv4,
+            "entry_cc": entry_cc,
+            "entry_asn": entry_asn,
+            "entry_sub24": subnet24_key(ipv4),
+            "exit_sub24": subnet24_key(exit_ip),
+            "cluster_id": cluster_id,
+            "src_id": src_id,
+            "real_srcs": list(real_srcs),
+            "colo": colo,
             "ttfb": ttfb,
+            "warm_rtt": warm_rtt_ms,
+            "diff_rtt": diff_rtt,
+            "jitter_ms": jitter_ms,
             "tcp_ms": tcp_ms,
             "speed_kbps": speed_kbps,
             "is_warp": is_warp,
@@ -832,6 +1434,9 @@ def main():
 
     raw_items = []
     seen_hp = set()
+    hp_src = {}
+    hp_real_srcs = {}
+    gen_per_src = {}
 
     # Phase 0: Carry-over previous verified Arab nodes (highest priority)
     for prev_u in (state.get("prev_nodes") or [])[:80]:
@@ -840,10 +1445,12 @@ def main():
             k = (p[0], p[1])
             if k not in seen_hp:
                 seen_hp.add(k)
+                hp_src[k] = "carry:prev"
                 raw_items.append(p)
 
-    # Phase 1: Parallel fetch GitHub/Web feeds + Telegram public channels
+    # Phase 1: Parallel fetch GitHub/Web feeds + Telegram public channels (ordered by UCB1 yield)
     feed_res, tg_res = {}, {}
+    active_src_keys = []
     new_tg_cands = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
         gh_futs = [(ex.submit(fetch_url, u, 8), u, hint) for u, hint in active_feeds]
@@ -857,6 +1464,8 @@ def main():
             if not ok:
                 continue
             gh_ok += 1
+            sk = f"f:{u}"
+            active_src_keys.append(sk)
             if "://" not in txt:
                 dec = b64_flex_decode(txt)
                 txt = dec.decode("utf-8", errors="ignore") if dec else ""
@@ -864,8 +1473,14 @@ def main():
                 p = parse_uri_flat(ln, hint)
                 if p:
                     k = (p[0], p[1])
+                    hp_real_srcs.setdefault(k, set()).add(sk)
                     if k not in seen_hp:
+                        if not p[4]:
+                            if gen_per_src.get(sk, 0) >= MAX_GENERAL_PER_SRC:
+                                continue
+                            gen_per_src[sk] = gen_per_src.get(sk, 0) + 1
                         seen_hp.add(k)
+                        hp_src[k] = sk
                         raw_items.append(p)
 
         tg_ok = 0
@@ -876,13 +1491,21 @@ def main():
             if not ok:
                 continue
             tg_ok += 1
+            sk = f"tg:{ch.lower()}"
+            active_src_keys.append(sk)
             unesc = html.unescape(page)
             for m in URI_EXTRACT_RE.finditer(unesc):
                 p = parse_uri_flat(m.group(0), None)
                 if p:
                     k = (p[0], p[1])
+                    hp_real_srcs.setdefault(k, set()).add(sk)
                     if k not in seen_hp:
+                        if not p[4]:
+                            if gen_per_src.get(sk, 0) >= MAX_GENERAL_PER_SRC:
+                                continue
+                            gen_per_src[sk] = gen_per_src.get(sk, 0) + 1
                         seen_hp.add(k)
+                        hp_src[k] = sk
                         raw_items.append(p)
             if len(state.get("disc_tg") or []) < MAX_DISC_TG:
                 for tm in TG_MENTION_RE.finditer(unesc):
@@ -890,7 +1513,6 @@ def main():
                     if cand.lower() not in {x.lower() for x in base_tg} and any(k in cand.lower() for k in ("v2ray", "vpn", "proxy", "config", "xray")):
                         new_tg_cands.add(cand)
 
-    # Register newly discovered Telegram channels (capped)
     disc_tg_list = state.setdefault("disc_tg", [])
     existing_tg_low = {c.lower() for c in base_tg} | {c.lower() for c in disc_tg_list}
     for cand in sorted(new_tg_cands):
@@ -916,10 +1538,16 @@ def main():
                 x = futs[fut]
                 reachable.append((x[0], x[1], x[2], x[3], x[4], ms, ipv4))
 
-    reachable = geo_pre_rank(reachable)
+    reachable = geo_pre_rank(reachable, state=state, hp_src=hp_src, hp_real_srcs=hp_real_srcs)
     to_verify = reachable[:MAX_VERIFY_NODES]
 
-    # Phase 3: Parallel Real-Exit Arab Verification via Xray 26.12.22
+    # Count per-ASN verification attempts for true Bayesian hit-rate learning
+    tested_asns = {}
+    for it in to_verify:
+        if len(it) >= 9 and it[8]:
+            tested_asns[it[8]] = tested_asns.get(it[8], 0) + 1
+
+    # Phase 3: Parallel Real-Exit MENA Geo-Topology Verification via Xray 26.12.22
     verified = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
         futs = [ex.submit(verify_arab_node, it, scan_dl) for it in to_verify]
@@ -928,33 +1556,55 @@ def main():
             if res:
                 verified.append(res)
 
-    verified.sort(key=lambda x: (x["is_warp"], x["ttfb"], -x["speed_kbps"]))
-    dedup = []
-    seen_exit = set()
-    for v in verified:
-        ek = (v["cc"], v["exit_ip"], v["proto"])
-        if ek not in seen_exit:
-            seen_exit.add(ek)
-            dedup.append(v)
-
-    # MW_NODE_STREAK_V1: Track how many consecutive cycles each server survives
+    # Phase 4: EWMA Survival + Composite Geo-Score + Country-Aware Anti-Cluster Selection
     prev_streaks = state.get("node_streaks") if isinstance(state.get("node_streaks"), dict) else {}
+    node_brain = state.setdefault("node_brain", {})
+
+    for v in verified:
+        nkey = v["uri"].split("#", 1)[0]
+        st_cnt = int(prev_streaks.get(nkey, 0)) + 1
+        v["streak"] = st_cnt
+        prev_nb = node_brain.get(nkey) if isinstance(node_brain.get(nkey), dict) else None
+        prev_ema = float(prev_nb.get("ema_score", 0.0)) if prev_nb else None
+        v["score"] = compute_geo_score(
+            diff_rtt=int(v["diff_rtt"]),
+            speed_kbps=int(v["speed_kbps"]),
+            jitter_ms=int(v["jitter_ms"]),
+            proto_detail=v["proto_detail"],
+            colo=v["colo"],
+            entry_cc=v["entry_cc"],
+            exit_cc=v["cc"],
+            is_warp=bool(v["is_warp"]),
+            streak=st_cnt,
+            prev_ema_score=prev_ema,
+        )
+
+    dedup = select_diverse_mena_nodes(verified, max_per_sub24=1, max_per_cluster_cc=1, max_per_cluster=3, max_per_asn=5)
+
     new_streaks = {}
     for v in dedup:
         nkey = v["uri"].split("#", 1)[0]
-        st_cnt = int(prev_streaks.get(nkey, 0)) + 1
-        new_streaks[nkey] = st_cnt
-        v["streak"] = st_cnt
+        new_streaks[nkey] = v["streak"]
+        node_brain[nkey] = {
+            "ema_score": v["score"],
+            "speed": int(v["speed_kbps"]),
+            "diff_rtt": int(v["diff_rtt"]),
+            "colo": v["colo"],
+            "last": now_ep,
+        }
     state["node_streaks"] = new_streaks
+    update_ucb_and_asn_brain(state, active_src_keys, dedup, now_ep, tested_asns=tested_asns)
     if dedup:
         state["prev_nodes"] = [v["uri"] for v in dedup[:60]]
-    save_state(state)
+    save_state(state, now_ep=now_ep)
 
     elapsed = time.monotonic() - t_start
+    uniq_clusters = len({v.get("cluster_id") or v["exit_ip"] for v in dedup})
     print(
-        f"[ARAB-RADAR] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
+        f"[ARAB-RADAR v4.2] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
         f"tg={tg_ok}/{len(active_tg)} (cd={skip_tg}, disc_tg={len(state.get('disc_tg') or [])}) | "
-        f"hinted={len(arab_hinted)} | tcp_ok={len(reachable)} | verified_arab={len(dedup)}",
+        f"tcp_ok={len(reachable)} | raw_verified={len(verified)} | diverse_mena={len(dedup)} (clusters={uniq_clusters}) | "
+        f"brain_rounds={state.get('brain_rounds', 0)} asns={len(state.get('asn_brain') or {})}",
         flush=True,
     )
     top_cc = ",".join(f"{k}:{v}" for k, v in sorted(_DIAG["cc"].items(), key=lambda kv: -kv[1])[:6]) or "none"
@@ -966,15 +1616,14 @@ def main():
     )
 
     if not dedup:
-        # MW_ARAB_TG_HEARTBEAT_V23
         print("[ARAB-RADAR] No real Arab exit servers found in this cycle — sending Telegram heartbeat.", flush=True)
         tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
         tg_cid = (os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or "").strip()
         if tg_tok and tg_cid:
             ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
             hb = (
-                f"🛰️ راصد الشرق الأوسط والجوار v2.5 (نبض دوري)\n"
-                f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s\n"
+                f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.2 (نبض دوري)\n"
+                f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | جولات التعلم: {state.get('brain_rounds', 0)}\n"
                 f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي أو من دول الجوار بهذه الجولة.\n"
                 f"🌍 أبرز الدول المرصودة: {top_cc}"
             )
@@ -995,20 +1644,19 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد الشرق الأوسط والجوار v2.5 (MENA + Near-East | Hy2)",
-        f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s",
-        f"✅ تم رصد {len(dedup)} سيرفر سريع عبر {len(by_cc)} دولة (عربي + جوار):",
+        f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.2 (Geo-Topology + UCB1 Brain)",
+        f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | مشغّلين مستقلين: {uniq_clusters} | ذاكرة ASN: {len(state.get('asn_brain') or {})}",
+        f"✅ تم رصد {len(dedup)} سيرفر متنوع عبر {len(by_cc)} دولة (عربي + جوار):",
         cc_summary,
         "──────────────────",
     ]
     export_uris = []
     for v in dedup:
-        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s"
+        colo_tag = f" {v['colo']}" if v.get("colo") else ""
+        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{colo_tag} | {v['proto_detail']} | Δ{v['diff_rtt']}ms | {v['speed_kbps']}KB/s | S{int(round(v['score']))}"
         export_uris.append(_format_export_uri(v["uri"], lbl))
 
-    # MW_TG_TAP_COPY_HTML_V1: Wrap each server URI in <code> for one-tap copy in Telegram
     html_lines = [html.escape(x) for x in lines]
-    # MW_VIP_INBOX_SYNC_V2
     _vip_badges = {}
     try:
         try:
@@ -1016,19 +1664,47 @@ def main():
         except ImportError:
             from scripts.mw_vip_inbox import sync_arab_candidates as _sync_vip_inbox
         _vip_cands = [
-            {"uri": _u.strip(), "cc": _v.get("cc", ""), "kbps": int(_v.get("speed_kbps") or 0), "rtt": int(_v.get("ttfb") or 0)}
+            {
+                "uri": _u.strip(),
+                "cc": _v.get("cc", ""),
+                "kbps": int(_v.get("speed_kbps") or 0),
+                "rtt": int(_v.get("diff_rtt") or _v.get("ttfb") or 0),
+                "score": float(_v.get("score") or 0.0),
+            }
             for _v, _u in zip(dedup, export_uris) if str(_u or "").strip()
         ]
-        _vip_badges = _sync_vip_inbox(_vip_cands, source_tag="arab_radar")
+        _vip_badges = _sync_vip_inbox(_vip_cands, source_tag="arab_radar_v4")
     except Exception as _ve:
         print(f"[VIP-INBOX] skip: {_ve}", flush=True)
+
+    # Top-8 display in Telegram: strictly max 1 server per operator cluster first
+    top_display = []
+    disp_clus = set()
+    overflow_disp = []
+    for pair in zip(dedup, export_uris):
+        cid = pair[0].get("cluster_id") or ""
+        if cid and cid in disp_clus:
+            overflow_disp.append(pair)
+            continue
+        top_display.append(pair)
+        if cid:
+            disp_clus.add(cid)
+        if len(top_display) >= 8:
+            break
+    if len(top_display) < 8 and overflow_disp:
+        top_display.extend(overflow_disp[: 8 - len(top_display)])
+
     cur_len = sum(len(x) + 1 for x in html_lines)
-    for v, u in zip(dedup[:8], export_uris[:8]):
+    for v, u in top_display:
         _st = int(v.get("streak", 1))
-        _badge = "🆕 جديد" if _st <= 1 else (f"🔁 مستمر (جولة {_st})" if _st == 2 else f"🔥 مستمر (جولة {_st})")
+        _badge = "🆕 جديد" if _st <= 1 else (f"🔁 جولة {_st}" if _st == 2 else f"🔥 جولة {_st}")
         _vb = _vip_badges.get(str(u or "").strip(), "")
         _vb_txt = f" | {_vb}" if _vb else ""
-        hdr = html.escape(f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])} | {v['proto']} | {v['ttfb']}ms | {v['speed_kbps']}KB/s | {_badge}{_vb_txt}")
+        _colo = f" [{v['colo']}]" if v.get("colo") else ""
+        _jit = f"±{v['jitter_ms']}ms" if v.get("jitter_ms") else ""
+        hdr = html.escape(
+            f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{_colo} | {v['proto_detail']} | Δ{v['diff_rtt']}ms{_jit} | {v['speed_kbps']}KB/s | ⭐{v['score']:.0f} | {_badge}{_vb_txt}"
+        )
         code_u = f"<code>{html.escape(u)}</code>"
         if cur_len + len(hdr) + len(code_u) + 2 > 3950:
             break
@@ -1046,15 +1722,15 @@ def main():
         return
 
     tg_send_message(tg_tok, tg_cid, msg, parse_mode="HTML")
-    if len(export_uris) > 8:
+    if len(export_uris) > len(top_display):
         tg_send_document(
             tg_tok,
             tg_cid,
-            f"mena_neareast_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
+            f"mena_geo_v4_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
             ("\n".join(export_uris) + "\n").encode("utf-8"),
-            f"📄 القائمة الكاملة ({len(export_uris)} سيرفر عربي حقيقي)",
+            f"📄 القائمة الجيوشبكية الكاملة ({len(export_uris)} سيرفر | {uniq_clusters} مشغّل مستقل)",
         )
-    print(f"[✓] Sent {len(dedup)} verified Arab servers to Telegram!", flush=True)
+    print(f"[✓] Sent {len(dedup)} verified Geo-v4.2 MENA servers to Telegram!", flush=True)
 
 
 if __name__ == "__main__":
