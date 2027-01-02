@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MW MENA & Near-East Radar v4.3 (MW_ARAB_RADAR_GEO_V43) — Team Cymru Bulk/DoH ASN + Quality Gate + URI Sanitizer + UCB1 Brain."""
+"""MW MENA & Near-East Radar v4.4 LTS (MW_ARAB_RADAR_GEO_V44_LTS) — Team Cymru Bulk/DoH ASN + Quality Gate + URI Sanitizer + UCB1 Brain."""
 import base64
 import concurrent.futures
 import gzip
@@ -24,7 +24,8 @@ PING_BUDGET_SEC = 180
 SCAN_BUDGET_SEC = 780
 MAX_VERIFY_NODES = 2200
 MAX_GENERAL_PER_SRC = 350
-MIN_SPEED_KBPS = 25
+MIN_SPEED_KBPS = 50
+MIN_SPEED_FALLBACK_KBPS = 25
 MAX_DIFF_RTT_MS = 450
 MIN_GEO_SCORE = 50.0
 STATE_FILE = "arab_sources_state.json"
@@ -267,7 +268,7 @@ def _gh_brain_api(method: str, path: str, token: str, payload: dict = None, time
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "MW-ArabRadar-GeoBrain/4.2",
+        "User-Agent": "MW-ArabRadar-GeoBrain/4.4",
     }
     if data is not None:
         hdrs["Content-Type"] = "application/json"
@@ -985,7 +986,7 @@ def _doh_cymru_asn_lookup(ips: list, timeout: float = 3.5) -> dict:
         url = f"https://cloudflare-dns.com/dns-query?name={rev}.origin.asn.cymru.com&type=TXT"
         req = urllib.request.Request(
             url,
-            headers={"Accept": "application/dns-json", "User-Agent": "MW-ArabRadar/4.3"},
+            headers={"Accept": "application/dns-json", "User-Agent": "MW-ArabRadar/4.4"},
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -1047,30 +1048,71 @@ def _sanitize_export_uri(uri: str) -> str:
         return core
 
 
+_PROTO_SHORT_TAG = {
+    "VLESS-REALITY": "REALITY",
+    "HYSTERIA2": "HY2",
+    "SS-2022": "SS22",
+    "SHADOWSOCKS": "SS",
+    "VLESS-TLS": "VLESS",
+    "VMESS-TLS": "VMESS",
+    "TROJAN": "TROJAN",
+}
+
+
+def _tg_utf16_len(s: str) -> int:
+    """Exact Telegram Bot API rendered character length (UTF-16 code units)."""
+    return len(str(s or "").encode("utf-16-le")) // 2
+
+
+def _compact_uri_label(v: dict) -> str:
+    """Short ASCII+Flag URI fragment (~51 encoded chars) so all 8/8 nodes always fit in Telegram."""
+    cc = str(v.get("cc") or "").strip().upper()
+    flag_full = ARAB_CC_FLAGS.get(cc, "")
+    flag = flag_full.split()[0] if flag_full else ""
+    colo = str(v.get("colo") or "").strip().upper()
+    loc_tag = f"{cc}-{colo}" if colo else cc
+    p_raw = str(v.get("proto_detail") or v.get("proto") or "VPN").upper()
+    p_short = _PROTO_SHORT_TAG.get(p_raw, p_raw)
+    drtt = int(v.get("diff_rtt") or 0)
+    spd = int(v.get("speed_kbps") or 0)
+    prefix = f"{flag} {loc_tag}" if flag else loc_tag
+    return f"{prefix}/{p_short}/{drtt}ms/{spd}K"
+
+
 def _filter_quality_nodes(verified: list) -> tuple:
-    """Hard quality gate (drops 0KB/s & high-ΔRTT dead tunnels) with speed-endpoint outage fail-safe."""
+    """Adaptive hard quality gate: 50KB/s elite floor (requires >=4 distinct /24s) -> 25KB/s fallback -> outage fail-safe."""
     if not verified:
         return [], 0
-    speed_probe_alive = any(int(v.get("speed_kbps") or 0) >= MIN_SPEED_KBPS for v in verified)
-    kept = []
-    dropped = 0
-    for v in verified:
-        spd_v = int(v.get("speed_kbps") or 0)
-        drtt_v = int(v.get("diff_rtt") or 9999)
-        sc_v = float(v.get("score") or 0.0)
-        if drtt_v > MAX_DIFF_RTT_MS:
-            dropped += 1
-            continue
-        if speed_probe_alive:
-            if spd_v < MIN_SPEED_KBPS or sc_v < MIN_GEO_SCORE:
-                dropped += 1
+
+    def _apply(min_spd: int, min_sc: float) -> list:
+        out = []
+        for v in verified:
+            spd_v = int(v.get("speed_kbps") or 0)
+            drtt_v = int(v.get("diff_rtt") or 9999)
+            sc_v = float(v.get("score") or 0.0)
+            if drtt_v > MAX_DIFF_RTT_MS:
                 continue
-        else:
-            if sc_v < (MIN_GEO_SCORE - 10.0):
-                dropped += 1
+            if spd_v < min_spd or sc_v < min_sc:
                 continue
-        kept.append(v)
-    return kept, dropped
+            out.append(v)
+        return out
+
+    def _distinct_groups(nodes: list) -> int:
+        return len({
+            (v.get("entry_sub24") or v.get("exit_ip") or str(v.get("uri") or "").split("#", 1)[0])
+            for v in nodes
+        })
+
+    speed_probe_alive = any(int(v.get("speed_kbps") or 0) >= MIN_SPEED_FALLBACK_KBPS for v in verified)
+    if speed_probe_alive:
+        kept = _apply(MIN_SPEED_KBPS, MIN_GEO_SCORE)
+        if _distinct_groups(kept) < 4:
+            fb = _apply(MIN_SPEED_FALLBACK_KBPS, MIN_GEO_SCORE)
+            if _distinct_groups(fb) > _distinct_groups(kept) or len(fb) > len(kept):
+                kept = fb
+    else:
+        kept = _apply(0, MIN_GEO_SCORE - 10.0)
+    return kept, (len(verified) - len(kept))
 
 
 def extract_operator_cluster(uri: str, outbound: dict = None) -> str:
@@ -1349,7 +1391,7 @@ def geo_pre_rank(reachable: list, state: dict = None, hp_src: dict = None, hp_re
                 req = urllib.request.Request(
                     "http://ip-api.com/batch?fields=query,countryCode,as",
                     data=json.dumps(batch).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/4.3"},
+                    headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/4.4"},
                     method="POST",
                 )
                 with urllib.request.urlopen(req, timeout=3.0) as r:
@@ -1836,7 +1878,7 @@ def main():
     elapsed = time.monotonic() - t_start
     uniq_clusters = len({v.get("cluster_id") or v["exit_ip"] for v in dedup})
     print(
-        f"[ARAB-RADAR v4.3] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
+        f"[ARAB-RADAR v4.4 LTS] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
         f"tg={tg_ok}/{len(active_tg)} (cd={skip_tg}, disc_tg={len(state.get('disc_tg') or [])}) | "
         f"tcp_ok={len(reachable)} | raw_verified={len(verified)} | q_drop={q_dropped} | diverse_mena={len(dedup)} (clusters={uniq_clusters}) | "
         f"brain_rounds={state.get('brain_rounds', 0)} asns={len(state.get('asn_brain') or {})}",
@@ -1857,7 +1899,7 @@ def main():
         if tg_tok and tg_cid:
             ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
             hb = (
-                f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.3 (نبض دوري)\n"
+                f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.4 LTS (نبض دوري)\n"
                 f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | جولات التعلم: {state.get('brain_rounds', 0)}\n"
                 f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']} | مرفوض جودة: {q_dropped}) — لم يُرصد سيرفر عربي سريع بهذه الجولة.\n"
                 f"🌍 أبرز الدول المرصودة: {top_cc}"
@@ -1879,7 +1921,7 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.3 (Geo-Topology + Cymru ASN Brain)",
+        f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.4 LTS (Geo-Topology + Cymru ASN Brain)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | مشغّلين مستقلين: {uniq_clusters} | ذاكرة ASN: {len(state.get('asn_brain') or {})}",
         f"✅ تم رصد {len(dedup)} سيرفر متنوع عبر {len(by_cc)} دولة (عربي + جوار):",
         cc_summary,
@@ -1887,10 +1929,8 @@ def main():
     ]
     export_uris = []
     for v in dedup:
-        colo_tag = f" {v['colo']}" if v.get("colo") else ""
         clean_u = _sanitize_export_uri(v["uri"])
-        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{colo_tag} | {v['proto_detail']} | Δ{v['diff_rtt']}ms | {v['speed_kbps']}K"
-        export_uris.append(_format_export_uri(clean_u, lbl))
+        export_uris.append(_format_export_uri(clean_u, _compact_uri_label(v)))
 
     html_lines = [html.escape(x) for x in lines]
     _vip_badges = {}
@@ -1930,7 +1970,9 @@ def main():
     if len(top_display) < 8 and overflow_disp:
         top_display.extend(overflow_disp[: 8 - len(top_display)])
 
-    cur_len = sum(len(x) + 1 for x in html_lines)
+    # Exact Telegram 4096 UTF-16 code-unit budget (safe ceiling 4020)
+    rendered_u16 = sum(_tg_utf16_len(x) + 1 for x in lines)
+    shown_count = 0
     for v, u in top_display:
         _st = int(v.get("streak", 1))
         _badge = "🆕 جديد" if _st <= 1 else (f"🔁 جولة {_st}" if _st == 2 else f"🔥 جولة {_st}")
@@ -1938,15 +1980,17 @@ def main():
         _vb_txt = f" | {_vb}" if _vb else ""
         _colo = f" [{v['colo']}]" if v.get("colo") else ""
         _jit = f"±{v['jitter_ms']}ms" if v.get("jitter_ms") else ""
-        hdr = html.escape(
-            f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{_colo} | {v['proto_detail']} | Δ{v['diff_rtt']}ms{_jit} | {v['speed_kbps']}KB/s | ⭐{v['score']:.0f} | {_badge}{_vb_txt}"
+        plain_hdr = (
+            f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{_colo} | {v['proto_detail']} | "
+            f"Δ{v['diff_rtt']}ms{_jit} | {v['speed_kbps']}KB/s | ⭐{v['score']:.0f} | {_badge}{_vb_txt}"
         )
-        code_u = f"<code>{html.escape(u)}</code>"
-        if cur_len + len(hdr) + len(code_u) + 2 > 3980:
+        add_u16 = _tg_utf16_len(plain_hdr) + _tg_utf16_len(u) + 2
+        if rendered_u16 + add_u16 > 4020:
             break
-        html_lines.append(hdr)
-        html_lines.append(code_u)
-        cur_len += len(hdr) + len(code_u) + 2
+        html_lines.append(html.escape(plain_hdr))
+        html_lines.append(f"<code>{html.escape(u)}</code>")
+        rendered_u16 += add_u16
+        shown_count += 1
 
     msg = "\n".join(html_lines)
     tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
@@ -1958,7 +2002,7 @@ def main():
         return
 
     tg_send_message(tg_tok, tg_cid, msg, parse_mode="HTML")
-    if len(export_uris) > len(top_display):
+    if len(export_uris) > shown_count:
         tg_send_document(
             tg_tok,
             tg_cid,
@@ -1966,7 +2010,7 @@ def main():
             ("\n".join(export_uris) + "\n").encode("utf-8"),
             f"📄 القائمة الجيوشبكية الكاملة ({len(export_uris)} سيرفر | {uniq_clusters} مشغّل مستقل | مرفوض جودة: {q_dropped})",
         )
-    print(f"[✓] Sent {len(dedup)} verified Geo-v4.3 MENA servers to Telegram!", flush=True)
+    print(f"[✓] Sent {len(dedup)} verified Geo-v4.4 LTS MENA servers ({shown_count} inline) to Telegram!", flush=True)
 
 
 if __name__ == "__main__":
