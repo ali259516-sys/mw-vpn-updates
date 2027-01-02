@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MW MENA & Near-East Radar v4.2 (MW_ARAB_RADAR_GEO_V42) — Differential Geo-Topology + UCB1/Bayesian ASN Brain + Anti-Cluster."""
+"""MW MENA & Near-East Radar v4.3 (MW_ARAB_RADAR_GEO_V43) — Team Cymru Bulk/DoH ASN + Quality Gate + URI Sanitizer + UCB1 Brain."""
 import base64
 import concurrent.futures
 import gzip
@@ -24,6 +24,9 @@ PING_BUDGET_SEC = 180
 SCAN_BUDGET_SEC = 780
 MAX_VERIFY_NODES = 2200
 MAX_GENERAL_PER_SRC = 350
+MIN_SPEED_KBPS = 25
+MAX_DIFF_RTT_MS = 450
+MIN_GEO_SCORE = 50.0
 STATE_FILE = "arab_sources_state.json"
 BRAIN_REPO = os.environ.get("GITHUB_REPOSITORY", "ali259516-sys/mw-vpn-updates")
 BRAIN_BRANCH = "route-pool"
@@ -865,6 +868,211 @@ def subnet24_key(ip_s: str) -> str:
         return ""
 
 
+def _parse_cymru_response(resp_txt: str, valid_ips: set) -> dict:
+    """Parse Team Cymru bulk WHOIS verbose output (supports MOAS) -> {ip: (cc, asn)}."""
+    out = {}
+    for ln in (resp_txt or "").splitlines():
+        if "|" not in ln:
+            continue
+        parts = [p.strip() for p in ln.split("|")]
+        if len(parts) < 4:
+            continue
+        as_toks = parts[0].split()
+        first_as = as_toks[0] if as_toks else ""
+        ip_v, cc_v = parts[1], parts[3].upper()
+        if ip_v not in valid_ips:
+            continue
+        asn_v = f"AS{first_as}" if first_as.isdigit() else ""
+        cc_clean = cc_v if (len(cc_v) == 2 and cc_v.isalpha()) else ""
+        if asn_v or cc_clean:
+            out[ip_v] = (cc_clean, asn_v)
+    return out
+
+
+def _parse_cymru_dns_txt(txt_data: str) -> tuple:
+    """Parse Team Cymru DNS TXT record ('9009 | 82.22.99.0/24 | BG | ripencc | ...') -> (cc, asn)."""
+    s = str(txt_data or "").strip().strip('"').strip("'")
+    parts = [p.strip() for p in s.split("|")]
+    if len(parts) < 3:
+        return ("", "")
+    as_toks = parts[0].split()
+    first_as = as_toks[0] if as_toks else ""
+    asn_v = f"AS{first_as}" if first_as.isdigit() else ""
+    cc_v = parts[2].upper()
+    cc_clean = cc_v if (len(cc_v) == 2 and cc_v.isalpha()) else ""
+    return (cc_clean, asn_v)
+
+
+def _bulk_cymru_asn_lookup(ips: list, timeout: float = 4.0, total_budget: float = 12.0) -> dict:
+    """Zero-rate-limit bulk ASN + Country lookup via Team Cymru WHOIS (whois.cymru.com:43)."""
+    out = {}
+    clean_ips = []
+    seen = set()
+    for raw_ip in ips:
+        s = str(raw_ip or "").strip().strip("[]")
+        if not s or s in seen:
+            continue
+        try:
+            ipaddress.ip_address(s)
+            seen.add(s)
+            clean_ips.append(s)
+        except ValueError:
+            continue
+    if not clean_ips:
+        return out
+
+    dl = time.monotonic() + max(3.0, total_budget)
+    chunk_size = 500
+    for i in range(0, len(clean_ips), chunk_size):
+        if time.monotonic() >= dl:
+            break
+        chunk = clean_ips[i:i + chunk_size]
+        chunk_set = set(chunk)
+        payload = ("begin\nverbose\n" + "\n".join(chunk) + "\nend\n").encode("ascii", errors="ignore")
+        sock = None
+        try:
+            rem = max(1.5, min(timeout, dl - time.monotonic()))
+            sock = socket.create_connection(("whois.cymru.com", 43), timeout=rem)
+            sock.settimeout(rem)
+            sock.sendall(payload)
+            try:
+                sock.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            bufs = []
+            total_b = 0
+            while total_b < 2_500_000 and time.monotonic() < dl:
+                b = sock.recv(16384)
+                if not b:
+                    break
+                bufs.append(b)
+                total_b += len(b)
+            resp_txt = b"".join(bufs).decode("utf-8", errors="ignore")
+            out.update(_parse_cymru_response(resp_txt, chunk_set))
+        except Exception:
+            break
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+    return out
+
+
+def _doh_cymru_asn_lookup(ips: list, timeout: float = 3.5) -> dict:
+    """Firewall-proof HTTPS (443) fallback: Team Cymru origin ASN via Cloudflare DoH TXT."""
+    clean_v4 = []
+    seen = set()
+    for raw_ip in ips:
+        s = str(raw_ip or "").strip().strip("[]")
+        if not s or s in seen:
+            continue
+        try:
+            ip_obj = ipaddress.ip_address(s)
+            if ip_obj.version == 4:
+                seen.add(s)
+                clean_v4.append(s)
+        except ValueError:
+            continue
+        if len(clean_v4) >= 60:
+            break
+    if not clean_v4:
+        return {}
+
+    def _one(ip_s: str):
+        rev = ".".join(reversed(ip_s.split(".")))
+        url = f"https://cloudflare-dns.com/dns-query?name={rev}.origin.asn.cymru.com&type=TXT"
+        req = urllib.request.Request(
+            url,
+            headers={"Accept": "application/dns-json", "User-Agent": "MW-ArabRadar/4.3"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                obj = json.loads(r.read(16384).decode("utf-8", errors="ignore"))
+                for ans in (obj.get("Answer") or []):
+                    if isinstance(ans, dict) and int(ans.get("type") or 0) == 16:
+                        cc_v, asn_v = _parse_cymru_dns_txt(ans.get("data", ""))
+                        if asn_v or cc_v:
+                            return ip_s, (cc_v, asn_v)
+        except Exception:
+            pass
+        return ip_s, None
+
+    out = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        for ip_s, val in ex.map(_one, clean_v4):
+            if val:
+                out[ip_s] = val
+    return out
+
+
+def _sanitize_export_uri(uri: str) -> str:
+    """Fix malformed '?&' and strip spam/unused query params (e.g. SpiderV2ray host / path=/ on plain TCP)."""
+    raw = str(uri or "").strip()
+    core = raw.split("#", 1)[0]
+    low = core.lower()
+    if not low.startswith(("vless://", "trojan://", "hy2://", "hysteria2://")) or "?" not in core:
+        return core
+    try:
+        base_part, qs_part = core.split("?", 1)
+        pairs = urllib.parse.parse_qsl(qs_part, keep_blank_values=False)
+        if not pairs:
+            return base_part
+        qmap = {k.lower(): v for k, v in pairs}
+        net_t = qmap.get("type", "tcp").lower()
+        hdr_t = qmap.get("headertype", "none").lower()
+        sni_l = qmap.get("sni", "").lower()
+        is_plain_tcp = net_t in ("", "tcp", "raw") and hdr_t in ("", "none")
+        cleaned = []
+        seen_k = set()
+        for k, v in pairs:
+            kl = k.lower()
+            if kl in seen_k:
+                continue
+            if is_plain_tcp:
+                if kl == "host" and (len(v) > 64 or "_" in v or (sni_l and v.lower() == sni_l)):
+                    continue
+                if kl == "path" and (v in ("", "/") or len(v) > 64):
+                    continue
+                if kl == "headertype" and v.lower() == "none":
+                    continue
+            seen_k.add(kl)
+            cleaned.append((k, v))
+        if not cleaned:
+            return base_part
+        enc_qs = urllib.parse.urlencode(cleaned, safe="/:@!$'()*,;~-")
+        return f"{base_part}?{enc_qs}"
+    except Exception:
+        return core
+
+
+def _filter_quality_nodes(verified: list) -> tuple:
+    """Hard quality gate (drops 0KB/s & high-ΔRTT dead tunnels) with speed-endpoint outage fail-safe."""
+    if not verified:
+        return [], 0
+    speed_probe_alive = any(int(v.get("speed_kbps") or 0) >= MIN_SPEED_KBPS for v in verified)
+    kept = []
+    dropped = 0
+    for v in verified:
+        spd_v = int(v.get("speed_kbps") or 0)
+        drtt_v = int(v.get("diff_rtt") or 9999)
+        sc_v = float(v.get("score") or 0.0)
+        if drtt_v > MAX_DIFF_RTT_MS:
+            dropped += 1
+            continue
+        if speed_probe_alive:
+            if spd_v < MIN_SPEED_KBPS or sc_v < MIN_GEO_SCORE:
+                dropped += 1
+                continue
+        else:
+            if sc_v < (MIN_GEO_SCORE - 10.0):
+                dropped += 1
+                continue
+        kept.append(v)
+    return kept, dropped
+
+
 def extract_operator_cluster(uri: str, outbound: dict = None) -> str:
     """Deterministic operator fingerprint: sha1(proto:credential:port) catching SIP002, legacy SS & hy2 clones."""
     core = str(uri or "").strip().split("#", 1)[0]
@@ -1106,7 +1314,7 @@ def select_diverse_mena_nodes(
 
 
 def geo_pre_rank(reachable: list, state: dict = None, hp_src: dict = None, hp_real_srcs: dict = None) -> list:
-    """Batch-lookup entry IPs (CC + ASN) via ip-api.com + UCB1/Bayesian-ASN ranking + pre-verify anti-cluster throttle."""
+    """Bulk ASN+CC via Team Cymru WHOIS (zero rate-limit) + ip-api fallback + UCB1/Bayesian-ASN pre-ranking."""
     state = state or {}
     hp_src = hp_src or {}
     hp_real_srcs = hp_real_srcs or {}
@@ -1122,33 +1330,43 @@ def geo_pre_rank(reachable: list, state: dict = None, hp_src: dict = None, hp_re
         if ip not in seen:
             seen.add(ip)
             uniq_ips.append(ip)
-        if len(uniq_ips) >= 1400:
+        if len(uniq_ips) >= 2500:
             break
 
-    ip_meta = {}
-    geo_dl = time.monotonic() + 15.0
-    for i in range(0, len(uniq_ips), 100):
-        if time.monotonic() >= geo_dl:
-            break
-        batch = uniq_ips[i:i + 100]
-        try:
-            req = urllib.request.Request(
-                "http://ip-api.com/batch?fields=query,countryCode,as",
-                data=json.dumps(batch).encode("utf-8"),
-                headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/4.2"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=3.5) as r:
-                arr = json.loads(r.read(300_000).decode("utf-8", errors="ignore"))
-                if isinstance(arr, list):
-                    for row in arr:
-                        if isinstance(row, dict) and row.get("query"):
-                            cc_v = str(row.get("countryCode") or "").upper()
-                            as_raw = str(row.get("as") or "").strip()
-                            asn_v = as_raw.split()[0].upper() if as_raw.upper().startswith("AS") else ""
-                            ip_meta[row["query"]] = (cc_v, asn_v)
-        except Exception:
-            break
+    # Primary: Team Cymru Bulk WHOIS (fast, zero rate-limit, returns ASN + CC)
+    ip_meta = _bulk_cymru_asn_lookup(uniq_ips, timeout=4.0, total_budget=12.0)
+    cymru_hits = sum(1 for v in ip_meta.values() if v[1])
+
+    # Secondary fallback: ip-api.com batch ONLY for IPs unresolved by Cymru (capped to avoid 429)
+    missing_ips = [ip for ip in uniq_ips if (ip not in ip_meta) or (not ip_meta[ip][0] or not ip_meta[ip][1])]
+    if missing_ips:
+        geo_dl = time.monotonic() + 8.0
+        for i in range(0, min(len(missing_ips), 500), 100):
+            if time.monotonic() >= geo_dl:
+                break
+            batch = missing_ips[i:i + 100]
+            try:
+                req = urllib.request.Request(
+                    "http://ip-api.com/batch?fields=query,countryCode,as",
+                    data=json.dumps(batch).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "User-Agent": "MW-ArabRadar/4.3"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=3.0) as r:
+                    arr = json.loads(r.read(300_000).decode("utf-8", errors="ignore"))
+                    if isinstance(arr, list):
+                        for row in arr:
+                            if isinstance(row, dict) and row.get("query"):
+                                qip = row["query"]
+                                prev_cc, prev_asn = ip_meta.get(qip, ("", ""))
+                                cc_v = prev_cc or str(row.get("countryCode") or "").upper()
+                                as_raw = str(row.get("as") or "").strip()
+                                asn_v = prev_asn or (as_raw.split()[0].upper() if as_raw.upper().startswith("AS") else "")
+                                ip_meta[qip] = (cc_v, asn_v)
+            except Exception:
+                break
+
+    print(f"[GEO-ASN] uniq_ips={len(uniq_ips)} | cymru_asn={cymru_hits} | total_meta={len(ip_meta)}", flush=True)
 
     enriched = []
     for x in reachable:
@@ -1556,7 +1774,23 @@ def main():
             if res:
                 verified.append(res)
 
-    # Phase 4: EWMA Survival + Composite Geo-Score + Country-Aware Anti-Cluster Selection
+    # Backfill missing entry_asn/entry_cc on verified nodes (Cymru WHOIS -> firewall-proof Cloudflare DoH TXT)
+    missing_v_ips = [v["entry_ip"] for v in verified if v.get("entry_ip") and not v.get("entry_asn")]
+    if missing_v_ips:
+        bf_meta = _bulk_cymru_asn_lookup(missing_v_ips, timeout=3.5, total_budget=6.0)
+        still_missing = [ip for ip in missing_v_ips if ip not in bf_meta or not bf_meta[ip][1]]
+        if still_missing:
+            bf_meta.update(_doh_cymru_asn_lookup(still_missing, timeout=3.5))
+        for v in verified:
+            if not v.get("entry_asn") and v.get("entry_ip") in bf_meta:
+                bf_cc, bf_asn = bf_meta[v["entry_ip"]]
+                if bf_asn:
+                    v["entry_asn"] = bf_asn
+                    tested_asns[bf_asn] = tested_asns.get(bf_asn, 0) + 1
+                if bf_cc and not v.get("entry_cc"):
+                    v["entry_cc"] = bf_cc
+
+    # Phase 4: EWMA Survival + Composite Geo-Score + Hard Quality Gate + Country-Aware Anti-Cluster
     prev_streaks = state.get("node_streaks") if isinstance(state.get("node_streaks"), dict) else {}
     node_brain = state.setdefault("node_brain", {})
 
@@ -1579,7 +1813,8 @@ def main():
             prev_ema_score=prev_ema,
         )
 
-    dedup = select_diverse_mena_nodes(verified, max_per_sub24=1, max_per_cluster_cc=1, max_per_cluster=3, max_per_asn=5)
+    quality_verified, q_dropped = _filter_quality_nodes(verified)
+    dedup = select_diverse_mena_nodes(quality_verified, max_per_sub24=1, max_per_cluster_cc=1, max_per_cluster=3, max_per_asn=5)
 
     new_streaks = {}
     for v in dedup:
@@ -1601,9 +1836,9 @@ def main():
     elapsed = time.monotonic() - t_start
     uniq_clusters = len({v.get("cluster_id") or v["exit_ip"] for v in dedup})
     print(
-        f"[ARAB-RADAR v4.2] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
+        f"[ARAB-RADAR v4.3] elapsed={elapsed:.1f}s | feeds={gh_ok}/{len(active_feeds)} (cd={skip_f}, disc+={disc_new}) | "
         f"tg={tg_ok}/{len(active_tg)} (cd={skip_tg}, disc_tg={len(state.get('disc_tg') or [])}) | "
-        f"tcp_ok={len(reachable)} | raw_verified={len(verified)} | diverse_mena={len(dedup)} (clusters={uniq_clusters}) | "
+        f"tcp_ok={len(reachable)} | raw_verified={len(verified)} | q_drop={q_dropped} | diverse_mena={len(dedup)} (clusters={uniq_clusters}) | "
         f"brain_rounds={state.get('brain_rounds', 0)} asns={len(state.get('asn_brain') or {})}",
         flush=True,
     )
@@ -1616,20 +1851,20 @@ def main():
     )
 
     if not dedup:
-        print("[ARAB-RADAR] No real Arab exit servers found in this cycle — sending Telegram heartbeat.", flush=True)
+        print("[ARAB-RADAR] No quality Arab exit servers found in this cycle — sending Telegram heartbeat.", flush=True)
         tg_tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or "").strip()
         tg_cid = (os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or "").strip()
         if tg_tok and tg_cid:
             ts_utc = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
             hb = (
-                f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.2 (نبض دوري)\n"
+                f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.3 (نبض دوري)\n"
                 f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | جولات التعلم: {state.get('brain_rounds', 0)}\n"
-                f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']}) — لم يُرصد Exit IP عربي أو من دول الجوار بهذه الجولة.\n"
+                f"🔎 تم فحص {len(to_verify)} سيرفر (شغّال فعلياً: {_DIAG['trace_ok']} | مرفوض جودة: {q_dropped}) — لم يُرصد سيرفر عربي سريع بهذه الجولة.\n"
                 f"🌍 أبرز الدول المرصودة: {top_cc}"
             )
             try:
                 tg_send_message(tg_tok, tg_cid, hb)
-                print("[✓] Sent Telegram heartbeat (0 Arab servers)!", flush=True)
+                print("[✓] Sent Telegram heartbeat (0 quality Arab servers)!", flush=True)
             except Exception as e:
                 print(f"[WARN] Telegram heartbeat failed: {e}", flush=True)
         else:
@@ -1644,7 +1879,7 @@ def main():
     cc_summary = " | ".join(f"{ARAB_CC_FLAGS.get(cc, cc)} ({len(arr)})" for cc, arr in sorted(by_cc.items(), key=lambda kv: -len(kv[1])))
 
     lines = [
-        f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.2 (Geo-Topology + UCB1 Brain)",
+        f"🛰️ راصد الشرق الأوسط الجيوشبكي v4.3 (Geo-Topology + Cymru ASN Brain)",
         f"⏱️ {ts_utc} | المدة: {elapsed:.0f}s | مشغّلين مستقلين: {uniq_clusters} | ذاكرة ASN: {len(state.get('asn_brain') or {})}",
         f"✅ تم رصد {len(dedup)} سيرفر متنوع عبر {len(by_cc)} دولة (عربي + جوار):",
         cc_summary,
@@ -1653,8 +1888,9 @@ def main():
     export_uris = []
     for v in dedup:
         colo_tag = f" {v['colo']}" if v.get("colo") else ""
-        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{colo_tag} | {v['proto_detail']} | Δ{v['diff_rtt']}ms | {v['speed_kbps']}KB/s | S{int(round(v['score']))}"
-        export_uris.append(_format_export_uri(v["uri"], lbl))
+        clean_u = _sanitize_export_uri(v["uri"])
+        lbl = f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{colo_tag} | {v['proto_detail']} | Δ{v['diff_rtt']}ms | {v['speed_kbps']}K"
+        export_uris.append(_format_export_uri(clean_u, lbl))
 
     html_lines = [html.escape(x) for x in lines]
     _vip_badges = {}
@@ -1706,7 +1942,7 @@ def main():
             f"{ARAB_CC_FLAGS.get(v['cc'], v['cc'])}{_colo} | {v['proto_detail']} | Δ{v['diff_rtt']}ms{_jit} | {v['speed_kbps']}KB/s | ⭐{v['score']:.0f} | {_badge}{_vb_txt}"
         )
         code_u = f"<code>{html.escape(u)}</code>"
-        if cur_len + len(hdr) + len(code_u) + 2 > 3950:
+        if cur_len + len(hdr) + len(code_u) + 2 > 3980:
             break
         html_lines.append(hdr)
         html_lines.append(code_u)
@@ -1728,9 +1964,9 @@ def main():
             tg_cid,
             f"mena_geo_v4_servers_{time.strftime('%Y%m%d_%H%M', time.gmtime())}.txt",
             ("\n".join(export_uris) + "\n").encode("utf-8"),
-            f"📄 القائمة الجيوشبكية الكاملة ({len(export_uris)} سيرفر | {uniq_clusters} مشغّل مستقل)",
+            f"📄 القائمة الجيوشبكية الكاملة ({len(export_uris)} سيرفر | {uniq_clusters} مشغّل مستقل | مرفوض جودة: {q_dropped})",
         )
-    print(f"[✓] Sent {len(dedup)} verified Geo-v4.2 MENA servers to Telegram!", flush=True)
+    print(f"[✓] Sent {len(dedup)} verified Geo-v4.3 MENA servers to Telegram!", flush=True)
 
 
 if __name__ == "__main__":
